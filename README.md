@@ -26,7 +26,7 @@ Pick one from SYSTEM > Change Colors (Y then 1): classic green, blue, purple, gr
 
 ![Color themes](docs/screenshots/color-themes.png)
 
-*Screenshots show the plain-terminal look, with a placeholder call sign and location. In the Kitty terminal the logos are drawn as smooth pictures. The main set above uses the "burnt orange glow" theme.*
+*Screenshots show the smooth HRL logos as drawn in the Kitty terminal (the default on PCs), with a placeholder call sign and location. The main set uses the "burnt orange glow" theme. In a plain terminal the logos fall back to a simpler blocky version.*
 
 > **United States only (for now).** The band plan, license privileges, repeater data and weather alerts are for the USA.
 
