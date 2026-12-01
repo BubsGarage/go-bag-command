@@ -86,6 +86,15 @@ Run the same installer. It detects the Pi and makes two small changes: Go Bag Co
 
 This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
 
+## Equipment I used
+
+This is the hardware I developed and tested with. Other GPS receivers and RTL-SDR-compatible dongles should work too, but these are the ones I know.
+
+- GPS receiver: [Amazon link](https://www.amazon.com/dp/B073P3Y48Q)
+- SDR: [Amazon link](https://www.amazon.com/dp/B00VZ1AWQA)
+
+These are plain links, not affiliate links.
+
 ## Update and remove
 
 Run the installer again to update (your settings and logbook are kept). `bash gobag-public-setup.sh --uninstall` removes the program and
