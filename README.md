@@ -1,0 +1,94 @@
+# Go Bag Command
+
+**A keyboard-driven, old-school DOS-style home screen for a ham radio go-bag laptop.**
+By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and open source (GPL-3.0-or-later).
+
+Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
+aircraft and APRS maps, APRS and packet through Direwolf, Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
+satellite passes and weather-satellite recording, NOAA weather alerts, a logbook with Field Day support,
+"Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
+battery and solar calculators, backups and more. Every screen is driven from the keyboard.
+
+> **United States only (for now).** The band plan, license privileges, repeater data and weather alerts are for the USA.
+
+## What you need
+
+| You have | You get |
+|---|---|
+| Any Debian/Ubuntu-based Linux laptop (Ubuntu, Linux Mint, Linux Lite, Pop!_OS...) | Logbook, Can I Transmit Here?, repeater lists, trip planner, power calculators, digital modes info, Q codes, Field Day info, backups |
+| An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
+| A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
+| A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
+
+Many features need the SDR and the GPS receiver. The rest of the program works without them.
+
+## Install
+
+1. Download `gobag-public-setup.sh` and `gobag-public-setup.sh.sha256` from the project's Releases page.
+2. Check the download:  `sha256sum -c gobag-public-setup.sh.sha256`
+3. See what it would do (changes nothing):  `bash gobag-public-setup.sh --dry-run`
+4. Install:  `bash gobag-public-setup.sh`
+
+The installer asks for your password once. It uses it only to install programs with apt, add you to the `dialout`, `plugdev` and
+`audio` groups (USB radios, GPS, cables), and add three small `/etc/sudoers.d/` files so the app can switch the aircraft tracker,
+the GPS service and Pat on and off. It says so before it starts. The download is large (1 GB or more, mostly the radio programs).
+Options: `--minimal` (core only), `--yes` (no questions), `boot` (also start at login), `--uninstall`, `--purge`.
+
+It installs: Python, tmux, Kitty, rtl-sdr, multimon-ng, gpsd, Direwolf, Fldigi, WSJT-X, Kiwix tools, CHIRP, Pat, the CW engine, and US map data (Natural Earth, about 30 MB)
+and the FT8 encoder. It offers (default no): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
+
+## First run
+
+The Setup Wizard asks for your call sign, license class, home location, NOAA weather channel, and a username and password for the lock
+screen. Then use **SYSTEM > Radio Setup** to connect your radio interface (it writes the Direwolf files) and make your Wi-Fi hotspot.
+**FIELD OPS > Backup Setup** chooses where and when backups go. **SYSTEM > Instructions** explains every screen.
+
+Nothing transmits by itself. APRS beaconing and the iGate are off until you turn them on. Forgot your password?
+`python3 ~/gobag/gobag.py --reset-password`.
+
+## Status: what has and hasn't been tested
+
+Go Bag Command is a new project by one person, released as it stands. In the interest of being straight with you:
+
+**Tested.** A clean install on a fresh Ubuntu 26.04 system (including running the installer a second time), and every screen opening without errors. The digital-mode engines (FT8/FT4 timing, PSK31/PSK63/RTTY, WSPR) were checked with recorded and simulated audio, and the repeater and place lookups with the real US Census data.
+
+**Not tested, so treat as experimental.**
+- Anything on the air. The author has not been able to transmit or receive with these features on a real radio: FT4, PSK31/PSK63/RTTY, WSPR receive, and the push-to-talk and audio handling with a Digirig or similar interface. They should work, but they have not been proven.
+- Raspberry Pi. It has never been run on a Pi. As far as we can tell it should work.
+- Linux systems other than Ubuntu 26.04.
+
+If something doesn't work, that is useful to know. Please send the install log (`~/gobag/gobag-install.log`) or a description to the contact address below. Never rely on this program as your only means of emergency communication.
+
+## Raspberry Pi
+
+Go Bag Command also installs on a Raspberry Pi. Use a **Pi 4 or Pi 5 with 4 GB or more** and **Raspberry Pi OS (64-bit)** with the desktop (choose it in Raspberry Pi Imager). The 32-bit system and older Pis are not supported; the installer says so and stops rather than half-installing.
+
+Run the same installer. It detects the Pi and makes two small changes: Go Bag Command opens in the plain terminal (the smooth-logo terminal needs graphics support that a Pi may not have; a "Go Bag Command (smooth logos)" entry in the applications menu lets you try it), and it warns if memory is low.
+
+This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
+
+## Not included in this release
+
+OpenTAKServer / TAK, the web aircraft map, the offline map and the remote-desktop setup are not set up by the installer, so their
+menu items are left out. Weather alerts, repeater lists and geocoding need the internet at least once.
+
+## Update and remove
+
+Run the installer again to update (your settings and logbook are kept). `bash gobag-public-setup.sh --uninstall` removes the program and
+keeps your logbook; `--purge` removes everything.
+
+## Safety and legal
+
+Go Bag Command does not replace 911, official warnings or a real emergency plan. Transmitting needs an amateur radio license and you
+are responsible for following your license and local law; the privileges screen is a guide, not legal advice. Data from public
+services can be out of date. The software comes with **no warranty** (see LICENSE).
+
+## License
+
+GNU General Public License, version 3 or (at your option) any later version. See `LICENSE`.
+The **Hamer Radio Labs / HRL name, logos and badge** are the property of Bub's Garage and are **not** covered by that license.
+Third-party programs and data services are listed in `THIRD-PARTY-NOTICES.md`.
+
+## Contact
+
+contact@bubs-garage.com   ·   github.com/BubsGarage
