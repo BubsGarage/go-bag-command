@@ -9,6 +9,25 @@ satellite passes and weather-satellite recording, NOAA weather alerts, a logbook
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
 
+## Screenshots
+
+![The main menu](docs/screenshots/main-menu.png)
+
+| | |
+|---|---|
+| ![Can I Transmit Here?](docs/screenshots/can-i-transmit-here.png) | ![Battery and solar planner](docs/screenshots/battery-solar-calc.png) |
+| *Can I Transmit Here?: type a frequency, get a yes or no for your license class* | *Battery & Solar Calc: how long your go bag lasts* |
+| ![Digital modes info](docs/screenshots/digital-modes-info.png) | |
+| *Digital Modes Info: the usual FT8, FT4, PSK31 and WSPR spots on each band* | |
+
+### Color themes
+
+Pick one from SYSTEM > Change Colors (Y then 1): classic green, blue, purple, green-blue-purple, amber monitor, burnt orange glow, night-vision red, hunter orange and green, synthwave, Miami Vice, Tron, Game Boy, vaporwave and Commodore 64.
+
+![Color themes](docs/screenshots/color-themes.png)
+
+*Screenshots show the plain-terminal look, with a placeholder call sign and location. In the Kitty terminal the logos are drawn as smooth pictures. The main set above uses the "burnt orange glow" theme.*
+
 > **United States only (for now).** The band plan, license privileges, repeater data and weather alerts are for the USA.
 
 ## What you need
