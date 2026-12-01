@@ -19922,10 +19922,14 @@ Run the same installer. It detects the Pi and makes two small changes: Go Bag Co
 
 This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
 
-## Not included in this release
+## Equipment I used
 
-OpenTAKServer / TAK, the web aircraft map, the offline map and the remote-desktop setup are not set up by the installer, so their
-menu items are left out. Weather alerts, repeater lists and geocoding need the internet at least once.
+This is the hardware I developed and tested with. Other GPS receivers and RTL-SDR-compatible dongles should work too, but these are the ones I know.
+
+- GPS receiver: [Amazon link](https://www.amazon.com/dp/B073P3Y48Q)
+- SDR: [Amazon link](https://www.amazon.com/dp/B00VZ1AWQA)
+
+These are plain links, not affiliate links.
 
 ## Update and remove
 
