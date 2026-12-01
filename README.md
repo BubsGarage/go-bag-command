@@ -86,11 +86,6 @@ Run the same installer. It detects the Pi and makes two small changes: Go Bag Co
 
 This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
 
-## Not included in this release
-
-OpenTAKServer / TAK, the web aircraft map, the offline map and the remote-desktop setup are not set up by the installer, so their
-menu items are left out. Weather alerts, repeater lists and geocoding need the internet at least once.
-
 ## Update and remove
 
 Run the installer again to update (your settings and logbook are kept). `bash gobag-public-setup.sh --uninstall` removes the program and
