@@ -54,7 +54,7 @@ the GPS service and Pat on and off. It says so before it starts. The download is
 Options: `--minimal` (core only), `--yes` (no questions), `boot` (also start at login), `--uninstall`, `--purge`.
 
 It installs: Python, tmux, Kitty, rtl-sdr, multimon-ng, gpsd, Direwolf, Fldigi, WSJT-X, Kiwix tools, CHIRP, Pat, the CW engine, and US map data (Natural Earth, about 30 MB)
-and the FT8 encoder. It offers (default no): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
+and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
 
 ## First run
 

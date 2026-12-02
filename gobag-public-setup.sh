@@ -332,18 +332,18 @@ run_remote_script() {   # run_remote_script "Label" url  - downloads it, shows i
 }
 if [ "$MINIMAL" = 0 ] && [ "$DRY" = 1 ]; then
   say "== 9. Optional: aircraft tracker and satellite software"
-  would "ask whether to install the aircraft tracker (readsb, from github.com/wiedehopf/adsb-scripts) - default no"
-  would "ask whether to install SatDump (Ubuntu's own package if there is one, else github.com/SatDump/SatDump) - default no"
-  would "ask whether to install Meshy (Flatpak from flathub.org) - default no"
-  would "ask whether to install JS8Call, FreeDV and QSSTV from apt - default no"
+  would "ask whether to install the aircraft tracker (readsb, from github.com/wiedehopf/adsb-scripts) - default yes"
+  would "ask whether to install SatDump (Ubuntu's own package if there is one, else github.com/SatDump/SatDump) - default yes"
+  would "ask whether to install Meshy (Flatpak from flathub.org) - default yes"
+  would "ask whether to install JS8Call, FreeDV and QSSTV from apt - default yes"
 elif [ "$MINIMAL" = 0 ]; then
   say "== 9. Optional: aircraft tracker and satellite software"
   if systemctl cat readsb >/dev/null 2>&1; then say "[ok] Aircraft tracker (readsb): already installed"; ok "readsb"
-  elif [ "$EXTRAS" = 1 ] || ask_yn "Install the aircraft tracker (readsb) for the Aircraft Radar screen? Needs an RTL-SDR and a 1090 MHz antenna." n; then
+  elif [ "$EXTRAS" = 1 ] || ask_yn "Install the aircraft tracker (readsb) for the Aircraft Radar screen? Needs an RTL-SDR and a 1090 MHz antenna." y; then
     run_remote_script "readsb (wiedehopf)" https://raw.githubusercontent.com/wiedehopf/adsb-scripts/master/readsb-install.sh
   else skip "aircraft tracker (readsb) - install it later by running this installer with --with-extras"; fi
   if command -v satdump >/dev/null 2>&1; then say "[ok] SatDump: already installed"; ok "SatDump"
-  elif [ "$EXTRAS" = 1 ] || ask_yn "Install SatDump (weather-satellite decoding) from github.com/SatDump/SatDump?" n; then
+  elif [ "$EXTRAS" = 1 ] || ask_yn "Install SatDump (weather-satellite decoding) from github.com/SatDump/SatDump?" y; then
     SDREL="$(. /etc/os-release 2>/dev/null; echo "${VERSION_ID:-}")"
     [ "$APT_UPDATED" = 0 ] && { sudo apt-get update -qq || true; APT_UPDATED=1; }
     if has_candidate satdump; then
@@ -357,11 +357,11 @@ elif [ "$MINIMAL" = 0 ]; then
     fi
   else skip "SatDump - install it later by running this installer with --with-extras"; fi
   if { command -v js8call >/dev/null 2>&1 || command -v JS8Call >/dev/null 2>&1; } && command -v freedv >/dev/null 2>&1 && command -v qsstv >/dev/null 2>&1; then say "[ok] JS8Call, FreeDV and QSSTV: already installed"; ok "digital-mode programs"
-  elif [ "$EXTRAS" = 1 ] || ask_yn "Install more digital-mode programs (JS8Call, FreeDV, QSSTV)? Any that your Ubuntu doesn't have are skipped." n; then
+  elif [ "$EXTRAS" = 1 ] || ask_yn "Install more digital-mode programs (JS8Call, FreeDV, QSSTV)? Any that your Ubuntu doesn't have are skipped." y; then
     apt_group "JS8Call" js8call; apt_group "FreeDV" freedv; apt_group "QSSTV" qsstv
   else skip "JS8Call, FreeDV, QSSTV - install later by running this installer with --with-extras"; fi
   if [ -d "$HOME/.local/share/flatpak/app/page.codeberg.sesivany.Meshy" ] || [ -d /var/lib/flatpak/app/page.codeberg.sesivany.Meshy ]; then say "[ok] Meshy: already installed"; ok "Meshy"
-  elif [ "$EXTRAS" = 1 ] || ask_yn "Install Meshy (a Meshtastic mesh-radio app) from Flathub? It adds the Flatpak system if needed." n; then
+  elif [ "$EXTRAS" = 1 ] || ask_yn "Install Meshy (a Meshtastic mesh-radio app) from Flathub? It adds the Flatpak system if needed." y; then
     apt_group "Flatpak" flatpak
     if command -v flatpak >/dev/null 2>&1 \
        && flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
@@ -19890,7 +19890,7 @@ the GPS service and Pat on and off. It says so before it starts. The download is
 Options: `--minimal` (core only), `--yes` (no questions), `boot` (also start at login), `--uninstall`, `--purge`.
 
 It installs: Python, tmux, Kitty, rtl-sdr, multimon-ng, gpsd, Direwolf, Fldigi, WSJT-X, Kiwix tools, CHIRP, Pat, the CW engine, and US map data (Natural Earth, about 30 MB)
-and the FT8 encoder. It offers (default no): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
+and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
 
 ## First run
 
