@@ -5,7 +5,7 @@
 # any later version. It is distributed WITHOUT ANY WARRANTY. See the LICENSE file. The HRL / Hamer Radio Labs names and logos are not covered.
 """Go Bag Command - keyboard-driven DOS-style home screen (by Bub's Garage)."""
 import calendar, collections, curses, textwrap, glob, json, math, os, re, shlex, shutil, signal, socket, subprocess, sys, tarfile, threading, time, traceback
-import urllib.request
+import hashlib, urllib.parse, urllib.request
 
 os.environ.setdefault("ESCDELAY", "25")
 HOME = os.path.expanduser("~")
@@ -888,12 +888,14 @@ MENU = [
         sp("poweroff", "", "Shut Down"),
         sp("exit", "", "Exit to Desktop"),
         sp("minimize", "", "Minimize to Desktop"),
+        sp("progupdate", "", "Update Go Bag Command"),
+        sp("updcheck", "", "Daily Update Check", "updcheck"),
     ]),
 ]
 SEC_KEYS = {"AIR & MAPS": "a", "RADIO": "r", "SDR & MESH": "s", "FIELD OPS": "f", "PLANNING": "p",
             "NETWORK": "n", "TAK": "t", "DIGITAL MODES": "d", "LOGS & TOOLS": "l", "SYSTEM": "y"}
 PUBLIC_OFF = {"jokealarm", "wxpost", "family"}            # menu actions that do not exist in the public build
-PERSONAL_OFF = {"setup", "backupcfg", "radiosetup"}
+PERSONAL_OFF = {"setup", "backupcfg", "radiosetup", "progupdate", "updcheck"}
 PUBLIC_OFF_NAMES = {"Control Panel", "Aircraft Map (Web)", "Offline Map", "TAK Server", "TAK Web Page", "Gqrx SDR Radio"}   # need extra software this edition doesn't set up yet                                          # and the setup wizard is only in the public build
 for _title, _items in MENU:
     _items[:] = [_it for _it in _items if _it.get("a") not in (PUBLIC_OFF if PUBLIC else PERSONAL_OFF)
@@ -1425,6 +1427,70 @@ def net_reason(ex):
     if "CERTIFICATE" in t.upper():
         return "a security certificate problem (is the clock right?)"
     return t[:60] or ex.__class__.__name__
+
+
+# ---------- program updates (public edition): new releases on GitHub ----------
+UPD_REPO = "BubsGarage/go-bag-command"
+UPD_DIR = os.path.expanduser("~/.cache/gobag/update")
+UPD_EVERY = 24 * 3600                                   # the automatic check runs at most once a day
+
+
+def version_tuple(v):
+    """'v5.61' -> (5, 61). Anything after the numbers (like '-beta') is ignored."""
+    m = re.match(r"\D*([\d.]+)", v or "")
+    return tuple(int(x) for x in m.group(1).split(".") if x) if m else ()
+
+
+def newer_version(a, b):
+    """True if version a is newer than version b. 5.61 > 5.60, 5.60 == 5.60.0."""
+    x, y = list(version_tuple(a)), list(version_tuple(b))
+    n = max(len(x), len(y))
+    return x + [0] * (n - len(x)) > y + [0] * (n - len(y))
+
+
+def latest_release():
+    """Ask GitHub for the newest published release (drafts and pre-releases are left out).
+    Returns dict(version, tag, notes, page, assets={name: url}). Only reads; sends nothing about you."""
+    req = urllib.request.Request("https://api.github.com/repos/%s/releases/latest" % UPD_REPO,
+                                 headers={"User-Agent": "GoBagCommand/%s (%s)" % (VERSION, CONTACT_EMAIL),
+                                          "Accept": "application/vnd.github+json"})
+    d = json.loads(urllib.request.urlopen(req, timeout=12).read(1 << 20))
+    tag = d.get("tag_name") or ""
+    if not version_tuple(tag):
+        raise ValueError("the newest release has no version number")
+    return dict(version=".".join(str(n) for n in version_tuple(tag)), tag=tag, notes=(d.get("body") or "").strip(),
+                page=d.get("html_url") or "https://github.com/%s/releases/latest" % UPD_REPO,
+                assets={a.get("name", ""): a.get("browser_download_url", "") for a in d.get("assets") or []})
+
+
+def check_for_update():
+    """Returns the newest release if it's newer than this one, else None. Remembers what it found."""
+    r = latest_release()
+    save_settings(upd_last=time.time(), upd_ver=r["version"])
+    return r if newer_version(r["version"], VERSION) else None
+
+
+def download_update(r):
+    """Download the release's installer and its .sha256 file, check they match, return the installer's path."""
+    name = "gobag-public-setup.sh"
+    raw = "https://raw.githubusercontent.com/%s/%s/" % (UPD_REPO, urllib.parse.quote(r["tag"]))
+    os.makedirs(UPD_DIR, exist_ok=True)
+    got = {}
+    for f in (name, name + ".sha256"):
+        url = r["assets"].get(f) or raw + f              # attached to the release, or else the file in the repo at that tag
+        req = urllib.request.Request(url, headers={"User-Agent": "GoBagCommand/%s (%s)" % (VERSION, CONTACT_EMAIL)})
+        got[f] = urllib.request.urlopen(req, timeout=60).read(64 << 20)
+    want = got[name + ".sha256"].decode("ascii", "ignore").split()
+    have = hashlib.sha256(got[name]).hexdigest()
+    if not want or want[0].lower() != have:
+        raise ValueError("the download doesn't match its checksum - try again later")
+    if not got[name].startswith(b"#!") or b"Go Bag Command" not in got[name][:2000]:
+        raise ValueError("that doesn't look like the Go Bag Command installer")
+    path = os.path.join(UPD_DIR, name)
+    with open(path, "wb") as fh:
+        fh.write(got[name])
+    os.chmod(path, 0o755)
+    return path
 
 
 def _tle_checksum(line):
@@ -5165,7 +5231,9 @@ HOWTO = [
           ["Instructions", "This guide."],
           ["About & Contact", "Version, contact, licence and credits."],
           ["Restart Laptop / Shut Down", "Asks first, then does it."],
-          ["Exit to Desktop / Minimize", "Leaves Go Bag Command (the icon on your desktop brings it back)."]]),
+          ["Exit to Desktop / Minimize", "Leaves Go Bag Command (the icon on your desktop brings it back)."],
+          ["Update Go Bag Command", "Checks GitHub for a newer version. If there is one, Y downloads it, checks its checksum and runs the installer in its own window. Settings and logbook are kept."],
+          ["Daily Update Check", "On: once a day at start-up, a note tells you when a new version is out. It only reads GitHub's public release list."]]),
     ]),
     ] if PUBLIC else []),
     ("FIRST TIME ON THE AIR WITH FT8", [
@@ -16775,7 +16843,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         net = self.watch.net or {}
         return {"adsb": self.watch.adsb, "tak": self.watch.tak, "wx": self.wx.on, "saver": self.saver_on, "crt": self.crt,
                 "pat": self.watch.pat, "wifi": bool(net.get("radio")), "hotspot": bool(net.get("ap")),
-                "library": self.watch.kiwix}.get(tg, False)
+                "library": self.watch.kiwix, "updcheck": settings().get("upd_auto", True)}.get(tg, False)
 
     def put(self, y, x, text, attr=0):
         h, w = self.scr.getmaxyx()
@@ -18153,6 +18221,39 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         if b:
             spawn([b, "--app=" + url] if ("brave" in b or "chrom" in b) else [b, url])
 
+    def update_check(self, ask):
+        """Runs in a thread. Finds a newer release and asks whether to install it."""
+        try:
+            r = check_for_update()
+        except Exception as ex:
+            return "Couldn't check for updates: " + net_reason(ex)
+        if not r:
+            return "You have the newest version (%s)" % VERSION
+        if ask:
+            self.confirm = ("Go Bag Command %s is out (you have %s). Install it now? Y = yes" % (r["version"], VERSION),
+                            lambda: self.in_thread(lambda: self.install_update(r)))
+            self.repaint = True
+            return "What's new: " + r["page"]
+        return "Go Bag Command %s is out: SYSTEM > Update Go Bag Command" % r["version"]
+
+    def install_update(self, r):
+        """Runs in a thread. Downloads and checks the new installer, then runs it in its own terminal window.
+        It can't run in a Go Bag tab: the installer closes Go Bag Command first so the new version starts fresh."""
+        self.say("Downloading Go Bag Command %s..." % r["version"])
+        try:
+            path = download_update(r)
+        except Exception as ex:
+            return "Update download failed: " + (net_reason(ex) if hasattr(ex, "reason") or isinstance(ex, OSError) else str(ex)[:70])
+        cmd = ("echo 'Updating Go Bag Command %s to %s. Your settings and logbook are kept.'; echo; bash %s; echo; "
+               "echo 'When it says Done, open Go Bag Command again from the desktop icon.'" % (VERSION, r["version"], shlex.quote(path)))
+        if open_term_window("Go Bag Command update", cmd):
+            return "The update opened in its own window. Go Bag Command closes while it installs."
+        kitty = shutil.which("kitty")
+        if kitty:
+            spawn([kitty, "--title", "Go Bag Command update", "bash", "-c", cmd + "; read -p 'Press Enter to close this window ' x"])
+            return "The update opened in its own window. Go Bag Command closes while it installs."
+        return "Downloaded. To install, quit Go Bag Command and run:  bash " + path
+
     def open_terminal(self):
         if self.tabs:
             r = open_tab("TERMINAL", "cd ~; exec bash", own=True)
@@ -18233,6 +18334,13 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     self.say("Auto lock " + ("ON - locks after 5 idle minutes" if self.saver_on else "OFF"))
                 elif a == "setup":
                     self.setup_wizard(False)
+                elif a == "progupdate":
+                    self.say("Checking GitHub for a newer Go Bag Command...")
+                    self.in_thread(lambda: self.update_check(True))
+                elif a == "updcheck":
+                    on = not settings().get("upd_auto", True)
+                    save_settings(upd_auto=on)
+                    self.say("Daily update check " + ("ON - you'll see a note here when a new version is out" if on else "OFF"))
                 elif a == "saversnow":
                     self.lock_now()
                 elif a == "exit":
@@ -18313,6 +18421,15 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         lb = st.get("last_backup")
         if backup_due(st):
             spawn([sys.executable, os.path.abspath(__file__), "--backup"])
+        if PUBLIC and st.get("upd_auto", True) and time.time() - st.get("upd_last", 0) > UPD_EVERY:
+            def quiet_check():
+                try:
+                    r = check_for_update()
+                except Exception:
+                    return                               # no internet etc.: stay quiet, try again next start
+                if r:
+                    self.say("Go Bag Command %s is out (you have %s): SYSTEM > Update Go Bag Command" % (r["version"], VERSION))
+            threading.Thread(target=quiet_check, daemon=True).start()
 
         self.wxnow.start(self.watch)
         while True:

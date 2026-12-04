@@ -15,6 +15,7 @@ This page is a plain-language summary, not legal advice. Each service's own term
 | **OSRM** (router.project-osrm.org) | Driving routes for the Trip Planner | One request per trip you plan. Routes use OpenStreetMap data (© OpenStreetMap contributors, ODbL); routing by OSRM. This public server is shared, best-effort and can change its rules. |
 | **US Census Bureau geocoder** | Street addresses | Public service, used only when you type an address. |
 | **APRS-IS** (rotate.aprs2.net) | The internet side of the APRS map | Receive-only login (no transmit, passcode -1). |
+| **GitHub** (api.github.com, github.com) | Checking for and downloading new versions of Go Bag Command | Reads the public release list at most once a day at start-up (SYSTEM > Daily Update Check turns it off), and downloads only when you say yes. Sends nothing about you. |
 | **Natural Earth** (naturalearthdata.com, via github.com/nvkelso/natural-earth-vector) | Coastlines, state and country borders, cities and airports for the maps | Public-domain map data, downloaded once by the installer (about 30 MB) and kept at `~/gobag/mapdata.json`. Refreshed by FIELD OPS > Update Online Data when older than six months. |
 | **US Census Bureau county list** | Names for the county codes in weather alerts | One small file, downloaded with the map data. |
 | **US Census Bureau gazetteer** | The middle point of every US city, town and county, to place repeaters whose list has no coordinates | Two files, about 4 MB, downloaded once with the map data. Public domain. |

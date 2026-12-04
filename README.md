@@ -97,7 +97,10 @@ These are plain links, not affiliate links.
 
 ## Update and remove
 
-Run the installer again to update (your settings and logbook are kept). `bash gobag-public-setup.sh --uninstall` removes the program and
+**SYSTEM > Update Go Bag Command** checks for a new version and, if there is one, downloads it, checks its checksum and runs the
+installer in its own window (your settings and logbook are kept). Go Bag Command also checks once a day at start-up and shows a note
+when an update is out; **SYSTEM > Daily Update Check** turns that off. You can still update by hand: download the new installer and
+run it again. To get an email for each release, click **Watch > Custom > Releases** on GitHub. `bash gobag-public-setup.sh --uninstall` removes the program and
 keeps your logbook; `--purge` removes everything.
 
 ## Safety and legal
