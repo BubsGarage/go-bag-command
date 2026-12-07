@@ -4,7 +4,7 @@
 By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and open source (GPL-3.0-or-later).
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
-aircraft and APRS maps, APRS and packet through Direwolf, Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
+aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro, experimental), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
 satellite passes and weather-satellite recording, NOAA weather alerts, a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
@@ -38,6 +38,7 @@ Pick one from SYSTEM > Change Colors (Y then 1): classic green, blue, purple, gr
 | An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
 | A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
 | A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
+| A radio with a Bluetooth TNC, such as the BTECH UV-Pro (experimental) | APRS and packet with no cable: see **Bluetooth radios** below |
 
 Many features need the SDR and the GPS receiver. The rest of the program works without them.
 
@@ -73,10 +74,21 @@ Go Bag Command is a new project by one person, released as it stands. In the int
 
 **Not tested, so treat as experimental.**
 - Anything on the air. The author has not been able to transmit or receive with these features on a real radio: FT4, PSK31/PSK63/RTTY, WSPR receive, and the push-to-talk and audio handling with a Digirig or similar interface. They should work, but they have not been proven.
+- Bluetooth radios. The Bluetooth radio support (below) was written from the published specs and tested only against a simulated radio. It has not been tried on a real UV-Pro or any other radio yet.
 - Raspberry Pi. It has never been run on a Pi. As far as we can tell it should work.
 - Linux systems other than Ubuntu 26.04.
 
 If something doesn't work, that is useful to know. Please send the install log (`~/gobag/gobag-install.log`) or a description to the contact address below. Never rely on this program as your only means of emergency communication.
+
+## Bluetooth radios (experimental)
+
+APRS Mode and Packet Mode can use a radio's built-in Bluetooth TNC instead of a sound card and cable. Go Bag Command connects to the radio over Bluetooth and then offers the same local ports Direwolf does, so the APRS map, APRS Messages, the packet monitor and the Packet Terminal work as they always do. A Bluetooth TNC only passes raw packets, so Go Bag Command also does the packet-connection (AX.25 connected mode) work that Direwolf normally does.
+
+1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (recent firmware, 0.7.11 or newer; while it is on, BTECH's phone app can't connect).
+2. In Go Bag Command open RADIO > Bluetooth Radio. Press **S** to scan, **P** to pair, **Enter** to choose the radio, **M** to switch the radio link to Bluetooth, **T** to test.
+3. Start APRS Mode or Packet Mode from the menu as usual. Set the frequency on the radio itself.
+
+It should also work with other Bluetooth serial KISS TNCs (Mobilinkd TNC3/TNC4, Kenwood TH-D74/D75 in KISS mode) and Bluetooth LE KISS TNCs (press **K**; needs the `python3-bleak` package). **None of these have been tried.** If you try it, please tell us what happened: contact@bubs-garage.com
 
 ## Raspberry Pi
 

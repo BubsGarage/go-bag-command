@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.61 - installer (public edition)
+# Go Bag Command 5.62 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.61"; exit 0;;
+    --version) echo "Go Bag Command 5.62"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.61 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.62 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -132,7 +132,21 @@ FREE_KB="$(df -Pk "$HOME" 2>/dev/null | awk 'NR==2{print $4}')"
 if [ -n "$FREE_KB" ] && [ "$FREE_KB" -lt 3000000 ]; then
   say "Only $((FREE_KB/1024)) MB free. The radio programs need about 3 GB. Free some space and run this again."; [ "$DRY" = 0 ] && exit 1
 fi
-if ! curl -fsS -m 10 -o /dev/null https://github.com 2>/dev/null; then
+if ! command -v sudo >/dev/null 2>&1; then
+  say "This computer doesn't have 'sudo' yet (some Debian installs don't). Become root with:  su -"
+  say "then run:  apt-get install -y sudo curl   and   usermod -aG sudo $USER    Log out, back in, and run this again."
+  [ "$DRY" = 0 ] && exit 1
+fi
+if ! command -v curl >/dev/null 2>&1; then
+  say "'curl' (a small download tool) isn't installed on this computer yet."
+  if [ "$DRY" = 1 ]; then would "install curl with apt"
+  else
+    say "Installing it now (it asks for your password)..."
+    sudo apt-get update -qq; sudo apt-get install -y curl ca-certificates \
+      || { say "Couldn't install curl. Run:  sudo apt-get install curl   then run this again."; exit 1; }
+  fi
+fi
+if command -v curl >/dev/null 2>&1 && ! curl -fsS -m 10 -o /dev/null https://github.com 2>/dev/null; then
   say "No internet (couldn't reach github.com). Connect to Wi-Fi or Ethernet and run this again."
   [ "$DRY" = 0 ] && exit 1
 fi
@@ -187,6 +201,7 @@ if [ "$MINIMAL" = 0 ]; then
   apt_group "SDR and GPS" rtl-sdr multimon-ng gpsd gpsd-clients
   say "== 3. Radio programs (a big download: 1 GB or more)"
   apt_group "radio programs" direwolf fldigi wsjtx
+  apt_group "Bluetooth radio support" bluez python3-bleak
   say "== 4. Offline library"
   apt_group "offline library" kiwix-tools
 else
@@ -1123,7 +1138,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.61"
+VERSION = "5.62"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1230,14 +1245,15 @@ MENU = [
         dict(n="GPS Status", k="screen", a="gps", tab="GPS", run=r"gobag\.py --screen gps"),
     ]),
     ("RADIO", [
-        dict(n="APRS Mode (Direwolf)", k="tab", tab="APRS", prog="aprs", run=r"direwolf.*aprs", m=r"aprs mode|aprs-mode", digi=True),
+        dict(n="APRS Mode (Direwolf)", k="tab", tab="APRS", prog="aprs", run=r"direwolf.*aprs|gobag\.py --bt-tnc aprs", m=r"aprs mode|aprs-mode", digi=True),
         sp("aprsmsg", "", "APRS Messages"),
-        dict(n="Packet Mode (Direwolf)", k="tab", tab="PACKET", prog="packet", run=r"direwolf.*packet", m=r"packet mode|packet-mode", digi=True),
+        dict(n="Packet Mode (Direwolf)", k="tab", tab="PACKET", prog="packet", run=r"direwolf.*packet|gobag\.py --bt-tnc packet", m=r"packet mode|packet-mode", digi=True),
         dict(n="SDR Packet Monitor", k="screen", a="packets", tab="PACKETS", run=r"gobag\.py --screen packets"),
         dict(n="Packet Terminal", k="screen", a="pterm", tab="PTERM", run=r"gobag\.py --screen pterm"),
         dict(n="Pat Winlink", k="tab", tab="PAT", prog="pat", tg="pat"),
         dict(n="Winlink Mail", k="screen", a="winlink", tab="WINLINK", run=r"gobag\.py --screen winlink"),
         dict(n="CW Station", k="screen", a="cw", tab="CW", run=r"gobag\.py --screen cw", digi=True),
+        dict(n="Bluetooth Radio", k="screen", a="btradio", tab="BT-RADIO", run=r"gobag\.py --screen btradio"),
     ]),
     ("DIGITAL MODES", [
         dict(n="FT8 / FT4 Station", k="screen", a="ft8", tab="FT8", run=r"gobag\.py --screen ft8", digi=True),
@@ -1402,6 +1418,8 @@ def prog_cmd(prog, files, rx=None):
     desk = find_desktop(files, rx) if rx else None
     tc = terminal_cmd(desk) if desk else None
     if prog in ("aprs", "packet"):
+        if bt_cmd(prog):
+            return bt_cmd(prog)
         if tc and "direwolf" in tc:
             return tc
         conf = HOME + "/direwolf-%s.conf" % prog
@@ -2502,7 +2520,7 @@ class AprsFeed:
                             self.add(d[0], d[1], d[2], "RF")
                 s.close()
             except OSError:
-                run = subprocess.run(["pgrep", "-f", "direwolf"], capture_output=True).returncode == 0
+                run = subprocess.run(["pgrep", "-f", r"(direwolf|gobag\.py --bt-tnc)"], capture_output=True).returncode == 0
                 self.status = ("Direwolf is running but KISS port %d is closed - add 'KISSPORT %d' to direwolf-aprs.conf" % (port, port)
                                if run else "Direwolf is not running - start APRS Mode first")
             stop.wait(5)
@@ -3850,6 +3868,8 @@ class Watcher(threading.Thread):
                 m = DIGI_PROGS.match(t)
                 if m:
                     digi.add(m.group(1))
+        if any("gobag.py --bt-tnc" in l for l in out):
+            digi.add("bt-tnc")                                 # the Bluetooth bridge holds the radio, like Direwolf does
         self.sdr, self.digi = sorted(sdr), sorted(digi)
         self.pat_proc = any(os.path.basename((l.split() or [""])[0]) == "pat" for l in out)
         self.kiwix_args = next((l for l in out if os.path.basename((l.split() or [""])[0]) == "kiwix-serve"), None)
@@ -6518,7 +6538,7 @@ class AprsMessenger:
 
     def _run(self):
         while not self._stop.is_set():
-            aprs_on = subprocess.run(["pgrep", "-f", r"direwolf.*aprs"], capture_output=True).returncode == 0
+            aprs_on = subprocess.run(["pgrep", "-f", r"(direwolf.*aprs|gobag\.py --bt-tnc aprs)"], capture_output=True).returncode == 0
             if not aprs_on:                              # never talk to the PACKET Direwolf - wrong frequency for APRS
                 self.status = ("Packet Mode is running - APRS messages need APRS Mode (press S)"
                                if subprocess.run(["pgrep", "-x", "direwolf"], capture_output=True).returncode == 0
@@ -8919,7 +8939,7 @@ class PacketFeed:
     def radio_port(self):
         """KISS port of whichever Direwolf is running (Packet Mode preferred)."""
         for conf, label in ((HOME + "/direwolf-packet.conf", "Packet Mode"), (HOME + "/direwolf-aprs.conf", "APRS Mode")):
-            if subprocess.run(["pgrep", "-f", "direwolf.*" + os.path.basename(conf).split("-")[1].split(".")[0]],
+            if subprocess.run(["pgrep", "-f", "(direwolf.*%s|gobag\\.py --bt-tnc %s)" % ((os.path.basename(conf).split("-")[1].split(".")[0],) * 2)],
                               capture_output=True).returncode == 0:
                 try:
                     m = re.search(r"^\s*KISSPORT\s+(\d+)", open(conf).read(), re.M)
@@ -10262,7 +10282,7 @@ def listen_aprs(minutes, say):
     """APRS weather on 144.390 for a few minutes: APRS Mode's Direwolf (your radio) if it's running, else the SDR."""
     heard = []
     port = None
-    if subprocess.run(["pgrep", "-f", "direwolf.*aprs"], capture_output=True).returncode == 0:
+    if subprocess.run(["pgrep", "-f", r"(direwolf.*aprs|gobag\.py --bt-tnc aprs)"], capture_output=True).returncode == 0:
         try:
             m = re.search(r"^\s*KISSPORT\s+(\d+)", open(HOME + "/direwolf-aprs.conf").read(), re.M)
             port = int(m.group(1)) if m else 8001
@@ -10550,7 +10570,7 @@ def build_weather(listen=True, say=print):
                         notes.append("Couldn't pause the aircraft tracker to borrow the SDR, so only APRS by radio was "
                                      "possible (re-run the installer to allow it).")
                 sdr_free = not sdr_users()
-                aprs_by_radio = subprocess.run(["pgrep", "-f", "direwolf.*aprs"], capture_output=True).returncode == 0
+                aprs_by_radio = subprocess.run(["pgrep", "-f", r"(direwolf.*aprs|gobag\.py --bt-tnc aprs)"], capture_output=True).returncode == 0
                 res = {}
                 if aprs_by_radio and sdr_free:            # radio does APRS while the SDR does NOAA, at the same time
                     th = threading.Thread(target=lambda: res.update(aprs=listen_aprs(aprs_min, say)))
@@ -13050,6 +13070,1033 @@ class PowerRemoteScreens:
                 break
 
 
+# ---------- Bluetooth radio: a KISS TNC over Bluetooth (BTECH UV-Pro and friends), shown to the rest of the program as a Direwolf ----------
+# The bridge below talks to the radio over Bluetooth and then offers the same two local ports Direwolf does: KISS (8001) and
+# AGW (8000). APRS Mode's screens, the APRS messenger, the packet monitor and the Packet Terminal all keep working unchanged.
+# A KISS TNC only moves raw packets, so the connected-mode (AX.25 link) part that Direwolf normally does is done here (Ax25Link).
+# NOT yet tested on a real radio by the author - see the README ("Bluetooth radios").
+import errno
+BT_STATUS = HOME + "/.cache/gobag/bt-status.json"
+BLE_SERVICES = ["00000001-ba2a-46c9-ae49-01b0961f68bb",       # "KISS over BLE" (aprs.fi spec; Mobilinkd TNC4 and others)
+                "6e400001-b5a3-f393-e0a9-e50e24dcca9e"]       # Nordic UART (many DIY BLE TNCs)
+
+
+def bt_cmd(prog):
+    """The command that starts the Bluetooth bridge in place of Direwolf, or None when this copy uses a sound card."""
+    st = settings()
+    if prog in ("aprs", "packet") and st.get("radio_link") == "bluetooth" and st.get("bt_addr"):
+        return "%s %s --bt-tnc %s" % (shlex.quote(sys.executable), shlex.quote(os.path.abspath(__file__)), prog)
+    return None
+
+
+def kiss_wrap(data, cmd=0):
+    return b"\xc0" + bytes([cmd]) + data.replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
+
+
+def kiss_unescape(raw):
+    out, i = bytearray(), 0
+    while i < len(raw):
+        b = raw[i]
+        if b == 0xDB and i + 1 < len(raw):
+            n = raw[i + 1]
+            out.append(0xC0 if n == 0xDC else 0xDB if n == 0xDD else n)
+            i += 2
+        else:
+            out.append(b)
+            i += 1
+    return bytes(out)
+
+
+def norm_call(c):
+    c = (c or "").strip().upper().strip("\0")
+    return c[:-2] if c.endswith("-0") else c
+
+
+def ax_build(dst, src, via, ctl, pid=None, info=b"", cmd=True):
+    """One AX.25 frame. cmd=True marks it a command (destination C bit set), False a response."""
+    out = ax25_addr(dst, last=False, cmd=cmd) + ax25_addr(src, last=not via, cmd=not cmd)
+    for i, v in enumerate(via):
+        out += ax25_addr(v.rstrip("*"), last=(i == len(via) - 1))
+    out += bytes([ctl])
+    if pid is not None:
+        out += bytes([pid]) + info
+    return out
+
+
+def bt_why(ex):
+    """A Bluetooth connection error in plain words."""
+    n = getattr(ex, "errno", None)
+    if n == errno.ECONNREFUSED:
+        return "the radio refused the connection (is the KISS TNC option turned on in the radio's menu?)"
+    if n in (errno.EHOSTDOWN, errno.EHOSTUNREACH, errno.ETIMEDOUT) or "timed out" in str(ex):
+        return "the radio isn't answering (is it on, in range and paired with this computer?)"
+    if n == errno.EBUSY:
+        return "the radio is busy - close the phone app or anything else that is connected to it"
+    if n in (errno.EACCES, errno.EPERM):
+        return "this account isn't allowed to use Bluetooth"
+    if n == errno.ENODEV or n == errno.ENOENT:
+        return "this computer has no working Bluetooth adapter"
+    return str(ex)[:90] or ex.__class__.__name__
+
+
+class BtLinkError(Exception):
+    pass
+
+
+class SockTransport:
+    """Common part: a connected socket the bridge reads and writes."""
+    kind = ""
+
+    def __init__(self):
+        self.sock, self.wlock, self.where = None, threading.Lock(), ""
+
+    def read(self, timeout=1.0):
+        """Bytes, b'' when the connection is gone, None when nothing arrived yet."""
+        try:
+            self.sock.settimeout(timeout)
+            return self.sock.recv(4096)
+        except socket.timeout:
+            return None
+        except OSError:
+            return b""
+
+    def write(self, data):
+        with self.wlock:
+            self.sock.sendall(data)
+
+    def close(self):
+        try:
+            self.sock and self.sock.close()
+        except OSError:
+            pass
+
+
+class TcpTransport(SockTransport):
+    """A KISS TNC reached over the network (a Wi-Fi TNC, or a test setup): tcp:HOST:PORT."""
+    kind = "network KISS"
+
+    def __init__(self, spec):
+        super().__init__()
+        _, _, rest = spec.partition(":")
+        host, _, port = rest.rpartition(":")
+        self.host, self.port, self.where = host or "127.0.0.1", int(port or 8001), spec
+
+    def open(self):
+        try:
+            self.sock = socket.create_connection((self.host, self.port), timeout=8)
+        except OSError as ex:
+            raise BtLinkError(bt_why(ex))
+
+
+class RfcommTransport(SockTransport):
+    """Classic Bluetooth serial (RFCOMM): the BTECH UV-Pro, Mobilinkd TNC3, Kenwood TH-D74 and similar."""
+    kind = "Bluetooth serial"
+
+    def __init__(self, addr, chan=1, scan=True):
+        super().__init__()
+        self.addr, self.chan, self.scan, self.where = addr, int(chan or 1), scan, addr
+
+    def open(self):
+        if not hasattr(socket, "AF_BLUETOOTH") or not hasattr(socket, "BTPROTO_RFCOMM"):
+            raise BtLinkError("this copy of Python has no Bluetooth support")
+        order = [self.chan] + ([c for c in range(1, 31) if c != self.chan] if self.scan else [])
+        last = None
+        for n, c in enumerate(order):
+            s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+            s.settimeout(12 if n == 0 else 4)
+            try:
+                s.connect((self.addr, c))
+            except OSError as ex:
+                s.close()
+                last = ex
+                if ex.errno != errno.ECONNREFUSED:          # "refused" = no serial service on that channel; try the next one
+                    break                                    # anything else (off, out of range) won't be fixed by another channel
+                continue
+            s.settimeout(1)
+            self.sock, self.chan = s, c
+            return
+        raise BtLinkError(bt_why(last))
+
+
+class BleTransport:
+    """Bluetooth Low Energy KISS (needs the 'bleak' package). Looks for a KISS-over-BLE or Nordic-UART service."""
+    kind = "Bluetooth LE"
+
+    def __init__(self, addr):
+        self.addr, self.where = addr, addr
+        self.rx, self.err, self.ready, self.stop = None, None, None, None
+        self.loop = self.txq = None
+        self.chan = 0
+
+    def open(self):
+        import queue
+        try:
+            import bleak                                                  # noqa: F401
+        except ImportError:
+            raise BtLinkError("Bluetooth LE needs the 'bleak' package:  sudo apt install python3-bleak")
+        self.rx, self.err = queue.Queue(), None
+        self.ready, self.stop = threading.Event(), threading.Event()
+        threading.Thread(target=self._thread, daemon=True).start()
+        if not self.ready.wait(30):
+            self.stop.set()
+            raise BtLinkError("the radio didn't answer over Bluetooth LE")
+        if self.err:
+            raise BtLinkError(self.err)
+
+    def _thread(self):
+        import asyncio
+        try:
+            asyncio.run(self._main())
+        except Exception as ex:
+            self.err = self.err or str(ex)[:90] or ex.__class__.__name__
+        self.ready.set()
+        self.rx.put(b"")
+
+    async def _main(self):
+        import asyncio
+        from bleak import BleakClient
+        async with BleakClient(self.addr, timeout=20) as c:
+            svc = next((s for s in (c.services.get_service(u) for u in BLE_SERVICES) if s), None)
+            if not svc:
+                self.err = "that device has no KISS service (it may not be a Bluetooth LE TNC)"
+                return
+            wch = next((x for x in svc.characteristics if "write-without-response" in x.properties or "write" in x.properties), None)
+            nch = next((x for x in svc.characteristics if "notify" in x.properties or "indicate" in x.properties), None)
+            if not wch or not nch:
+                self.err = "the KISS service on that device is missing its send or receive channel"
+                return
+            await c.start_notify(nch, lambda _h, d: self.rx.put(bytes(d)))
+            self.txq, self.loop = asyncio.Queue(), asyncio.get_running_loop()
+            self.ready.set()
+            while not self.stop.is_set() and c.is_connected:
+                try:
+                    data = await asyncio.wait_for(self.txq.get(), 0.5)
+                except asyncio.TimeoutError:
+                    continue
+                size = max(20, (getattr(c, "mtu_size", 23) or 23) - 3)
+                for i in range(0, len(data), size):
+                    await c.write_gatt_char(wch, data[i:i + size], response="write-without-response" not in wch.properties)
+
+    def read(self, timeout=1.0):
+        import queue
+        try:
+            return self.rx.get(timeout=timeout)
+        except queue.Empty:
+            return None
+
+    def write(self, data):
+        self.loop.call_soon_threadsafe(self.txq.put_nowait, data)
+
+    def close(self):
+        if self.stop:
+            self.stop.set()
+
+
+def bt_transport(st=None):
+    st = st or settings()
+    addr = (st.get("bt_addr") or "").strip()
+    if addr.lower().startswith("tcp:"):
+        return TcpTransport(addr)
+    if st.get("bt_kind") == "ble":
+        return BleTransport(addr)
+    return RfcommTransport(addr, st.get("bt_chan") or 1)
+
+
+def bt_test(st=None, seconds=6):
+    """Open the radio, listen for a few seconds, close it. Returns (ok, one line of plain words). Transmits nothing."""
+    tp = bt_transport(st)
+    try:
+        tp.open()
+    except BtLinkError as ex:
+        return False, "Couldn't connect: %s" % ex
+    except Exception as ex:
+        return False, "Couldn't connect: %s" % (str(ex)[:80] or ex.__class__.__name__)
+    n, byt, buf, end = 0, 0, b"", time.time() + seconds
+    while time.time() < end:
+        d = tp.read(0.5)
+        if d == b"":
+            tp.close()
+            return False, "Connected, but the radio hung up straight away (is the KISS TNC option on? is another app connected?)"
+        if d:
+            byt += len(d)
+            buf += d
+            fr, buf = kiss_frames(buf)
+            n += len(fr)
+    where = ("channel %d" % tp.chan) if getattr(tp, "chan", 0) else ""
+    tp.close()
+    if n or byt:
+        return True, "Connected%s. Heard %d packet%s in %d seconds - the Bluetooth link works." % (
+            (" on " + where) if where else "", n, "" if n == 1 else "s", seconds)
+    return True, "Connected%s. No packets heard in %d seconds - that's normal on a quiet channel. Check the radio is on the right frequency." % (
+        (" on " + where) if where else "", seconds)
+
+
+# ---- the AX.25 link layer (connected mode) a plain KISS TNC doesn't have ----
+class Ax25Link:
+    """One connected-mode conversation (modulo 8, go-back-N, like a normal TNC). Driven by the bridge: on_frame() for every
+    frame heard from the other station, tick() a few times a second for the timers."""
+    K = 4                       # frames in the air at once
+    PACLEN = 128
+
+    def __init__(self, br, owner, mycall, peer, via, incoming=False):
+        self.br, self.owner, self.mycall, self.peer, self.via, self.incoming = br, owner, mycall, peer, list(via), incoming
+        self.state = "down"                     # down, connecting, up, closing
+        self.vs = self.vr = self.va = 0
+        self.unacked = collections.OrderedDict()
+        self.sendq = collections.deque()
+        self.t1, self.tries, self.polled = None, 0, False
+        self.busy, self.rej, self.ack_due, self.owed = False, False, None, 0
+
+    # -- helpers
+    def _tx(self, ctl, cmd, pid=None, info=b""):
+        self.br.to_radio(ax_build(self.peer, self.mycall, self.via, ctl, pid, info, cmd))
+
+    def _note(self, kind, text, data=b"", pid=0):
+        o = self.owner
+        if o:
+            frm, to = (self.peer, self.mycall)
+            o.send(kind, frm, to, (text.encode("latin-1", "replace") + b"\0") if text else data, pid)
+
+    def _gone(self, text):
+        self.state = "down"
+        self._note("d", text)
+        self.br.links.pop((self.mycall, self.peer), None)
+
+    def outstanding(self):
+        return len(self.unacked) + len(self.sendq)
+
+    def _reset(self):
+        self.vs = self.vr = self.va = 0
+        self.unacked.clear()
+        self.t1, self.tries, self.polled, self.busy, self.rej, self.ack_due, self.owed = None, 0, False, False, False, None, 0
+
+    # -- what the user does
+    def connect(self):
+        self.state, self.tries = "connecting", 0
+        self._reset()
+        self._tx(0x2F | 0x10, True)                              # SABM, poll
+        self.t1 = time.time() + self.br.frack
+
+    def send(self, pid, data):
+        for i in range(0, len(data), self.PACLEN):
+            self.sendq.append((pid, data[i:i + self.PACLEN]))
+        self.pump()
+
+    def disconnect(self):
+        if self.state == "up":
+            self.state, self.tries = "closing", 0
+            self._tx(0x43 | 0x10, True)                          # DISC, poll
+            self.t1 = time.time() + self.br.frack
+        elif self.state == "connecting":
+            self._gone("*** DISCONNECTED From Station %s" % self.peer)
+
+    def pump(self):
+        if self.state != "up" or self.busy:
+            return
+        while self.sendq and len(self.unacked) < self.K:
+            pid, chunk = self.sendq.popleft()
+            ns = self.vs
+            self.unacked[ns] = (pid, chunk)
+            self._tx((self.vr << 5) | (ns << 1), True, pid, chunk)
+            self.vs = (self.vs + 1) % 8
+            self.ack_due, self.owed = None, 0
+            if self.t1 is None:
+                self.t1 = time.time() + self.br.frack
+
+    def _resend(self):
+        for ns, (pid, chunk) in self.unacked.items():
+            self._tx((self.vr << 5) | (ns << 1), True, pid, chunk)
+        self.t1 = time.time() + self.br.frack if self.unacked else None
+
+    def _ack(self, nr):
+        if (nr - self.va) % 8 > len(self.unacked):
+            return                                               # an ack for something we never sent
+        while self.va != nr:
+            self.unacked.pop(self.va, None)
+            self.va = (self.va + 1) % 8
+            self.tries = 0
+        self.t1 = (time.time() + self.br.frack) if self.unacked else None
+
+    def _rr(self, pf=0, resp=True):
+        self._tx((self.vr << 5) | (pf << 4) | 0x01, not resp)
+        self.ack_due, self.owed = None, 0
+
+    # -- what the radio brings
+    def on_frame(self, d):
+        k, pf = d["kind"], d["pf"]
+        if k in ("SABM", "SABME"):
+            if k == "SABME":
+                self._tx(0x0F | (pf << 4), False)                # DM: we only speak the simple (modulo 8) link
+                return
+            self._tx(0x63 | (pf << 4), False)                    # UA
+            if self.state != "up":
+                self._reset()
+                self.state = "up"
+                self.incoming = self.incoming or True
+                self._note("C", "*** CONNECTED To Station %s" % self.peer)
+            else:
+                self._reset()
+            return
+        if k == "UA":
+            if self.state == "connecting":
+                self._reset()
+                self.state = "up"
+                self._note("C", "*** CONNECTED With Station %s" % self.peer)
+                self.pump()
+            elif self.state == "closing":
+                self._gone("*** DISCONNECTED From Station %s" % self.peer)
+            return
+        if k == "DM":
+            if self.state in ("connecting", "up", "closing"):
+                self._gone("*** DISCONNECTED From Station %s" % self.peer)
+            return
+        if k == "DISC":
+            self._tx(0x63 | (pf << 4), False)
+            if self.state != "down":
+                self._gone("*** DISCONNECTED From Station %s" % self.peer)
+            return
+        if self.state != "up":
+            if d["cmd"] and pf:
+                self._tx(0x0F | 0x10, False)                      # DM: we're not connected
+            return
+        if k == "I":
+            self._ack(d["nr"])
+            if d["ns"] == self.vr:
+                self.vr = (self.vr + 1) % 8
+                self.rej = False
+                self._note("D", "", d["info"], d["pid"] or 0xF0)
+                self.owed += 1
+                if pf or self.owed >= 2:
+                    self._rr(pf)
+                else:
+                    self.ack_due = self.ack_due or time.time() + 1.5
+            elif not self.rej:
+                self.rej = True
+                self._tx((self.vr << 5) | (pf << 4) | 0x09, False)       # REJ: please resend from the one I need
+            elif pf:
+                self._rr(pf)
+            self.pump()
+        elif k in ("RR", "RNR", "REJ"):
+            self._ack(d["nr"])
+            self.busy = k == "RNR"
+            if d["cmd"] and pf:
+                self._rr(1)
+            if k == "REJ" or (self.polled and pf and not d["cmd"]):
+                self.polled = False
+                if self.unacked:
+                    self._resend()
+            self.pump()
+
+    def tick(self, now):
+        if self.ack_due and now >= self.ack_due and self.state == "up":
+            self._rr()
+        if self.t1 and now >= self.t1:
+            self.tries += 1
+            if self.tries > self.br.retries:
+                self._gone("*** DISCONNECTED RETRYOUT With %s" % self.peer)
+                return
+            self.t1 = now + self.br.frack
+            if self.state == "connecting":
+                self._tx(0x2F | 0x10, True)
+            elif self.state == "closing":
+                self._tx(0x43 | 0x10, True)
+            elif self.state == "up" and self.unacked:
+                self.polled = True
+                self._tx((self.vr << 5) | 0x10 | 0x01, True)       # RR with the poll bit: "what have you got?"
+
+
+class AgwClient:
+    """One program connected to the bridge's AGW port (the Packet Terminal, or Paracon, Pat, ...)."""
+
+    def __init__(self, br, sock):
+        self.br, self.sock, self.calls, self.monitor, self.wlock = br, sock, set(), False, threading.Lock()
+
+    def send(self, kind, frm="", to="", data=b"", pid=0):
+        try:
+            with self.wlock:
+                self.sock.sendall(agw_frame(kind, 0, pid, frm, to, data))
+        except OSError:
+            pass
+
+    def run(self):
+        buf = b""
+        self.sock.settimeout(1)
+        while not self.br._stop.is_set():
+            try:
+                chunk = self.sock.recv(8192)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            while len(buf) >= 36:
+                port, kind, pid, frm, to, n, _ = struct.unpack("<BxxxBxBx10s10sII", buf[:36])
+                if n > 65536:
+                    buf = b""
+                    break
+                if len(buf) < 36 + n:
+                    break
+                data, buf = buf[36:36 + n], buf[36 + n:]
+                try:
+                    self.handle(chr(kind), pid, norm_call(frm.split(b"\0")[0].decode("ascii", "ignore")),
+                                norm_call(to.split(b"\0")[0].decode("ascii", "ignore")), data)
+                except Exception as ex:
+                    self.br.say("AGW client error: %s" % ex)
+        self.br.agw_gone(self)
+
+    def handle(self, k, pid, frm, to, data):
+        br = self.br
+        with br.lock:
+            if k == "X":
+                self.calls.add(frm)
+                self.send("X", frm, "", b"\x01")
+            elif k == "x":
+                self.calls.discard(frm)
+            elif k == "m":
+                self.monitor = not self.monitor
+            elif k == "G":
+                self.send("G", data=b"1;Port1 Bluetooth radio (Go Bag Command);\0")
+            elif k == "g":
+                self.send("g", data=bytes([0, 0, 10, 0, 4, 0, 0, 0]) + struct.pack("<I", 0))
+            elif k == "R":
+                self.send("R", data=struct.pack("<HHHH", 2000, 0, 0, 0))
+            elif k in ("C", "v"):
+                via = []
+                if k == "v" and data:
+                    n = data[0]
+                    via = [norm_call(data[1 + i * 10:11 + i * 10].decode("ascii", "ignore")) for i in range(n)]
+                key = (frm, to)
+                if key in br.links:
+                    br.links[key].disconnect()
+                ln = Ax25Link(br, self, frm, to, via)
+                br.links[key] = ln
+                ln.connect()
+            elif k == "D":
+                ln = br.links.get((frm, to))
+                if ln and ln.state == "up":
+                    ln.send(pid or 0xF0, data)
+            elif k == "d":
+                ln = br.links.get((frm, to))
+                if ln:
+                    ln.disconnect()
+            elif k == "Y":
+                ln = br.links.get((frm, to))
+                self.send("Y", frm, to, struct.pack("<I", ln.outstanding() if ln else 0))
+            elif k == "y":
+                self.send("y", data=struct.pack("<I", 0))
+            elif k in ("M", "V"):
+                via = []
+                if k == "V" and data:
+                    n = data[0]
+                    via = [norm_call(data[1 + i * 10:11 + i * 10].decode("ascii", "ignore")) for i in range(n)]
+                    data = data[1 + n * 10:]
+                br.to_radio(ax_build(to, frm, via, 0x03, pid or 0xF0, data, True))
+
+
+class TncBridge:
+    """Bluetooth TNC <-> local KISS and AGW ports (what Direwolf normally gives the program)."""
+
+    def __init__(self, make_transport, kiss_port=8001, agw_port=8000, echo=True, say=print, label="the radio", frack=5.0, retries=10):
+        self.make_transport, self.kiss_port, self.agw_port, self.echo, self.say, self.label = make_transport, kiss_port, agw_port, echo, say, label
+        self.frack, self.retries = frack, retries
+        self.lock = threading.RLock()
+        self.kclients, self.aclients, self.links = [], [], {}
+        self.state, self.detail, self.rx, self.tx, self.last = "starting", "", 0, 0, ""
+        self.pending = collections.deque(maxlen=32)
+        self.tp, self.servers, self._stop = None, [], threading.Event()
+        self.wlock = threading.Lock()
+
+    # -- start / stop
+    def start(self):
+        for port, fn in ((self.kiss_port, self._kiss_conn), (self.agw_port, self._agw_conn)):
+            s = socket.socket()
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("127.0.0.1", port))
+            s.listen(5)
+            s.settimeout(1)
+            self.servers.append(s)
+            threading.Thread(target=self._accept, args=(s, fn), daemon=True).start()
+        for fn in (self._radio, self._ticker):
+            threading.Thread(target=fn, daemon=True).start()
+
+    def stop(self):
+        self._stop.set()
+        for s in self.servers + [c for c in self.kclients]:
+            try:
+                s.close()
+            except OSError:
+                pass
+        for c in list(self.aclients):
+            try:
+                c.sock.close()
+            except OSError:
+                pass
+        try:
+            self.tp and self.tp.close()
+        except Exception:
+            pass
+        try:
+            os.remove(BT_STATUS)
+        except OSError:
+            pass
+
+    def _accept(self, srv, fn):
+        while not self._stop.is_set():
+            try:
+                c, _ = srv.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            threading.Thread(target=fn, args=(c,), daemon=True).start()
+
+    def _set(self, state, detail=""):
+        self.state, self.detail = state, detail
+
+    # -- the radio side
+    def _radio(self):
+        told = None
+        while not self._stop.is_set():
+            self._set("connecting")
+            try:
+                tp = self.make_transport()
+                tp.open()
+            except Exception as ex:
+                msg = str(ex)
+                if msg != told:
+                    self.say("Can't reach the radio: %s - trying again every 6 seconds" % msg)
+                    told = msg
+                self._set("offline", msg)
+                self._stop.wait(6)
+                continue
+            told = None
+            self.tp = tp
+            self._set("connected")
+            self.say("Connected to %s (%s)" % (self.label, tp.kind))
+            buf = b""
+            while not self._stop.is_set():
+                d = tp.read(1.0)
+                if d is None:
+                    continue
+                if d == b"":
+                    break
+                buf += d
+                frames, buf = kiss_frames(buf)
+                for f in frames:
+                    try:
+                        self.from_radio(f)
+                    except Exception as ex:
+                        self.say("Bad frame skipped (%s)" % ex)
+            self.tp = None
+            tp.close()
+            if self._stop.is_set():
+                return
+            self._set("offline", "the Bluetooth connection dropped")
+            self.say("The Bluetooth connection dropped - reconnecting...")
+            with self.lock:
+                for ln in list(self.links.values()):
+                    ln._gone("*** DISCONNECTED RETRYOUT With %s" % ln.peer)
+            self._stop.wait(3)
+
+    def to_radio(self, data):
+        """An AX.25 frame to transmit."""
+        tp = self.tp
+        if not tp:
+            self.say("Not sent - the radio isn't connected")
+            return False
+        try:
+            tp.write(kiss_wrap(data))
+        except Exception as ex:
+            self.say("Send failed: %s" % ex)
+            return False
+        self.tx += 1
+        now = time.time()
+        self.pending.append((now, data))
+        d = ax25_full(data)
+        if d:
+            self.say("TX  " + frame_text(d))
+        return True
+
+    def from_radio(self, raw):
+        if not raw or raw[0] & 0x0F != 0:
+            return
+        data = kiss_unescape(raw[1:])
+        if len(data) < 15:
+            return
+        if self.echo:                                             # the UV-Pro repeats what it sends back to us - hide that
+            now = time.time()
+            for item in list(self.pending):
+                if now - item[0] > 30:
+                    self.pending.remove(item)
+                elif item[1] == data:
+                    self.pending.remove(item)
+                    return
+        self.rx += 1
+        d = ax25_full(data)
+        for c in list(self.kclients):
+            try:
+                c.sendall(b"\xc0" + raw + b"\xc0")
+            except OSError:
+                pass
+        if not d:
+            return
+        self.last = "%s>%s" % (d["src"], d["dst"])
+        self.say("RX  " + frame_text(d))
+        with self.lock:
+            self._monitor(d)
+            self._dispatch(d)
+
+    def _monitor(self, d):
+        tag = d["kind"]
+        if tag not in AGW_KINDS:
+            return
+        kind = "U" if tag == "UI" else "I" if tag == "I" else "S"
+        if tag == "I":
+            t = "I R%d S%d pid=%02X Len=%d " % (d["nr"], d["ns"], d["pid"] or 0xF0, len(d["info"]))
+        elif tag == "UI":
+            t = "UI pid=%02X Len=%d " % (d["pid"] or 0xF0, len(d["info"]))
+        else:
+            t = tag + ((" R%d" % d["nr"]) if d["nr"] is not None else "") + ((" P" if d["cmd"] else " F") if d["pf"] else "") + " "
+        via = (" Via " + ",".join(d["path"])) if d["path"] else ""
+        head = (" 1:Fm %s To %s%s <%s>[%s]\r" % (d["src"], d["dst"], via, t, time.strftime("%H:%M:%S"))).encode("latin-1", "replace")
+        body = (d["info"] + b"\r") if tag in ("I", "UI") else b""
+        for c in self.aclients:
+            if c.monitor:
+                c.send(kind, d["src"], d["dst"], head + body)
+
+    def _owner_of(self, call):
+        return next((c for c in self.aclients if call in c.calls), None)
+
+    def _dispatch(self, d):
+        if d["path"] and not all(p.endswith("*") for p in d["path"]):
+            return                                                # still on its way through a digipeater - not for us yet
+        dst, src = norm_call(d["dst"]), norm_call(d["src"])
+        ln = self.links.get((dst, src))
+        if ln:
+            ln.on_frame(d)
+            return
+        owner = self._owner_of(dst)
+        if not owner or d["kind"] == "UI":
+            return
+        if d["kind"] == "SABM":
+            back = [p.rstrip("*") for p in reversed(d["path"])]
+            ln = Ax25Link(self, owner, dst, src, back, incoming=True)
+            self.links[(dst, src)] = ln
+            ln.on_frame(d)
+        elif d["cmd"] and d["pf"] and d["kind"] not in ("UA", "DM"):
+            self.to_radio(ax_build(src, dst, [p.rstrip("*") for p in reversed(d["path"])], 0x0F | 0x10, cmd=False))
+
+    # -- the program side
+    def _kiss_conn(self, c):
+        with self.lock:
+            self.kclients.append(c)
+        c.settimeout(1)
+        buf = b""
+        while not self._stop.is_set():
+            try:
+                chunk = c.recv(4096)
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            if not chunk:
+                break
+            buf += chunk
+            frames, buf = kiss_frames(buf)
+            for f in frames:
+                if f and f[0] & 0x0F == 0:
+                    self.to_radio(kiss_unescape(f[1:]))
+        with self.lock:
+            if c in self.kclients:
+                self.kclients.remove(c)
+        try:
+            c.close()
+        except OSError:
+            pass
+
+    def _agw_conn(self, c):
+        cl = AgwClient(self, c)
+        with self.lock:
+            self.aclients.append(cl)
+        cl.run()
+
+    def agw_gone(self, cl):
+        with self.lock:
+            if cl in self.aclients:
+                self.aclients.remove(cl)
+            for key, ln in list(self.links.items()):
+                if ln.owner is cl:
+                    ln.owner = None
+                    if ln.state == "up":
+                        ln.disconnect()
+                    else:
+                        self.links.pop(key, None)
+        try:
+            cl.sock.close()
+        except OSError:
+            pass
+
+    def _ticker(self):
+        n = 0
+        while not self._stop.wait(0.25):
+            now = time.time()
+            with self.lock:
+                for ln in list(self.links.values()):
+                    ln.tick(now)
+                    if ln.state == "closing" and ln.owner is None and ln.tries > 2:
+                        self.links.pop((ln.mycall, ln.peer), None)
+            n += 1
+            if n % 8 == 0:
+                try:
+                    os.makedirs(os.path.dirname(BT_STATUS), exist_ok=True)
+                    json.dump(dict(pid=os.getpid(), state=self.state, detail=self.detail, rx=self.rx, tx=self.tx, last=self.last,
+                                   label=self.label, kiss=self.kiss_port, agw=self.agw_port, t=now,
+                                   links=[(l.peer, l.state) for l in self.links.values()],
+                                   programs=len(self.kclients) + len(self.aclients)), open(BT_STATUS, "w"))
+                except OSError:
+                    pass
+
+
+def bt_ports():
+    """KISS and AGW port numbers: the same ones the Direwolf files use, so nothing else has to change."""
+    kiss, agw = 8001, 8000
+    for conf in (HOME + "/direwolf-aprs.conf", HOME + "/direwolf-packet.conf"):
+        try:
+            txt = open(conf).read()
+        except OSError:
+            continue
+        m = re.search(r"^\s*KISSPORT\s+(\d+)", txt, re.M)
+        kiss = int(m.group(1)) if m else kiss
+        m = re.search(r"^\s*AGWPORT\s+(\d+)", txt, re.M)
+        agw = int(m.group(1)) if m else agw
+    return kiss, agw
+
+
+def bt_tnc_main(mode):
+    """`gobag.py --bt-tnc aprs|packet`: runs in the APRS / PACKET tab where Direwolf would run."""
+    st = settings()
+    name = st.get("bt_name") or st.get("bt_addr") or ""
+    print("Go Bag Command - Bluetooth radio bridge (%s mode)" % (mode or "aprs").upper())
+    print("It does the job Direwolf does for a sound-card radio: your radio's Bluetooth TNC on one side, the usual KISS and AGW ports on the other.")
+    print("Experimental - see the README. Press Ctrl+C or close this tab to stop.\n")
+    if not st.get("bt_addr"):
+        print("No radio chosen yet. Open the menu: RADIO > Bluetooth Radio, pick your radio, then start this again.")
+        time.sleep(30)
+        return 1
+    kiss, agw = bt_ports()
+    br = TncBridge(lambda: bt_transport(settings()), kiss, agw, echo=st.get("bt_echo", True), label=name or "the radio",
+                   say=lambda t: print(time.strftime("%H:%M:%S ") + t, flush=True))
+    try:
+        br.start()
+    except OSError as ex:
+        print("Can't start: port %d or %d is already in use (%s)." % (kiss, agw, ex.strerror or ex))
+        print("The bridge or Direwolf is probably already running in another tab.")
+        time.sleep(30)
+        return 1
+    print("Radio: %s    KISS port %d    AGW port %d\n" % (name, kiss, agw), flush=True)
+    try:
+        while True:
+            time.sleep(1)
+    except (KeyboardInterrupt, SystemExit):
+        pass
+    br.stop()
+    return 0
+
+
+BT_HELP = [
+    ("WHAT THIS IS", [
+        ("p", "Go Bag Command can use a radio's built-in Bluetooth TNC for APRS Mode and Packet Mode, instead of a sound-card cable. "
+              "EXPERIMENTAL: it was written from the published specs and has not been tried on a real radio yet."),
+    ]),
+    ("BTECH UV-PRO SETUP", [
+        ("ol", ["On the radio: Menu > General Settings > KISS TNC > ON. This needs recent firmware (0.7.11 or newer). While it is on, BTECH's own phone app can't connect.",
+                "Put the radio in Bluetooth pairing mode. Here, press S to scan, pick the radio, then press P to pair.",
+                "Press Enter on the radio to choose it, M to switch the radio link to Bluetooth, and T to test.",
+                "Start APRS Mode or Packet Mode from the menu as usual. The tab shows what the bridge hears and sends."]),
+    ]),
+    ("OTHER RADIOS (NOT TRIED)", [
+        ("p", "Mobilinkd TNC3 / TNC4 and Kenwood TH-D74 / TH-D75 in KISS mode appear as a Bluetooth serial device and should work the same way. "
+              "Bluetooth LE TNCs: press K to switch to LE (needs the python3-bleak package)."),
+    ]),
+    ("GOOD TO KNOW", [
+        ("ul", ["The radio does its own transmit timing. Set its frequency (144.390 for APRS in North America) on the radio itself.",
+                "Only one thing can use the radio's Bluetooth at a time. Close the phone app first.",
+                "Nothing transmits by itself. APRS beacons stay off until you send one.",
+                "Packet connections (Packet Terminal) are handled by Go Bag Command, because a Bluetooth TNC only passes raw packets.",
+                "If it won't connect, pair the radio from the desktop's Bluetooth settings, then come back and press R."]),
+    ]),
+]
+
+
+def bt_run(cmd, timeout=20):
+    r = quiet(cmd, timeout=timeout)
+    return (r.stdout or "") + (r.stderr or "") if r else ""
+
+
+def bt_known():
+    """Radios this computer already knows: [(address, name, paired)]."""
+    out = []
+    for l in bt_run(["bluetoothctl", "devices"], 6).splitlines():
+        m = re.match(r"^Device\s+([0-9A-Fa-f:]{17})\s+(.*)$", l.strip())
+        if m:
+            info = bt_run(["bluetoothctl", "info", m.group(1)], 4)
+            out.append((m.group(1).upper(), m.group(2).strip(), "Paired: yes" in info))
+    return out
+
+
+class BluetoothScreens:
+    def btradio_screen(self):
+        scr = self.scr
+        scr.timeout(500)
+        S = {"devs": [], "sel": 0, "msg": "", "busy": "", "st": None, "last": 0, "dev_t": 0}
+
+        def job(label, fn):
+            if S["busy"]:
+                return
+            S["busy"] = label
+
+            def run():
+                try:
+                    S["msg"] = fn() or ""
+                except Exception as ex:
+                    S["msg"] = "That didn't work: %s" % (str(ex)[:70] or ex.__class__.__name__)
+                S["busy"], S["dev_t"] = "", 0
+            threading.Thread(target=run, daemon=True).start()
+
+        def refresh():
+            S["devs"] = bt_known()
+            S["dev_t"] = time.time()
+
+        def scan():
+            if not shutil.which("bluetoothctl"):
+                return "Bluetooth tools aren't installed (sudo apt install bluez)."
+            if settings().get("bt_kind") == "ble":
+                try:
+                    import asyncio
+                    import bleak
+                    found = asyncio.run(bleak.BleakScanner.discover(timeout=8, return_adv=True))
+                    S["devs"] = [(a.upper(), (adv.local_name or d.name or "(no name)"), False) for a, (d, adv) in found.items()
+                                 if any(u in [x.lower() for x in (adv.service_uuids or [])] for u in BLE_SERVICES)]
+                    S["dev_t"] = time.time() + 3600
+                    return "Found %d Bluetooth LE radio%s." % (len(S["devs"]), "" if len(S["devs"]) == 1 else "s")
+                except ImportError:
+                    return "Bluetooth LE needs the bleak package:  sudo apt install python3-bleak"
+            bt_run(["bluetoothctl", "power", "on"], 6)
+            bt_run(["bluetoothctl", "--timeout", "10", "scan", "on"], 16)
+            refresh()
+            return "Scan finished: %d device%s known. Put the radio in pairing mode if it isn't listed." % (len(S["devs"]), "" if len(S["devs"]) == 1 else "s")
+
+        def pair(mac):
+            o = bt_run(["bluetoothctl", "pair", mac], 40)
+            bt_run(["bluetoothctl", "trust", mac], 8)
+            refresh()
+            ok = any(d[0] == mac and d[2] for d in S["devs"])
+            return "Paired with %s." % mac if ok else "Pairing didn't finish. Try the desktop's Bluetooth settings, then press [R]. (%s)" % (o.strip().splitlines() or [""])[-1][:50]
+
+        def test():
+            ok, text = bt_test(settings(), 6)
+            return text
+
+        while True:
+            st = settings()
+            if S["st"] is None or time.time() - S["last"] > 2:
+                S["st"], S["last"] = read_json(BT_STATUS) or {}, time.time()
+                if S["st"] and time.time() - S["st"].get("t", 0) > 6:
+                    S["st"] = {}
+            if time.time() - S["dev_t"] > 15 and not S["busy"] and shutil.which("bluetoothctl") and st.get("bt_kind") != "ble":
+                refresh()
+            self.begin_frame()
+            h, w = scr.getmaxyx()
+            self.frame(h, w, self.cp(12) | curses.A_BOLD)
+            t = " BLUETOOTH RADIO "
+            self.put(1, max(1, (w - len(t)) // 2), t, self.cp(13) | curses.A_BOLD)
+            lw = min(w - 6, 92)
+            x, y = (w - lw) // 2, 3
+            bt_on = st.get("radio_link") == "bluetooth"
+            addr, nm = st.get("bt_addr") or "", st.get("bt_name") or ""
+            lines = [("Radio link     %s" % ("BLUETOOTH  (APRS Mode and Packet Mode use the radio's Bluetooth TNC)" if bt_on
+                                            else "SOUND CARD  (Direwolf and a Digirig / audio cable)"), 1 if bt_on else 0),
+                     ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - press [S] to scan, then [Enter] on your radio"), 0 if addr else 2),
+                     ("Connection     %s" % ("Bluetooth Low Energy" if st.get("bt_kind") == "ble" else "Bluetooth serial (RFCOMM)  channel %s" % (st.get("bt_chan") or 1)), 0),
+                     ("Echo filter    %s" % ("on (hides the copy of your own packets the radio sends back)" if st.get("bt_echo", True) else "off"), 3)]
+            y += self.box(y, x, lw, "SETTINGS", lines)
+            b = S["st"]
+            if b:
+                bl = [("Bridge        %s%s" % (b.get("state", "?").upper(), (" - " + b["detail"]) if b.get("detail") else ""), 1 if b.get("state") == "connected" else 2),
+                      ("Heard %d packets, sent %d.  Last heard: %s" % (b.get("rx", 0), b.get("tx", 0), b.get("last") or "nothing yet"), 0),
+                      ("Programs connected: %d     KISS port %s   AGW port %s" % (b.get("programs", 0), b.get("kiss"), b.get("agw")), 3)]
+            else:
+                bl = [("Bridge        not running - start APRS Mode or Packet Mode from the menu (RADIO)" if bt_on
+                       else "Bridge        not running (the radio link is set to the sound card)", 3)]
+            y += self.box(y, x, lw, "STATUS", bl)
+            rows = []
+            for i, (mac, name, paired) in enumerate(S["devs"]):
+                mark = "►" if i == S["sel"] else " "
+                cur = "●" if mac == addr else " "
+                rows.append(("%s%s %-24s %s  %s" % (mark, cur, name[:24], mac, "paired" if paired else "not paired"), 1 if i == S["sel"] else 0))
+            if not rows:
+                rows = [("No radios listed yet. Press [S] to scan (put the radio in pairing mode first).", 3)]
+            room = max(2, h - y - 9)
+            top = max(0, min(S["sel"] - room + 2, len(rows) - room)) if len(rows) > room else 0
+            y += self.box(y, x, lw, "RADIOS THIS COMPUTER KNOWS", rows[top:top + room])
+            msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
+            if msg:
+                self.put(y, x + 1, msg[: lw - 2], self.cp(13) | curses.A_BOLD)
+            self.put(h - 3, max(1, (w - 70) // 2), "[S]can  [P]air  [Enter] choose  [M] sound card/Bluetooth  [T]est  [K] serial/LE", self.cp(10))
+            self.screen_footer("[A] type address  [E] echo filter  [R] refresh  [H] help")
+            scr.refresh()
+            ch = scr.getch()
+            if ch == -1:
+                continue
+            if self.screen_nav(ch):
+                break
+            c = chr(ch).lower() if 0 < ch < 256 else ""
+            if ch == curses.KEY_UP and S["devs"]:
+                S["sel"] = (S["sel"] - 1) % len(S["devs"])
+            elif ch == curses.KEY_DOWN and S["devs"]:
+                S["sel"] = (S["sel"] + 1) % len(S["devs"])
+            elif ch in (10, 13, curses.KEY_ENTER) and S["devs"]:
+                mac, name, _ = S["devs"][min(S["sel"], len(S["devs"]) - 1)]
+                save_settings(bt_addr=mac, bt_name=name)
+                S["msg"] = "Chosen: %s. Press [M] to use Bluetooth for APRS and Packet, then [T] to test." % name
+            elif c == "s":
+                job("Scanning for 10 seconds...", scan)
+            elif c == "r":
+                job("Refreshing...", lambda: (refresh(), "")[1])
+            elif c == "p" and S["devs"]:
+                mac = S["devs"][min(S["sel"], len(S["devs"]) - 1)][0]
+                job("Pairing with %s (accept on the radio if it asks)..." % mac, lambda: pair(mac))
+            elif c == "m":
+                if not addr and not bt_on:
+                    S["msg"] = "Choose a radio first (press [S], then [Enter] on it)."
+                else:
+                    save_settings(radio_link="soundcard" if bt_on else "bluetooth")
+                    S["msg"] = ("Back to the sound card. " if bt_on else "Bluetooth selected. ") + "If APRS or Packet Mode is running, stop it and start it again."
+            elif c == "k":
+                save_settings(bt_kind="rfcomm" if st.get("bt_kind") == "ble" else "ble")
+                S["msg"], S["devs"], S["dev_t"] = "Connection type changed. Press [S] to scan again.", [], 0
+            elif c == "e":
+                save_settings(bt_echo=not st.get("bt_echo", True))
+            elif c == "t":
+                if not addr:
+                    S["msg"] = "Choose a radio first."
+                elif S["st"] and S["st"].get("state") == "connected":
+                    S["msg"] = "The bridge is already connected to the radio (see STATUS) - nothing to test."
+                else:
+                    job("Testing the connection (6 seconds)...", test)
+            elif c == "a":
+                v = self._ask("Radio address (like 38:D2:00:12:34:56, or tcp:host:port)", addr, 60)
+                if v and v.strip():
+                    v = v.strip()
+                    save_settings(bt_addr=v.upper() if not v.lower().startswith("tcp:") else v, bt_name=nm if v.upper() == addr else "")
+            elif c == "h":
+                self.doc_view("BLUETOOTH RADIO HELP", lambda wd: [(t, cheat_section(b, wd)) for t, b in BT_HELP])
+                scr.timeout(500)
+                self.repaint = True
+
+
 HEADER_ZONES = ["UTC", "Eastern", "Central", "Mountain", "Hawaii", "London"]
 
 
@@ -13237,6 +14284,21 @@ class Ft8Engine:
     # ----- events
     def ev(self, text):
         self.events.append((time.time(), text))
+
+    def recent_calls(self, mins=60):
+        """Calls logged in any log in the last `mins` minutes (so the decode list can mark stations you already worked)."""
+        now = time.time()
+        c = getattr(self, "_rc", None)
+        if c and now - c[0] < 5:
+            return c[1]
+        try:
+            with self.book.lock:
+                rows = self.book.db.execute("SELECT call FROM qso WHERE ts > ?", (now - mins * 60,)).fetchall()
+            calls = {(r[0] or "").upper() for r in rows if r[0]} | {x.upper() for x in self.worked}
+        except Exception:
+            calls = c[1] if c else set()
+        self._rc = (now, calls)
+        return calls
 
     # ----- audio in
     def start(self):
@@ -13673,7 +14735,7 @@ class Ft8Screens:
                     lines[2] = (lines[2][0] + "  <- fix the clock before transmitting", 2)
                 self.box(3, x, lw, "STATION", lines)
                 top = 3 + len(lines) + 2
-                rw = 38 if lw >= 110 else 0
+                rw = 46 if lw >= 132 else 38 if lw >= 110 else 0
                 dw = lw - rw - (1 if rw else 0)
                 H = max(3, h - top - 4)
                 # decode list
@@ -13689,7 +14751,8 @@ class Ft8Screens:
                 if sel and selrow is None:
                     sel = None
                 start = max(0, len(rows) - H) if selrow is None else max(0, min(selrow - H // 2, len(rows) - H))
-                self.box(top, x, dw, "DECODED  (newest at the bottom)", [("", 0)] * H)
+                done = eng.recent_calls(60)
+                self.box(top, x, dw, "DECODED  (newest at the bottom;  ✓ dim = worked in the last 60 min)", [("", 0)] * H)
                 for i, (kind, d) in enumerate(rows[start:start + H]):
                     yy = top + 1 + i
                     if kind == "hdr":
@@ -13702,17 +14765,25 @@ class Ft8Screens:
                     else:
                         txt = "%+4d  %+4.1f  %4d  %s" % (d["snr"], d["dt"], d["hz"], d["msg"])
                         at = (self.cp(17) | curses.A_BOLD) if d["kind"] == "tome" else (self.cp(9) | curses.A_BOLD) if d["kind"] == "cq" else self.lvl(0)
+                    worked_ = (not d.get("tx")) and d.get("kind") != "tome" and any(c and c != eng.me and c in done for c in (d.get("frm"), d.get("to")))
+                    if worked_:
+                        at = self.cp(10)
                     if isel:
                         at = self.cp(13) | curses.A_BOLD
-                    self.put(yy, x + 2, ("► " if isel else "  ") + txt.ljust(dw - 6)[: dw - 6], at)
+                    self.put(yy, x + 2, ("► " if isel else "✓ " if worked_ else "  ") + txt.ljust(dw - 6)[: dw - 6], at)
                 # QSO panel
                 if rw:
                     q = eng.q
                     ql = []
+                    prow = None
                     if q:
+                        order = ["start", "rep", "r", "rr73", "73"]
+                        si = order.index(q["stage"]) if q["stage"] in order else 0
+                        word = ["CALLING", "REPORT SENT", "R-REPORT SENT", "RR73 SENT", "73 SENT"][si]
                         ql += [("STATION  %s" % q["call"], 1), ("GRID     %s" % (q["grid"] or "-"), 0),
-                               ("STAGE    %s" % {"start": "calling", "rep": "report sent", "r": "R-report sent", "rr73": "RR73 sent", "73": "73 sent"}.get(q["stage"], q["stage"]), 0),
-                               ("SENT %s   GOT %s" % (q["rst_s"] or "-", q["rst_r"] or "-"), 0), ("TRY %d" % q["tries"], 3)]
+                               ("STEP %d OF 5   %s" % (si + 1, word), 1), ("", 0)]
+                        prow = len(ql) - 1
+                        ql += [("SENT %s   GOT %s" % (q["rst_s"] or "-", q["rst_r"] or "-"), 0), ("TRY %d" % q["tries"], 3)]
                     elif eng.cq_on:
                         ql += [("Calling CQ, waiting for", 1), ("someone to answer...", 1)]
                     else:
@@ -13727,9 +14798,21 @@ class Ft8Screens:
                     ql.append(("", 0))
                     ql.append(("WORKED %d%s" % (len(eng.worked), ": " + " ".join(eng.worked[-3:]) if eng.worked else ""), 1 if eng.worked else 3))
                     ql.append(("", 0))
-                    for ts, e in list(eng.events)[-5:]:
-                        ql.append((time.strftime("%H:%M:%S ", time.gmtime(ts)) + e, 2 if "LOGGED" not in e else 1))
+                    evl = []
+                    for ts, e in list(eng.events)[-6:]:
+                        tsx = time.strftime("%H:%M:%S ", time.gmtime(ts))
+                        for k, part in enumerate(textwrap.wrap(e, max(10, rw - 4 - len(tsx))) or [""]):
+                            evl.append(((tsx if k == 0 else " " * len(tsx)) + part, 2 if "LOGGED" not in e else 1))
+                    room = max(0, H - len(ql))
+                    ql += evl[-room:] if room else []
                     self.box(top, x + dw + 1, rw, "CONTACT", (ql + [("", 0)] * H)[:H])
+                    if prow is not None and prow < H:                      # where we are in the 5 steps: done = bright, now = highlighted, next = dim
+                        cx = x + dw + 1 + 2
+                        for k, lab in enumerate(["CALL", "RPT", "R-RPT", "RR73", "73"]):
+                            at = (self.cp(9) | curses.A_BOLD) if k < si else (self.cp(13) | curses.A_BOLD) if k == si else self.cp(10)
+                            t_ = (" %s " % lab) if k != si else ("[%s]" % lab)
+                            self.put(top + 1 + prow, cx, t_, at)
+                            cx += len(t_) + 1
                 if note and time.time() - note_t < 6:
                     self.put(h - 3, max(1, (w - len(note)) // 2), note[: w - 2], self.cp(17) | curses.A_BOLD)
                 self.screen_footer("[↑↓] pick  [Enter] call  [C] CQ  [H] halt  [T] arm TX  [B] band  [F] tone  [M] FT8/FT4  [P] even/odd  [A] audio  [L] clear  [Z] test")
@@ -15073,6 +16156,10 @@ def pt_dw_find():
             except OSError:
                 wd = HOME
             d["conf"] = p if os.path.isabs(p) else os.path.join(wd, p)
+    if not line:
+        b = quiet(["pgrep", "-f", r"gobag\.py --bt-tnc"], 3)
+        if b and b.returncode == 0:
+            d["running"] = True                     # the Bluetooth radio bridge answers on the same AGW port
     if not d["conf"]:
         for p in (HOME + "/direwolf-packet.conf", HOME + "/direwolf.conf", HOME + "/direwolf-aprs.conf", "/etc/direwolf.conf"):
             if os.path.exists(p):
@@ -17220,7 +18307,7 @@ class SetupScreens:
         return True
 
 
-class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens):
+class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
     def __init__(self, scr):
         self.scr, self.msg, self.msg_t, self.confirm = scr, "", 0, None
         st = settings()
@@ -18372,7 +19459,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
               "log": self.log_screen, "cheat": self.cheat_screen, "map": self.contact_map, "winlink": self.winlink_screen,
               "scan": self.scan_screen, "family": self.family_screen, "power": self.power_screen, "bands": self.privileges_screen,
               "about": self.about_screen, "packets": self.packet_screen, "rptr": self.repeater_screen, "radiosetup": self.radiosetup_screen, "backupcfg": self.backupcfg_screen, "trip": self.trip_screen,
-              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
+              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
         if self.tabs:
             cmd = "%s %s --screen %s" % (shlex.quote(sys.executable), shlex.quote(os.path.abspath(__file__)), e["a"])
             r = open_tab(e["tab"], cmd, own=True)
@@ -18385,6 +19472,13 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
     def open_prog(self, idx, background=False):
         """Start a terminal program (Direwolf, Paracon, Pat) in its own tab. Returns a short message."""
         e = self.entries[idx]
+        if e.get("prog") in ("aprs", "packet"):                 # Bluetooth or sound card: whatever is chosen right now
+            b = bt_cmd(e["prog"])
+            conf = HOME + "/direwolf-%s.conf" % e["prog"]
+            if b:
+                e = dict(e, cmd=b)
+            elif "--bt-tnc" in (e.get("cmd") or ""):
+                e = dict(e, cmd=("direwolf -c %s" % shlex.quote(conf)) if os.path.exists(conf) and shutil.which("direwolf") else None)
         running = self.watch.running
         tabs = tab_list() if self.tabs else {}
         if idx in running:
@@ -18984,6 +20078,7 @@ APP_INFO = {   # what each screen is, in one line (shown under its name)
     "kb_screen": ("Send and receive PSK31, PSK63 and RTTY keyboard modes with your radio and sound card", None),
     "ft8_screen": ("Make FT8 digital contacts using your radio and sound card", None),
     "cw_screen": ("Decode Morse code off the air into plain English and send replies", None),
+    "btradio_screen": ("Use a radio's Bluetooth TNC (BTECH UV-Pro and others) for APRS and Packet", None),
     "pterm_screen": ("Talk to other packet stations through Direwolf", None),
     "aprsmsg_screen": ("Send and read APRS text messages", None),
     "fieldday_screen": ("Field Day rules and quick reference", None),
@@ -19000,7 +20095,7 @@ def _title_screens():
     titles = {"gps_screen": "GPS Status", "log_screen": "Logbook", "cheat_screen": "Digital Modes Info", "howto_screen": "Instructions", "lingo_screen": "Q Codes & Lingo", "satstn_screen": "Satellite Station",
               "contact_map": "Contact Map", "winlink_screen": "Winlink Mail", "scan_screen": "SDR Receiver",
               "family_screen": "Family Emergency Plan", "power_screen": "Battery & Solar Calc",
-              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station",
+              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Bluetooth Radio",
               "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner",
               "battery_screen": "Battery Monitor", "remote_screen": "Remote Access", "ft8_screen": "FT8 / FT4 Station", "kb_screen": "PSK31 / RTTY Station", "wspr_screen": "WSPR Receiver",
               "aprsmsg_screen": "APRS Messages", "fieldday_screen": "Field Day Info", "sats_screen": "Satellite Passes",
@@ -19062,7 +20157,7 @@ def main(scr):
          "gps": app.gps_screen, "log": app.log_screen, "cheat": app.cheat_screen, "map": app.contact_map,
          "winlink": app.winlink_screen, "scan": app.scan_screen, "family": app.family_screen, "power": app.power_screen,
          "bands": app.privileges_screen, "about": app.about_screen, "packets": app.packet_screen, "rptr": app.repeater_screen, "radiosetup": app.radiosetup_screen, "backupcfg": app.backupcfg_screen, "trip": app.trip_screen,
-         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
+         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
         return
     if PUBLIC and not settings().get("setup_done"):
         app.setup_wizard(True)
@@ -19081,6 +20176,12 @@ if __name__ == "__main__":
         sys.exit(reset_password_cli())
     if "--lock" in sys.argv:
         sys.exit(run_lock("--boot" in sys.argv))
+    if "--bt-tnc" in sys.argv:
+        i = sys.argv.index("--bt-tnc")
+        sys.exit(bt_tnc_main(sys.argv[i + 1] if i + 1 < len(sys.argv) else "aprs"))
+    if "--bt-test" in sys.argv:
+        print(bt_test(settings(), 6)[1])
+        sys.exit(0)
     if "--build-mapdata" in sys.argv:
         print(build_mapdata())
         sys.exit(0)
@@ -19976,7 +21077,7 @@ cat > "$DIR/docs/README.md" <<'GBC_DOC_EOF'
 By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and open source (GPL-3.0-or-later).
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
-aircraft and APRS maps, APRS and packet through Direwolf, Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
+aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro, experimental), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
 satellite passes and weather-satellite recording, NOAA weather alerts, a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
@@ -19991,6 +21092,7 @@ battery and solar calculators, backups and more. Every screen is driven from the
 | An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
 | A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
 | A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
+| A radio with a Bluetooth TNC, such as the BTECH UV-Pro (experimental) | APRS and packet with no cable: see **Bluetooth radios** below |
 
 Many features need the SDR and the GPS receiver. The rest of the program works without them.
 
@@ -20026,10 +21128,21 @@ Go Bag Command is a new project by one person, released as it stands. In the int
 
 **Not tested, so treat as experimental.**
 - Anything on the air. The author has not been able to transmit or receive with these features on a real radio: FT4, PSK31/PSK63/RTTY, WSPR receive, and the push-to-talk and audio handling with a Digirig or similar interface. They should work, but they have not been proven.
+- Bluetooth radios. The Bluetooth radio support (below) was written from the published specs and tested only against a simulated radio. It has not been tried on a real UV-Pro or any other radio yet.
 - Raspberry Pi. It has never been run on a Pi. As far as we can tell it should work.
 - Linux systems other than Ubuntu 26.04.
 
 If something doesn't work, that is useful to know. Please send the install log (`~/gobag/gobag-install.log`) or a description to the contact address below. Never rely on this program as your only means of emergency communication.
+
+## Bluetooth radios (experimental)
+
+APRS Mode and Packet Mode can use a radio's built-in Bluetooth TNC instead of a sound card and cable. Go Bag Command connects to the radio over Bluetooth and then offers the same local ports Direwolf does, so the APRS map, APRS Messages, the packet monitor and the Packet Terminal work as they always do. A Bluetooth TNC only passes raw packets, so Go Bag Command also does the packet-connection (AX.25 connected mode) work that Direwolf normally does.
+
+1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (recent firmware, 0.7.11 or newer; while it is on, BTECH's phone app can't connect).
+2. In Go Bag Command open RADIO > Bluetooth Radio. Press **S** to scan, **P** to pair, **Enter** to choose the radio, **M** to switch the radio link to Bluetooth, **T** to test.
+3. Start APRS Mode or Packet Mode from the menu as usual. Set the frequency on the radio itself.
+
+It should also work with other Bluetooth serial KISS TNCs (Mobilinkd TNC3/TNC4, Kenwood TH-D74/D75 in KISS mode) and Bluetooth LE KISS TNCs (press **K**; needs the `python3-bleak` package). **None of these have been tried.** If you try it, please tell us what happened: contact@bubs-garage.com
 
 ## Raspberry Pi
 
@@ -20081,6 +21194,7 @@ cat > "$DIR/docs/QUICKSTART.md" <<'GBC_DOC_EOF'
 3. **Setup Wizard** (first run): call sign, license, home location, weather channel, username and password.
 4. **Plug in** your SDR, GPS and radio interface.
 5. **SYSTEM > Radio Setup > Radio interface**: pick your sound card and PTT line. This writes the APRS and Packet Direwolf files.
+   *Radio with Bluetooth (BTECH UV-Pro etc.)?* Use **RADIO > Bluetooth Radio** instead (experimental, see the README).
 6. **Try something:**
    - `PLANNING` then *Repeaters Near Me* - downloads the repeater list and shows the closest ones.
    - `DIGITAL MODES` then *FT8 / FT4 Station* - press `Z` for a self-test.

@@ -1,4 +1,4 @@
-# Go Bag Command 5.61: release notes
+# Go Bag Command 5.62: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,12 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.61
+## New in 5.62
+- **Bluetooth radios (experimental).** RADIO > Bluetooth Radio lets APRS Mode and Packet Mode use a radio's Bluetooth KISS TNC, such as the BTECH UV-Pro, with no cable. Tested only against a simulated radio, not a real one yet. See the README.
+- **Installer fix for Debian.** If `curl` or `sudo` is missing, the installer now says so (and installs curl) instead of wrongly reporting "No internet".
+- **FT8 screen:** long contact-log lines wrap instead of being cut off, a 5-step tracker shows which stage of the contact you're in, and stations you've worked in the last 60 minutes show dim with a check mark in the decoded list.
+
+## In 5.61
 - **Update check.** SYSTEM > Update Go Bag Command checks GitHub for a newer version and, if you press Y, downloads it, checks its checksum and runs the installer in its own window. Your settings and logbook are kept.
 - Once a day at start-up, a note tells you when a new version is out. SYSTEM > Daily Update Check turns that off. It only reads GitHub's public release list.
 - From now on you won't need to download the installer by hand to update.
