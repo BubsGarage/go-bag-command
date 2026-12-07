@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.62 - installer (public edition)
+# Go Bag Command 5.62.1 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.62"; exit 0;;
+    --version) echo "Go Bag Command 5.62.1"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.62 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.62.1 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -146,9 +146,17 @@ if ! command -v curl >/dev/null 2>&1; then
       || { say "Couldn't install curl. Run:  sudo apt-get install curl   then run this again."; exit 1; }
   fi
 fi
-if command -v curl >/dev/null 2>&1 && ! curl -fsS -m 10 -o /dev/null https://github.com 2>/dev/null; then
-  say "No internet (couldn't reach github.com). Connect to Wi-Fi or Ethernet and run this again."
-  [ "$DRY" = 0 ] && exit 1
+if command -v curl >/dev/null 2>&1 && ! curl -fsS -m 20 -o /dev/null https://github.com >/dev/null 2>&1; then
+  sleep 3                                        # one more try, then say why it failed instead of guessing
+  if NETERR="$(curl -fsS -m 20 -o /dev/null https://github.com 2>&1)"; then NETERR=""; fi
+  if [ -n "$NETERR" ]; then
+    say "Couldn't reach github.com. The reason it gave:"
+    say "  $NETERR"
+    say "(\"Could not resolve host\" means no internet or a DNS problem; \"timed out\" means a slow or blocked connection.)"
+    if [ "$DRY" = 1 ]; then would "ask whether to try anyway"
+    elif ask_yn "Try the install anyway? Its downloads will say clearly if the internet really is down." y; then say "Trying anyway..."
+    else say "Connect to Wi-Fi or Ethernet and run this again."; exit 1; fi
+  fi
 fi
 if [ "$DRY" = 0 ]; then
   say "Asking for your password once, for the system parts..."
@@ -1138,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.62"
+VERSION = "5.62.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
