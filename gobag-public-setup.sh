@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.63.4 - installer (public edition)
+# Go Bag Command 5.64 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.63.4"; exit 0;;
+    --version) echo "Go Bag Command 5.64"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63.4 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.64 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.63.4"
+VERSION = "5.64"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -3611,6 +3611,83 @@ class WsjtxListener(threading.Thread):
                 self.notify("FT8: logged %s on %s into %s" % (q["call"], q["band"] or "?", log["name"]))
 
 
+ADIF_WATCH = [("fldigi", HOME + "/.fldigi*/logs/*.adi"), ("fldigi", HOME + "/.fldigi*/logs/*.adif"),
+              ("js8call", HOME + "/.local/share/JS8Call/*.adi")]
+
+
+class AdifWatcher(threading.Thread):
+    """Logs contacts you make in Fldigi (PSK31, RTTY...) and JS8Call by watching the ADIF files those programs write when you
+    log a contact. Only contacts logged while Go Bag Command is running are added; older ones are left alone."""
+
+    def __init__(self, book, notify):
+        super().__init__(daemon=True)
+        self.book, self.notify, self.known, self.size = book, notify, {}, {}
+
+    @staticmethod
+    def _key(q):
+        return (q.get("call", ""), int(q.get("ts") or 0), q.get("band", ""), q.get("mode", ""))
+
+    def _files(self):
+        out = []
+        for src, pat in ADIF_WATCH:
+            for f in glob.glob(pat):
+                out.append((src, f))
+        return out
+
+    def _read(self, f):
+        try:
+            return [q for q in (adif_to_qso(r) for r in adif_records(open(f, errors="replace").read())) if q]
+        except OSError:
+            return None
+
+    def scan(self, first=False):
+        for src, f in self._files():
+            try:
+                sz = os.path.getsize(f)
+            except OSError:
+                continue
+            if not first and self.size.get(f) == sz:
+                continue
+            self.size[f] = sz
+            recs = self._read(f)
+            if recs is None:
+                continue
+            seen = self.known.setdefault(f, set())
+            for q in recs:
+                k = self._key(q)
+                if k in seen:
+                    continue
+                seen.add(k)
+                if not first:
+                    self._add(q, src)
+
+    def _add(self, q, src):
+        with self.book.lock:                                 # a contact another program already put in the logbook is not added twice
+            dup = self.book.db.execute("SELECT 1 FROM qso WHERE call=? AND ABS(ts-?)<600 AND band=?", (q["call"], q["ts"], q["band"])).fetchone()
+        if dup:
+            return
+        log = self.book.active()
+        q["source"] = src
+        if log["kind"] in ("fd", "wfd"):
+            q.setdefault("my_exch", fd_exchange(fd_settings()))
+        if log["kind"] == "pota":
+            q["my_park"] = log["settings"].get("my_park", "")
+        self.book.add(log["id"], **q)
+        self.notify("%s: logged %s into %s" % ((q.get("mode") or src).upper(), q["call"], log["name"]))
+
+    def run(self):
+        try:
+            self.scan(first=True)                            # what is already in the files is history: remember it, don't import it
+        except Exception:
+            pass
+        while True:
+            time.sleep(3)
+            try:
+                self.scan()
+            except Exception:
+                pass
+
+
 # ---------- Wi-Fi, hotspot and the offline library (Kiwix) ----------
 # Uses the same scripts the desktop icons and the Control Panel use, so everything stays in step.
 NMCLI = shutil.which("nmcli")
@@ -4939,6 +5016,8 @@ class LogScreens:
         kind = log["kind"]
         contest = kind in ("fd", "wfd")
         acts = [("switch", "Switch to another log"), ("new", "Start a new log")]
+        if kind != "general":
+            acts.insert(0, ("everyday", "Go to my Everyday Log (not tied to Field Day)"))
         if kind == "fd":
             acts.append(("bonus", "Bonus points and power multiplier"))
         if kind == "wfd":
@@ -4957,6 +5036,12 @@ class LogScreens:
         a = acts[i][0]
         if a == "close":
             return "close"
+        if a == "everyday":
+            gen = [l for l in book.logs() if l["kind"] == "general"]
+            lid = gen[0]["id"] if gen else book.new_log("Everyday Log", "general")
+            book.set_active(lid)
+            self.say("Now logging into: " + (gen[0]["name"] if gen else "Everyday Log"))
+            return
         if a == "map":
             self.contact_map(book, embedded=True)
             return
@@ -5213,18 +5298,27 @@ class LogScreens:
             self.box(y0, 2, lw, "CONTACTS (newest first)", ll, fa, height=max(1, avail - 2))
             # station line: call, section (from where you are), Field Day exchange
             hot, dim = self.cp(9) | curses.A_BOLD, self.cp(10) | curses.A_BOLD
-            segs = [("◆ ", hot), (fd["call"], hot), ("     SECTION ", dim), (fd["sec"], hot),
-                    ("  %s (%s)" % (SEC_NAME.get(fd["sec"], "?"), fd["sec_src"]), dim),
-                    ("     %s " % fd_event_name(fd), dim), (fd_exchange(fd), hot), ("     F5 change", self.cp(10))]
-            tot = sum(len(t_) for t_, _ in segs)
-            if tot > w - 4:
-                segs[4] = ("  %s" % SEC_NAME.get(fd["sec"], "?"), dim)
+            contest_log = log["kind"] in ("fd", "wfd")
+            if contest_log:
+                segs = [("◆ ", hot), (fd["call"], hot), ("     SECTION ", dim), (fd["sec"], hot),
+                        ("  %s (%s)" % (SEC_NAME.get(fd["sec"], "?"), fd["sec_src"]), dim),
+                        ("     %s " % fd_event_name(fd), dim), (fd_exchange(fd), hot), ("     F5 change", self.cp(10))]
+                tot = sum(len(t_) for t_, _ in segs)
+                if tot > w - 4:
+                    segs[4] = ("  %s" % SEC_NAME.get(fd["sec"], "?"), dim)
+                    tot = sum(len(t_) for t_, _ in segs)
+            else:                                            # an everyday or POTA log: nothing about Field Day here
+                _h = settings().get("home")
+                _g = grid(_h[0], _h[1])[:6] if _h and len(_h) == 2 else ""
+                segs = [("◆ ", hot), (fd["call"], hot)] + ([("     GRID ", dim), (_g, hot)] if _g else []) + \
+                       [("     %s" % ("POTA " + log["settings"].get("my_park", "") if log["kind"] == "pota" else "Everyday log - not tied to Field Day"), dim),
+                        ("     F3 switch log / start a new one", self.cp(10))]
                 tot = sum(len(t_) for t_, _ in segs)
             sx = max(2, (w - tot) // 2)
             for t_, a_ in segs:
                 self.put(h - 3, sx, t_[: max(0, w - 2 - sx)], a_)
                 sx += len(t_)
-            keys = "Tab next box  Enter LOG IT  ↑↓ band  ←→ mode  type a frequency to set it  F3 log menu  F4 edit  F5 Field Day  F9 close  Esc clear"
+            keys = "Tab next box  Enter LOG IT  ↑↓ band  ←→ mode  type a frequency to set it  F3 log menu  F4 edit%s  F9 close  Esc clear" % ("  F5 Field Day" if contest_log else "")
             self.put(h - 2, max(1, (w - len(keys)) // 2), keys[: w - 2], self.cp(10) | curses.A_BOLD)
             scr.refresh()
             # ----- keys
@@ -20026,6 +20120,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
             self.book = Logbook()
             self.wsjtx = WsjtxListener(self.book, self.say)
             self.wsjtx.start()
+            AdifWatcher(self.book, self.say).start()
         except Exception as ex:
             self.book, self.wsjtx = None, None
             self.say("Logbook problem: %s" % str(ex)[:60])

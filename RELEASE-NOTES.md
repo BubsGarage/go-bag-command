@@ -1,4 +1,4 @@
-# Go Bag Command 5.63.4: release notes
+# Go Bag Command 5.64: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.63.4
+## New in 5.64
+- **Everyday logging is clearer.** The logbook's bottom bar only talks about Field Day when you are in a Field Day log. In your Everyday Log (not tied to any event) it shows your call sign and grid, and F3 now has "Go to my Everyday Log" when you are in a Field Day or POTA log.
+- **Contacts from Fldigi and JS8Call are logged automatically.** While Go Bag Command is running, it watches the log files those programs write (Fldigi's `~/.fldigi/logs`, JS8Call's `js8call_log.adi`) and adds new contacts to the active log, without duplicates. Contacts already in those files when you start are not imported. FT8 and FT4 (in the app and from WSJT-X) already logged automatically. Tested with simulated log files only, not with the real programs. Fldigi must have its own logging on and log the contact.
+
+## In 5.63.4
 - **The installer no longer re-downloads the map data every time.** It fetched about 30 MB of US map files on every install or update. It now checks first and skips the download when the files are already there. (SYSTEM > Update Online Data still refreshes them on request.)
 
 ## In 5.63.3
