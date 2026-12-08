@@ -1,4 +1,4 @@
-# Go Bag Command 5.64.1: release notes
+# Go Bag Command 5.64.2: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.64.1
+## New in 5.64.2
+- **No default radio in the Trip Planner.** It used to start with a QYT KT-8900R already listed. Now nothing is listed until you add your radio (P, then Add a new radio); until then trips make a generic CHIRP file. If you had already set up a KT-8900R image, that stays. You can now delete your last radio too.
+
+## In 5.64.1
 - **Trip Planner asks for the right radio's file.** It always said "CHIRP .img for the KT-8900R" no matter which radio you picked. It now names the radio you chose and asks for a .csv (or .img for the KT-8900R).
 
 ## In 5.64

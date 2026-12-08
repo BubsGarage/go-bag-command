@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.64.1 - installer (public edition)
+# Go Bag Command 5.64.2 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.64.1"; exit 0;;
+    --version) echo "Go Bag Command 5.64.2"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.64.1 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.64.2 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.64.1"
+VERSION = "5.64.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -11239,7 +11239,8 @@ PROFILE_DEFAULTS = dict(name="", kind="fresh", file="", bands=["2m", "70cm"], sl
 KIND_WORDS = {"img": "CHIRP image", "csv": "adds to your CHIRP file", "fresh": "fresh CHIRP file"}
 
 
-def trip_profiles():
+def trip_profiles(real=False):
+    """The radios the person added. With none added there is no default radio: trips use a generic placeholder (real=True leaves it out)."""
     ps = settings().get("trip_profiles")
     out = []
     for p in ps if isinstance(ps, list) else []:
@@ -11248,8 +11249,10 @@ def trip_profiles():
             q["bands"] = [b for b in q["bands"] if b in BAND_SCALE] or ["2m"]
             q["kind"] = q["kind"] if q["kind"] in KIND_WORDS else "fresh"
             out.append(q)
-    if not out:                                            # the radio this was first built for
+    if not out and tps("trip_img"):                        # someone who already set up the KT-8900R image here keeps it
         out = [dict(PROFILE_DEFAULTS, name="QYT KT-8900R", kind="img", file=tps("trip_img"), bands=["2m", "70cm", "1.25m"], slots=200, name_len=6)]
+    if not out and not real:
+        out = [dict(PROFILE_DEFAULTS, name="No radio added yet", placeholder=True)]
     return out
 
 
@@ -11364,7 +11367,10 @@ def profile_radio(prof):
 def radio_lines(prof, radio, why, f, dflt):
     L = [("Radio: %s    %s, %d memories, names up to %d letters" % (
         prof["name"], " + ".join(BAND_LABEL[b] for b in prof["bands"]), prof["slots"], prof["name_len"]), 0)]
-    if prof["kind"] == "fresh":
+    if prof.get("placeholder"):
+        L[0] = ("Radio: none added yet - press P, then Add a new radio, to set up yours", 2)
+        L.append(("Until you add one, trips make a generic CHIRP file (2 m + 70 cm, memories starting at 1)", 3))
+    elif prof["kind"] == "fresh":
         L.append(("Radio file: none - makes a fresh CHIRP file with memories starting at 1    (I = add to a CHIRP file you have)", 3))
     elif f and radio:
         cap = radio.get("cap") or (len(radio["channels"]) + len(radio["free"]))
@@ -12205,7 +12211,7 @@ class TripScreens:
     def _trip_profiles(self):
         """Pick, add, edit or delete a radio. -> a short note for the main screen"""
         while True:
-            ps = trip_profiles()
+            ps = trip_profiles(real=True)
             cur = trip_profile()
             opts = ["%s%s   (%s)" % ("● " if p["name"] == cur["name"] else "  ", p["name"], KIND_WORDS[p["kind"]]) for p in ps] + ["+  Add a new radio"]
             pick = self._menu("YOUR RADIOS", opts, next((i for i, p in enumerate(ps) if p["name"] == cur["name"]), 0),
@@ -12225,13 +12231,10 @@ class TripScreens:
             if act == 1:
                 self._profile_edit(p)
             elif act == 2:
-                if len(ps) == 1:
-                    self._view_text("DELETE", "That's your only radio. Add another one first, then delete this one.")
-                    continue
                 a = self._ask("Delete %s? Type YES" % p["name"], "", 5)
                 if a and a.upper() == "YES":
                     rest = [q for q in ps if q["name"] != p["name"]]
-                    profiles_save(rest, rest[0]["name"] if cur["name"] == p["name"] else cur["name"])
+                    profiles_save(rest, (rest[0]["name"] if rest else "") if cur["name"] == p["name"] else cur["name"])
 
     def _profile_bands(self, cur=None):
         opts = [("2 m + 70 cm  (most dual-band radios)", ["2m", "70cm"]), ("2 m only", ["2m"]), ("70 cm only", ["70cm"]),
@@ -12251,7 +12254,7 @@ class TripScreens:
         name = self._ask("Radio name (for example Baofeng UV-5R)", "", 30)
         if not name:
             return ""
-        have = {p["name"].lower() for p in trip_profiles()}
+        have = {p["name"].lower() for p in trip_profiles(real=True)}
         base, k = name, 2
         while name.lower() in have:
             name, k = "%s %d" % (base, k), k + 1
@@ -12266,7 +12269,7 @@ class TripScreens:
             return ""
         p = dict(PROFILE_DEFAULTS, name=name, bands=bands, slots=slots, name_len=nl)
         note = self._trip_pickfile(p, save=False)
-        profiles_save(trip_profiles() + [p], name)
+        profiles_save(trip_profiles(real=True) + [p], name)
         return "Added %s.  %s" % (name, note or "")
 
     def _profile_edit(self, p):
@@ -12281,7 +12284,7 @@ class TripScreens:
             old = p["name"]
             if pick == 0:
                 v = self._ask("Radio name", p["name"], 30)
-                if v and (v == old or v.lower() not in {q["name"].lower() for q in trip_profiles()}):
+                if v and (v == old or v.lower() not in {q["name"].lower() for q in trip_profiles(real=True)}):
                     p["name"] = v
             elif pick == 1:
                 v = self._profile_bands(p["bands"])
@@ -12301,7 +12304,7 @@ class TripScreens:
                     p["power"] = v
             elif pick == 5:
                 self._trip_pickfile(p, save=False)
-            ps = [dict(p) if q["name"] == old else q for q in trip_profiles()]
+            ps = [dict(p) if q["name"] == old else q for q in trip_profiles(real=True)]
             if not any(q["name"] == p["name"] for q in ps):
                 ps.append(dict(p))
             cur = settings().get("trip_profile")
@@ -12349,8 +12352,8 @@ class TripScreens:
                 if rd.get("power"):
                     prof["power"] = rd["power"]
             note = "Using %s (%d memories in use, %d free)." % (os.path.basename(f), len(rd["channels"]), len(rd["free"]))
-        if save:
-            ps = trip_profiles()
+        if save and not prof.get("placeholder"):
+            ps = trip_profiles(real=True)
             profiles_save([dict(prof) if q["name"] == prof["name"] else q for q in ps])
         return note
 
