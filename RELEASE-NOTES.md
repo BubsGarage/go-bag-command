@@ -1,4 +1,4 @@
-# Go Bag Command 5.63.1: release notes
+# Go Bag Command 5.63.3: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,10 +8,13 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.63.1
+## New in 5.63.3
+- **M now offers to fix itself on Wayland.** If you press M on a Wayland desktop and it can't minimize, it asks whether to switch your Go Bag Command icons (desktop, applications menu, start at login) to X11 mode, where M works. Say yes, close Go Bag Command and open it again from its icon. A `.bak` copy of each icon is kept so you can undo it. Tested on a real Wayland laptop with the X11 launcher; the one-key switch itself was tested with sample icons.
+
+## In 5.63.2
 - **Minimize message** now says to press Super+H (the launcher window has no minimize button).
 - **Optional "Go Bag Command (M key can minimize)" launcher** in your applications menu. It runs the terminal through X11 so the M key can minimize on a Wayland desktop. Untested: text may look softer on very high resolution screens. The normal launcher is unchanged.
-- The two update items in SYSTEM no longer show empty `[]` brackets, and pressing Y shows the right "press 1-0" hint.
+- **Update items have their own keys.** In SYSTEM, **U** = Update Go Bag Command and **C** = Daily Update Check (they showed empty `[]` before). Like Q and M, they work from anywhere in the menu. Pressing Y now shows the right "press 1-0" hint.
 
 ## In 5.63
 - **Pat over the radio now sets itself up.** Pat's own radio method (the Linux kernel AX.25 stack) is being removed and made Pat say it "needs ax25 settings". When you start Pat, Go Bag Command now points it at the AGW port that Direwolf and the Bluetooth radio bridge both provide (localhost:8000). It leaves Pat alone if you already set up a kernel AX.25 port or a serial TNC, and keeps a backup of Pat's config (`config.json.gobag-backup`). Untested with Pat against a real radio.

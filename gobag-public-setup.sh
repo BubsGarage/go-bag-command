@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.63.1 - installer (public edition)
+# Go Bag Command 5.63.3 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.63.1"; exit 0;;
+    --version) echo "Go Bag Command 5.63.3"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63.1 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63.3 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.63.1"
+VERSION = "5.63.3"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1343,7 +1343,7 @@ for _title, _items in MENU:
 MENU[:] = [(_t, _i) for _t, _i in MENU if _i]                                       # a section with nothing left disappears
 for _title, _items in MENU:
     for _i, _it in enumerate(_items):
-        _it["hot"] = {"exit": "Q", "minimize": "M"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q and M work from anywhere in the menu
+        _it["hot"] = {"exit": "Q", "minimize": "M", "progupdate": "U", "updcheck": "C"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q, M, U, C work from anywhere in the menu
         _it["sk"] = SEC_KEYS[_title]
 TERMINALS = ("xfce4-terminal", "x-terminal-emulator", "gnome-terminal", "lxterminal", "xterm", "mate-terminal",
              "konsole", "terminator", "tilix", "qterminal")
@@ -12558,13 +12558,51 @@ def minimize_window():
     wl = os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
     tip = " This desktop is Wayland, which stops programs minimizing themselves - press Super+H to hide this window." if wl else \
           " Press Super+H (Ubuntu) or use your desktop's own minimize key instead."
+    minimize_window.wayland_fail = False
     wid = gobag_window()
     if not wid:
+        minimize_window.wayland_fail = wl
         return "Couldn't find the Go Bag Command window." + tip
     r = _xdo("windowminimize", wid)
     if r and r.returncode == 0:
         return "Minimized - open the Go Bag Command icon to bring it back"
+    minimize_window.wayland_fail = wl
     return "Couldn't minimize the window." + tip
+
+
+X11_FLAG = "linux_display_server=x11"
+
+
+def x11_launchers():
+    """Go Bag Command launchers (icon on the desktop, applications menu, start at login) that start kitty the normal way."""
+    out = []
+    for p in (HOME + "/Desktop/Go Bag Command.desktop", HOME + "/.local/share/applications/gobag.desktop", HOME + "/.config/autostart/gobag.desktop"):
+        try:
+            t = open(p).read()
+        except OSError:
+            continue
+        if re.search(r"^Exec=kitty ", t, re.M) and X11_FLAG not in t:
+            out.append(p)
+    return out
+
+
+def use_x11_launchers():
+    """Make the launchers start kitty in X11 mode, so the M key can minimize on a Wayland desktop. Keeps a .bak of each."""
+    done = 0
+    for p in x11_launchers():
+        try:
+            t = open(p).read()
+            if not os.path.exists(p + ".bak"):
+                shutil.copyfile(p, p + ".bak")
+            t = re.sub(r"^Exec=kitty ", "Exec=kitty -o " + X11_FLAG + " ", t, count=1, flags=re.M)
+            open(p, "w").write(t)
+            if p.startswith(HOME + "/Desktop/"):             # keep the desktop icon trusted after the change
+                quiet(["gio", "set", p, "metadata::trusted", "true"], 5)
+                quiet(["gio", "set", p, "metadata::xfce-exe-checksum", hashlib.sha256(open(p, "rb").read()).hexdigest()], 5)
+            done += 1
+        except OSError:
+            pass
+    return done
 
 
 def open_default_browser():
@@ -19560,6 +19598,20 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
             return "Opening %s in a new window...%s" % (nice(e["n"]), note)
         return "No terminal program found to run %s" % nice(e["n"])
 
+    def do_minimize(self):
+        msg = minimize_window()
+        if getattr(minimize_window, "wayland_fail", False) and x11_launchers():
+            self.say(msg)
+            self.confirm = ("Wayland blocks M here. Switch the Go Bag Command icons to X11 mode so M works? (then close and reopen it)",
+                            self._x11_switch)
+        else:
+            self.say(msg)
+
+    def _x11_switch(self):
+        n = use_x11_launchers()
+        self.say("Done (%d icon%s switched). Close Go Bag Command and open it from its icon again, then M will minimize. Undo: the .bak files next to the icons." % (n, "" if n == 1 else "s") if n
+                 else "Couldn't change the icons. Use 'Go Bag Command (M key can minimize)' from the applications menu, or Super+H.")
+
     def start_pat(self):
         i, e = self.entry(name="Pat Winlink")
         if not e or not e.get("cmd"):
@@ -19905,7 +19957,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                 elif a == "exit":
                     return self.exit_app()
                 elif a == "minimize":
-                    self.say(minimize_window())
+                    self.do_minimize()
                 elif a == "browser":
                     self.say(open_default_browser())
                 elif a == "shell":
@@ -20050,8 +20102,13 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                             if not self.activate(i):
                                 return
                             break
+                elif c in ("u", "c") and any(self.entries[i]["hot"] == c.upper() for i in self.items):     # U = update, C = daily update check
+                    i = next(i for i in self.items if self.entries[i]["hot"] == c.upper())
+                    self.sel = i
+                    if not self.activate(i):
+                        return
                 elif c == "m":                           # M = minimize to the desktop, W = web browser (from anywhere in the menu)
-                    self.say(minimize_window())
+                    self.do_minimize()
                 elif c == "w":
                     self.say(open_default_browser())
                 elif c == "x" and radio_nag_visible():
