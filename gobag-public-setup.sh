@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.64.2 - installer (public edition)
+# Go Bag Command 5.65.1 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.64.2"; exit 0;;
+    --version) echo "Go Bag Command 5.65.1"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.64.2 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.65.1 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.64.2"
+VERSION = "5.65.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -5715,7 +5715,7 @@ HOWTO = [
           ["SDR Packet Monitor", "Decodes packet and APRS with an RTL-SDR, no radio interface needed. `S` source, `F` frequency, `P` pause, `C` clear."],
           ["Packet Terminal", "A keyboard terminal for connecting to packet nodes and BBSs. Type `/help` inside. `F9` closes it."],
           ["Pat Winlink", "Starts Pat, the Winlink email program, in a tab."],
-          ["Winlink Mail", "Read and write Winlink messages. `<` `>` folders, `Enter` read, `N` new, `R` reply, `F` ICS-213 form, `W` connect."],
+          ["Winlink Mail", "Read and write Winlink messages. `<` `>` folders, `Enter` read, `N` new, `R` reply, `F` ICS-213 form, `C` check mail over the internet or radio, `W` Pat's web page."],
           ["CW Station", "Decode and send Morse code. See CW STATION below."]]),
         ("sub", "DIGITAL MODES"),
         ("table", ["ITEM", "WHAT IT DOES"],
@@ -6910,6 +6910,21 @@ def pat_use_agwpe():
         return ""
 
 
+def pat_radio_hint():
+    """Pat reaches the radio through the AGW port that Packet Mode (Direwolf or the Bluetooth bridge) provides. '' when it is up."""
+    try:
+        port = bt_ports()[1]
+        if port_open(port):
+            return ""
+    except Exception:
+        return ""
+    if settings().get("radio_link") == "bluetooth":
+        return "No radio connection yet - start Packet Mode first (RADIO), it starts the Bluetooth link Pat uses"
+    if settings().get("bt_addr"):
+        return "No radio connection yet - start Packet Mode first. Your Bluetooth radio is chosen but the radio link is still the sound card (RADIO > Bluetooth Radio, press M)"
+    return "No radio connection yet - start Packet Mode first (RADIO), Pat uses its radio port"
+
+
 def pat_mycall():
     return (pat_config().get("mycall") or fd_settings().get("call") or DEFAULT_CALL).upper()
 
@@ -7049,7 +7064,7 @@ class WinlinkScreens:
             sel = max(0, min(sel, len(cache) - 1))
             first = max(0, sel - view + 1)
             if not cache:
-                self.put(5, 5, {"in": "No mail yet. Press W to open Pat and Connect to check for mail.",
+                self.put(5, 5, {"in": "No mail yet. Press C to check for mail over the internet or the radio.",
                                 "out": "Nothing waiting to send. Press N to write a message or F for an ICS-213 form."}.get(
                     WL_BOXES[bi][0], "Nothing here."), self.cp(10))
             for i, m in enumerate(cache[first: first + view]):
@@ -7062,7 +7077,7 @@ class WinlinkScreens:
                 self.put(4 + i, 4, line[: bw - 4].ljust(bw - 4), at)
             if self.msg and time.time() - self.msg_t < 6:
                 self.put(h - 3, max(2, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
-            self.screen_footer("[←→] folder  [Enter] read  [N] new  [R] reply  [F] ICS-213 form  [W] Pat / connect")
+            self.screen_footer("[←→] folder  [Enter] read  [N] new  [R] reply  [F] ICS-213 form  [C] check mail  [W] Pat web")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -7096,6 +7111,86 @@ class WinlinkScreens:
                 cache_t = 0
             elif ch in (ord("w"), ord("W")):
                 self.pat_web()
+            elif ch in (ord("c"), ord("C")):
+                self.wl_check()
+                cache_t = 0
+
+    def wl_check(self):
+        """Check Winlink mail (and send the outbox) over the internet or over the radio, using Pat's command-line connect."""
+        if not shutil.which("pat"):
+            self._view_text("CHECK WINLINK", "Pat (the Winlink program) isn't installed on this computer. Run the Go Bag Command installer again.")
+            return
+        st = settings()
+        k = self._menu("CHECK WINLINK MAIL", ["Over the internet  (Winlink telnet - needs internet, no radio)",
+                                              "Over the radio  (needs Packet Mode running and a gateway station)"], 0,
+                       "Either way it sends what is in your OUTBOX and fetches new mail.")
+        if k is None:
+            return
+        if k == 0:
+            url, how = "telnet", "the internet"
+        else:
+            hint = pat_radio_hint()
+            if hint:
+                self._view_text("CHECK WINLINK", hint + ".\n\nThen come back and press C again.")
+                return
+            gw = self._ask("Winlink gateway call sign to connect to (like W6XYZ-10)", st.get("wl_gateway", ""), 12)
+            if not gw or not gw.strip():
+                return
+            gw = gw.strip().upper()
+            if not re.fullmatch(r"[A-Z0-9]{3,7}(-\d{1,2})?", gw):
+                self._view_text("CHECK WINLINK", "That doesn't look like a call sign: %s" % gw)
+                return
+            save_settings(wl_gateway=gw)
+            url, how = "ax25:///" + gw, "the radio (%s)" % gw
+            pat_use_agwpe()
+        scr = self.scr
+        try:
+            proc = subprocess.Popen(["pat", "connect", url], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, bufsize=1)
+        except OSError as ex:
+            self._view_text("CHECK WINLINK", "Couldn't start Pat: %s" % ex)
+            return
+        out, t0 = [], time.time()
+
+        def reader():
+            for line in proc.stdout:
+                out.append(line.rstrip())
+        threading.Thread(target=reader, daemon=True).start()
+        why = ""
+        while True:
+            self.begin_frame()
+            h, w = scr.getmaxyx()
+            self.frame(h, w, self.cp(12) | curses.A_BOLD)
+            t = " CHECKING WINLINK OVER %s " % how.upper()
+            self.put(1, max(1, (w - len(t)) // 2), t[: w - 2], self.cp(13) | curses.A_BOLD)
+            for i, l in enumerate(out[-(h - 8):]):
+                self.put(3 + i, 3, l[: w - 6], self.cp(11))
+            done = proc.poll() is not None
+            el = int(time.time() - t0)
+            msg = ("Finished (exit %s)." % proc.returncode if done else "Working... %ds   (Esc stops it)" % el)
+            self.put(h - 3, 3, msg, self.cp(9) | curses.A_BOLD)
+            self.screen_footer("[Esc] stop" if not done else "[Enter] done")
+            scr.refresh()
+            ch = scr.getch()
+            if done and ch in (10, 13, 27, curses.KEY_ENTER, ord("q"), ord("Q")):
+                break
+            if not done and ch == 27:
+                proc.terminate()
+                why = "Stopped by you."
+            if not done and el > 300:
+                proc.terminate()
+                why = "Gave up after 5 minutes."
+        text = "\n".join(out)
+        if proc.returncode not in (0, None) or re.search(r"(?i)error|refused|failed|unauthorized|password", text):
+            tips = ["", "If it failed:"]
+            if k == 0:
+                tips.append("- Internet check needs your Winlink password saved in Pat (open Pat's web page, W, then Configure).")
+            else:
+                tips.append("- Check Packet Mode is running and the radio is connected (RADIO > Bluetooth Radio, T to test).")
+                tips.append("- The gateway must be in range on your radio's frequency. Not fully tested on real radios.")
+            self._view_text("CHECK WINLINK RESULT", (why + "\n" if why else "") + text[-3000:] + "\n".join(tips))
+        else:
+            self.say("Winlink check finished over %s" % how)
+        self.repaint = True
 
     def wl_read(self, m):
         lines = ["From:     " + m["frm"], "To:       " + ", ".join(m["to"])] + \
@@ -12703,6 +12798,11 @@ def use_x11_launchers():
                 shutil.copyfile(p, p + ".bak")
             t = re.sub(r"^Exec=kitty ", "Exec=kitty -o " + X11_FLAG + " ", t, count=1, flags=re.M)
             open(p, "w").write(t)
+            try:                                              # remembered, so an update puts the X11 launchers back the same way
+                os.makedirs(CFG, exist_ok=True)
+                open(CFG + "/x11-launchers", "w").write("1\n")
+            except OSError:
+                pass
             if p.startswith(HOME + "/Desktop/"):             # keep the desktop icon trusted after the change
                 quiet(["gio", "set", p, "metadata::trusted", "true"], 5)
                 quiet(["gio", "set", p, "metadata::xfce-exe-checksum", hashlib.sha256(open(p, "rb").read()).hexdigest()], 5)
@@ -14181,7 +14281,7 @@ class BluetoothScreens:
             bt_run(["bluetoothctl", "trust", mac], 8)
             refresh()
             ok = any(d[0] == mac and d[2] for d in S["devs"])
-            return "Paired with %s." % mac if ok else "Pairing didn't finish. Try the desktop's Bluetooth settings, then press [R]. (%s)" % (o.strip().splitlines() or [""])[-1][:50]
+            return "Paired with %s. Next: press [Enter] to choose it, then [M] to use Bluetooth." % mac if ok else "Pairing didn't finish. Try the desktop's Bluetooth settings, then press [R]. (%s)" % (o.strip().splitlines() or [""])[-1][:50]
 
         def test():
             ok, text = bt_test(settings(), 6)
@@ -14215,9 +14315,13 @@ class BluetoothScreens:
                 bl = [("Bridge        %s%s" % (b.get("state", "?").upper(), (" - " + b["detail"]) if b.get("detail") else ""), 1 if b.get("state") == "connected" else 2),
                       ("Heard %d packets, sent %d.  Last heard: %s" % (b.get("rx", 0), b.get("tx", 0), b.get("last") or "nothing yet"), 0),
                       ("Programs connected: %d     KISS port %s   AGW port %s" % (b.get("programs", 0), b.get("kiss"), b.get("agw")), 3)]
+            elif bt_on:
+                bl = [("Bridge        not running - start Packet Mode (or APRS Mode) from the menu (RADIO). Pat needs Packet Mode running too.", 2)]
+            elif addr:
+                bl = [("Bridge        not running - the radio link is still the SOUND CARD. Press [M] to switch to Bluetooth,", 2),
+                      ("then start Packet Mode from the menu (RADIO). Pat connects through Packet Mode.", 2)]
             else:
-                bl = [("Bridge        not running - start APRS Mode or Packet Mode from the menu (RADIO)" if bt_on
-                       else "Bridge        not running (the radio link is set to the sound card)", 3)]
+                bl = [("Bridge        not running (the radio link is set to the sound card)", 3)]
             y += self.box(y, x, lw, "STATUS", bl)
             rows = []
             for i, (mac, name, paired) in enumerate(S["devs"]):
@@ -19689,6 +19793,9 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         if e["prog"] == "pat":
             n = pat_use_agwpe()
             note = (" (" + n + ")") if n else ""
+            hint = pat_radio_hint()
+            if hint:
+                note += "  !! " + hint
         if e["prog"] == "paracon" and not any("direwolf" in d for d in self.watch.digi):
             note = " (Paracon needs Packet Mode running)"
         if not e.get("cmd") and e.get("desk"):
@@ -19724,6 +19831,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         if not e or not e.get("cmd"):
             return False
         pat_use_agwpe()
+        self._pat_hint = pat_radio_hint()
         if self.tabs:
             open_tab("PAT", e["cmd"], background=True)
         else:
@@ -19734,7 +19842,8 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
     def toggle_pat(self):
         if not self.watch.pat:
             if self.start_pat():
-                self.say("Pat is ON" + (" - its log is in the PAT tab" if self.tabs else "") + "   ([m] opens your mailbox)")
+                self.say("Pat is ON" + (" - its log is in the PAT tab" if self.tabs else "") + "   ([m] opens your mailbox)"
+                         + (("   !! " + self._pat_hint) if getattr(self, "_pat_hint", "") else ""))
             else:
                 self.say("Pat was not found on this laptop")
             return
@@ -20538,6 +20647,16 @@ REPEOF
 XFCE_EXEC="xfce4-terminal --fullscreen --hide-menubar --hide-borders --hide-scrollbar --font=\"DejaVu Sans Mono 13\" --title=\"Go Bag Command\" -x $DIR/gobag-start.sh"
 if command -v kitty >/dev/null 2>&1; then
   KITTY_EXEC="kitty --start-as=fullscreen --title=\"Go Bag Command\" -o \"font_family=DejaVu Sans Mono\" -o font_size=13 -o hide_window_decorations=yes -o confirm_os_window_close=0 -o background=#000000 -o window_padding_width=0 -o enable_audio_bell=no -o remember_window_size=no -o shell_integration=disabled $DIR/gobag-start.sh"
+fi
+# Keep the person's Wayland/X11 choice across updates: if the launchers (or the saved marker) already use X11 mode, keep using it
+X11_PREF=0
+[ -f "$HOME/.config/gobag/x11-launchers" ] && X11_PREF=1
+for L_ in "$HOME/Desktop/Go Bag Command.desktop" "$HOME/.local/share/applications/gobag.desktop" "$HOME/.config/autostart/gobag.desktop"; do
+  grep -qs 'linux_display_server=x11' "$L_" 2>/dev/null && X11_PREF=1
+done
+if [ "$X11_PREF" = 1 ] && [ -n "${KITTY_EXEC:-}" ]; then
+  KITTY_EXEC="${KITTY_EXEC/kitty /kitty -o linux_display_server=x11 }"
+  mkdir -p "$HOME/.config/gobag"; echo 1 > "$HOME/.config/gobag/x11-launchers"
 fi
 MAIN_EXEC="${KITTY_EXEC:-$XFCE_EXEC}"
 [ "${ON_PI:-0}" = 1 ] && MAIN_EXEC="$XFCE_EXEC"

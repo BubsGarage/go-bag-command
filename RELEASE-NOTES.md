@@ -1,4 +1,4 @@
-# Go Bag Command 5.64.2: release notes
+# Go Bag Command 5.65.1: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,16 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.64.2
+## New in 5.65.1
+- **Your Wayland/X11 choice now survives updates.** If you switched the icons to X11 mode (so M can minimize), the installer used to put them back to normal on every update. It now notices and keeps X11 mode.
+
+## In 5.65
+- **Check Winlink mail over the internet or the radio.** In Winlink Mail press **C**. Pick the internet (Winlink telnet, no radio needed) or the radio (needs Packet Mode running; you type the gateway call sign, it is remembered). It sends your outbox, fetches new mail and shows Pat's progress live (Esc stops it). The internet check needs your Winlink password saved in Pat. Not tested against the real Winlink system or a real gateway, only with a stand-in program; Pat's connect command may differ between Pat versions.
+
+## In 5.64.3
+- **Clearer Bluetooth radio steps.** After pairing, the screen says to press Enter to choose the radio and M to use Bluetooth. If a radio is chosen but the link is still the sound card, the status box says so. Starting Pat with nothing on the radio port now warns "start Packet Mode first" instead of leaving Pat to fail with "connection refused".
+
+## In 5.64.2
 - **No default radio in the Trip Planner.** It used to start with a QYT KT-8900R already listed. Now nothing is listed until you add your radio (P, then Add a new radio); until then trips make a generic CHIRP file. If you had already set up a KT-8900R image, that stays. You can now delete your last radio too.
 
 ## In 5.64.1
