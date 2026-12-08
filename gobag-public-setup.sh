@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.63.3 - installer (public edition)
+# Go Bag Command 5.63.4 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.63.3"; exit 0;;
+    --version) echo "Go Bag Command 5.63.4"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63.3 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63.4 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.63.3"
+VERSION = "5.63.4"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -2654,6 +2654,15 @@ def _ne_lines(j, box=NA_BOX):
             if len(run) > 1:
                 out.append(run)
     return out
+
+
+def mapdata_complete():
+    """True when the map files from a past download are all on this computer (so the installer doesn't fetch them again)."""
+    try:
+        d = json.load(open(MAPDATA_FILE))
+        return all(d.get(k) for k in ("coast", "states", "borders", "cities", "airports", "counties")) and os.path.getsize(GAZ_FILE) > 1000
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def build_mapdata(say=print):
@@ -20289,6 +20298,9 @@ if __name__ == "__main__":
         print(bt_test(settings(), 6)[1])
         sys.exit(0)
     if "--build-mapdata" in sys.argv:
+        if "--if-missing" in sys.argv and mapdata_complete():
+            print("Map data: already on this computer, nothing to download")
+            sys.exit(0)
         print(build_mapdata())
         sys.exit(0)
     if "--setup-offline-map" in sys.argv:
@@ -20509,7 +20521,7 @@ except Exception as ex:
     print("Satellite data: could not download now (%s). Press U inside the screen later." % ex)
 PYEND
 
-echo "Maps: downloading US map data (about 30 MB, once)..."; python3 "$DIR/gobag.py" --build-mapdata 2>&1 | tail -1
+echo "Maps: checking US map data (about 30 MB, downloaded the first time only)..."; python3 "$DIR/gobag.py" --build-mapdata --if-missing 2>&1 | tail -1
 command -v tmux >/dev/null 2>&1 && echo "Tabs: ready." || echo "Tabs: OFF until tmux is installed (run this again when online)."
 # the licence, readme and credits, so About and Instructions can point to real files
 [ -d "$DIR/docs" ] || mkdir -p "$DIR/docs"

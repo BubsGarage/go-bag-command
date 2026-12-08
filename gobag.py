@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.63.3"
+VERSION = "5.63.4"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -2215,6 +2215,15 @@ def _ne_lines(j, box=NA_BOX):
             if len(run) > 1:
                 out.append(run)
     return out
+
+
+def mapdata_complete():
+    """True when the map files from a past download are all on this computer (so the installer doesn't fetch them again)."""
+    try:
+        d = json.load(open(MAPDATA_FILE))
+        return all(d.get(k) for k in ("coast", "states", "borders", "cities", "airports", "counties")) and os.path.getsize(GAZ_FILE) > 1000
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def build_mapdata(say=print):
@@ -19850,6 +19859,9 @@ if __name__ == "__main__":
         print(bt_test(settings(), 6)[1])
         sys.exit(0)
     if "--build-mapdata" in sys.argv:
+        if "--if-missing" in sys.argv and mapdata_complete():
+            print("Map data: already on this computer, nothing to download")
+            sys.exit(0)
         print(build_mapdata())
         sys.exit(0)
     if "--setup-offline-map" in sys.argv:
