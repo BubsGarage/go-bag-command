@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.63 - installer (public edition)
+# Go Bag Command 5.63.1 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.63"; exit 0;;
+    --version) echo "Go Bag Command 5.63.1"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63.1 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.63"
+VERSION = "5.63.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -12556,8 +12556,8 @@ def minimize_window():
     if not shutil.which("xdotool"):
         return "Minimize needs a small helper: run the Go Bag installer again (or: sudo apt install xdotool)"
     wl = os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
-    tip = " This desktop is Wayland, which stops programs minimizing themselves - use Super+H or the window's own minimize button." if wl else \
-          " Use the window's own minimize button instead."
+    tip = " This desktop is Wayland, which stops programs minimizing themselves - press Super+H to hide this window." if wl else \
+          " Press Super+H (Ubuntu) or use your desktop's own minimize key instead."
     wid = gobag_window()
     if not wid:
         return "Couldn't find the Go Bag Command window." + tip
@@ -18996,7 +18996,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     if rs_nag:
                         tag = "[NOT SET UP]"
                     room = inner - 7 - (len(tag) + 2 if tag else 0)        # always a space before the tag
-                    text = ((" ► " if sel else "   ") + "[%s] " % e["hot"] + e["n"][:room]).ljust(inner)
+                    text = ((" ► " if sel else "   ") + (("[%s] " % e["hot"]) if e["hot"] else "    ") + e["n"][:room]).ljust(inner)
                     if sel:
                         self.put(yy, x + 1, text, self.cp(13 + sc) | curses.A_BOLD)
                     elif rs_nag:
@@ -20070,7 +20070,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                         sec = self.entries[first]
                         names = [self.entries[i] for i in self.items if self.entries[i]["s"] == sec["s"]]
                         self.say("%s:  press 1-%s" % (next(e["n"] for e in self.entries if e["t"] == "h" and e["s"] == sec["s"]),
-                                                     names[-1]["hot"]))
+                                                     ([x["hot"] for x in names if x["hot"].isdigit()] or ["1"])[-1]))
 
 
 class HdrWin:
@@ -20411,6 +20411,20 @@ Terminal=false
 Categories=Utility;
 CEOF
   chmod +x "$CL"
+  if [ -n "${KITTY_EXEC:-}" ]; then      # optional: runs the terminal through X11 so the M key can minimize on a Wayland desktop
+    X11L="$HOME/.local/share/applications/gobag-x11.desktop"
+    cat > "$X11L" <<XEOF
+[Desktop Entry]
+Type=Application
+Name=Go Bag Command (M key can minimize)
+Comment=Runs in X11 mode so M minimizes on Wayland desktops. Text can look softer on very high resolution screens.
+Exec=${KITTY_EXEC/kitty /kitty -o linux_display_server=x11 }
+Icon=$DIR/gobag.svg
+Terminal=false
+Categories=Utility;
+XEOF
+    chmod +x "$X11L"
+  fi
 fi
 [ "$BOOT" = "boot" ] && { make_launcher "$HOME/.config/autostart/gobag.desktop"; echo "Go Bag Command will start full screen at login."; }
 [ -f "$HOME/.config/autostart/gobag.desktop" ] && make_launcher "$HOME/.config/autostart/gobag.desktop"

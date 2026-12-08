@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.63"
+VERSION = "5.63.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -12117,8 +12117,8 @@ def minimize_window():
     if not shutil.which("xdotool"):
         return "Minimize needs a small helper: run the Go Bag installer again (or: sudo apt install xdotool)"
     wl = os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
-    tip = " This desktop is Wayland, which stops programs minimizing themselves - use Super+H or the window's own minimize button." if wl else \
-          " Use the window's own minimize button instead."
+    tip = " This desktop is Wayland, which stops programs minimizing themselves - press Super+H to hide this window." if wl else \
+          " Press Super+H (Ubuntu) or use your desktop's own minimize key instead."
     wid = gobag_window()
     if not wid:
         return "Couldn't find the Go Bag Command window." + tip
@@ -18557,7 +18557,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     if rs_nag:
                         tag = "[NOT SET UP]"
                     room = inner - 7 - (len(tag) + 2 if tag else 0)        # always a space before the tag
-                    text = ((" ► " if sel else "   ") + "[%s] " % e["hot"] + e["n"][:room]).ljust(inner)
+                    text = ((" ► " if sel else "   ") + (("[%s] " % e["hot"]) if e["hot"] else "    ") + e["n"][:room]).ljust(inner)
                     if sel:
                         self.put(yy, x + 1, text, self.cp(13 + sc) | curses.A_BOLD)
                     elif rs_nag:
@@ -19631,7 +19631,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                         sec = self.entries[first]
                         names = [self.entries[i] for i in self.items if self.entries[i]["s"] == sec["s"]]
                         self.say("%s:  press 1-%s" % (next(e["n"] for e in self.entries if e["t"] == "h" and e["s"] == sec["s"]),
-                                                     names[-1]["hot"]))
+                                                     ([x["hot"] for x in names if x["hot"].isdigit()] or ["1"])[-1]))
 
 
 class HdrWin:
