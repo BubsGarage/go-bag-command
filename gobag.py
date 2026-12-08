@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.64"
+VERSION = "5.64.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -10934,7 +10934,8 @@ def radio_lines(prof, radio, why, f, dflt):
     elif f:
         L.append(("Radio file: %s - %s" % (os.path.basename(f), why), 2))
     else:
-        L.append(("Radio file: not chosen - press I" + (" and pick the CHIRP .img for the KT-8900R" if prof["kind"] == "img" else ""), 2))
+        L.append(("Radio file: not chosen - press I and pick the CHIRP %s for the %s" % (
+            ".img" if prof["kind"] == "img" else ".csv", prof["name"]), 2))
     if prof["kind"] == "img":
         L.append(("Default image: %s" % ("saved %s - press R after the trip to put the radio back" % dflt["when"] if dflt else
                                          "not saved yet (it's saved from your radio image the first time you plan a trip)"), 0 if dflt else 3))
@@ -11886,7 +11887,7 @@ class TripScreens:
             if k is None:
                 return ""
             if k >= len(near):
-                f = self._ask("Where is the CHIRP file? (.csv, or .img for the KT-8900R)", HOME + "/Downloads/", 120)
+                f = self._ask("Where is the CHIRP file for the %s? (%s)" % (prof["name"], ".img or .csv" if prof["kind"] == "img" else ".csv"), HOME + "/Downloads/", 120)
                 if not f:
                     return ""
                 f = os.path.expanduser(f)
