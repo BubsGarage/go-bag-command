@@ -87,6 +87,7 @@ APRS Mode and Packet Mode can use a radio's built-in Bluetooth TNC instead of a 
 1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (recent firmware, 0.7.11 or newer; while it is on, BTECH's phone app can't connect).
 2. In Go Bag Command open RADIO > Bluetooth Radio. Press **S** to scan, **P** to pair, **Enter** to choose the radio, **M** to switch the radio link to Bluetooth, **T** to test.
 3. Start APRS Mode or Packet Mode from the menu as usual. Set the frequency on the radio itself.
+4. For Winlink over the radio, start Pat from the menu: Go Bag Command points it at the radio for you.
 
 It should also work with other Bluetooth serial KISS TNCs (Mobilinkd TNC3/TNC4, Kenwood TH-D74/D75 in KISS mode) and Bluetooth LE KISS TNCs (press **K**; needs the `python3-bleak` package). **None of these have been tried.** If you try it, please tell us what happened: contact@bubs-garage.com
 

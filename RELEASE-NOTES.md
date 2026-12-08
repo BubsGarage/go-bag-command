@@ -1,4 +1,4 @@
-# Go Bag Command 5.62.1: release notes
+# Go Bag Command 5.63: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.62.1
+## New in 5.63
+- **Pat over the radio now sets itself up.** Pat's own radio method (the Linux kernel AX.25 stack) is being removed and made Pat say it "needs ax25 settings". When you start Pat, Go Bag Command now points it at the AGW port that Direwolf and the Bluetooth radio bridge both provide (localhost:8000). It leaves Pat alone if you already set up a kernel AX.25 port or a serial TNC, and keeps a backup of Pat's config (`config.json.gobag-backup`). Untested with Pat against a real radio.
+- **Minimize (M)** now says why it failed. On a Wayland desktop programs can't minimize themselves, so it tells you to use Super+H or the window's minimize button.
+
+## In 5.62.1
 - **Installer internet check.** If the installer can't reach github.com it now tries twice, shows the real reason ("could not resolve host", "timed out"...), and asks whether to try the install anyway (default yes) instead of stopping. Before, a slow connection could stop it with a plain "No internet".
 
 ## In 5.62

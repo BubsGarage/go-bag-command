@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.62.1 - installer (public edition)
+# Go Bag Command 5.63 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.62.1"; exit 0;;
+    --version) echo "Go Bag Command 5.63"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.62.1 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.63 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.62.1"
+VERSION = "5.63"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -6775,6 +6775,36 @@ def pat_config():
         if d:
             return d
     return {}
+
+
+def pat_use_agwpe():
+    """Pat's own radio method is the Linux kernel AX.25 stack, which is being removed and needs hand setup, so Pat says it
+    "needs ax25 settings". Point Pat at the AGW port that Direwolf and the Bluetooth bridge both provide instead.
+    Leaves Pat alone if it is already set up for something else. Returns a short note when it changed something."""
+    path = next((p for p in (HOME + "/.config/pat/config.json", HOME + "/.wl2k/config.json") if os.path.exists(p)), None)
+    if not path:
+        return ""                                              # Pat makes its config the first time it runs
+    try:
+        d = json.load(open(path))
+        ax = d.get("ax25") if isinstance(d.get("ax25"), dict) else {}
+        eng = ax.get("engine") or ""
+        if eng not in ("", "linux"):
+            return ""                                          # agwpe already, or serial-tnc / gensio chosen on purpose
+        try:
+            lines = [l for l in open("/etc/ax25/axports").read().splitlines() if l.strip() and not l.strip().startswith("#")]
+        except OSError:
+            lines = []
+        if eng == "linux" and lines:
+            return ""                                          # a kernel AX.25 port is set up: it is the user's choice
+        want = "localhost:%d" % bt_ports()[1]
+        ag = d.get("agwpe") if isinstance(d.get("agwpe"), dict) else {}
+        ax["engine"], ag["addr"] = "agwpe", want
+        ag.setdefault("radio_port", 0)
+        d["ax25"], d["agwpe"] = ax, ag
+        write_conf(path, json.dumps(d, indent=2) + "\n")
+        return "Pat set to use the radio through the AGW port (%s)" % want
+    except (OSError, ValueError):
+        return ""
 
 
 def pat_mycall():
@@ -12525,11 +12555,16 @@ def minimize_window():
     taskbar) to bring it back - everything keeps running."""
     if not shutil.which("xdotool"):
         return "Minimize needs a small helper: run the Go Bag installer again (or: sudo apt install xdotool)"
+    wl = os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
+    tip = " This desktop is Wayland, which stops programs minimizing themselves - use Super+H or the window's own minimize button." if wl else \
+          " Use the window's own minimize button instead."
     wid = gobag_window()
     if not wid:
-        return "Couldn't find the Go Bag Command window"
+        return "Couldn't find the Go Bag Command window." + tip
     r = _xdo("windowminimize", wid)
-    return "Minimized - open the Go Bag Command icon to bring it back" if r and r.returncode == 0 else "Couldn't minimize the window"
+    if r and r.returncode == 0:
+        return "Minimized - open the Go Bag Command icon to bring it back"
+    return "Couldn't minimize the window." + tip
 
 
 def open_default_browser():
@@ -18008,7 +18043,9 @@ Pat keeps its settings in one file, made the first time you run:
   3. Then open Winlink Mail on the main menu (RADIO section).
 
 Over the internet (telnet) it works as soon as that is done.
-Over the radio (packet) it needs Direwolf running: use RADIO SETUP first, then start Packet Mode.
+Over the radio (packet) it needs Direwolf running (use RADIO SETUP first) or a Bluetooth radio (RADIO > Bluetooth Radio), then start Packet Mode.
+Go Bag Command points Pat at the radio for you (the AGW port, localhost:8000) the first time you start Pat after step 1,
+so you do not need Pat's "ax25" settings or any kernel AX.25 setup. Connect with an address like  ax25:///W1AW-10
 """
 
 
@@ -19504,6 +19541,9 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                 return "Switched to the PAT tab"
             return "Pat is already running in the background - use [m] Winlink Mail to read mail"
         note = ""
+        if e["prog"] == "pat":
+            n = pat_use_agwpe()
+            note = (" (" + n + ")") if n else ""
         if e["prog"] == "paracon" and not any("direwolf" in d for d in self.watch.digi):
             note = " (Paracon needs Packet Mode running)"
         if not e.get("cmd") and e.get("desk"):
@@ -19524,6 +19564,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         i, e = self.entry(name="Pat Winlink")
         if not e or not e.get("cmd"):
             return False
+        pat_use_agwpe()
         if self.tabs:
             open_tab("PAT", e["cmd"], background=True)
         else:
@@ -21149,6 +21190,7 @@ APRS Mode and Packet Mode can use a radio's built-in Bluetooth TNC instead of a 
 1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (recent firmware, 0.7.11 or newer; while it is on, BTECH's phone app can't connect).
 2. In Go Bag Command open RADIO > Bluetooth Radio. Press **S** to scan, **P** to pair, **Enter** to choose the radio, **M** to switch the radio link to Bluetooth, **T** to test.
 3. Start APRS Mode or Packet Mode from the menu as usual. Set the frequency on the radio itself.
+4. For Winlink over the radio, start Pat from the menu: Go Bag Command points it at the radio for you.
 
 It should also work with other Bluetooth serial KISS TNCs (Mobilinkd TNC3/TNC4, Kenwood TH-D74/D75 in KISS mode) and Bluetooth LE KISS TNCs (press **K**; needs the `python3-bleak` package). **None of these have been tried.** If you try it, please tell us what happened: contact@bubs-garage.com
 
