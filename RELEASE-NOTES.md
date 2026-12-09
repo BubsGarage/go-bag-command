@@ -1,4 +1,4 @@
-# Go Bag Command 5.70.5: release notes
+# Go Bag Command 5.70.6: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.70.5
+## New in 5.70.6
+- **The menu restarts itself after an error.** If the menu stops with an error, its window now waits 10 seconds and starts it again (press Enter to do it at once). Before, it waited for a key forever, so reopening Go Bag Command could show a frozen screen with a stopped clock. This applies to a new Go Bag session: close all of Go Bag Command and open it again.
+
+## In 5.70.5
 - **A hidden copy of the menu can no longer draw the HRL badge over other screens.** Pictures are now drawn only by a screen that is really in front of an attached terminal (the active window and pane of an attached tab session). Before, a menu left running in a detached session still counted as "in front" and could put its badge, and its low-battery notice, on top of whatever you were looking at.
 
 ## In 5.70.4

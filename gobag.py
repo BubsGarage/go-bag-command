@@ -734,7 +734,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.5"
+VERSION = "5.70.6"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -944,6 +944,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.6", [
+        "If the menu stops with an error, its window now restarts it by itself after 10 seconds (or at once if you press Enter). Before, it waited for a key forever and the screen stayed frozen, clock and all. This takes effect in a new Go Bag session: close all of Go Bag Command and open it again."]),
     ("5.70.5", [
         "A copy of the menu that was not on screen (for example one left running in a detached tab session) could still draw the HRL badge over whatever you were looking at. Pictures are now only drawn by a screen that is really in front of an attached terminal."]),
     ("5.70.4", [

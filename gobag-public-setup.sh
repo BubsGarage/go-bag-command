@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.70.5 - installer (public edition)
+# Go Bag Command 5.70.6 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.70.5"; exit 0;;
+    --version) echo "Go Bag Command 5.70.6"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.5 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.6 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1173,7 +1173,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.5"
+VERSION = "5.70.6"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1383,6 +1383,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.6", [
+        "If the menu stops with an error, its window now restarts it by itself after 10 seconds (or at once if you press Enter). Before, it waited for a key forever and the screen stayed frozen, clock and all. This takes effect in a new Go Bag session: close all of Go Bag Command and open it again."]),
     ("5.70.5", [
         "A copy of the menu that was not on screen (for example one left running in a detached tab session) could still draw the HRL badge over whatever you were looking at. Pictures are now only drawn by a screen that is really in front of an attached terminal."]),
     ("5.70.4", [
@@ -21645,7 +21647,7 @@ cat > "$DIR/gobag-start.sh" <<'STARTEOF'
 # Starts Go Bag Command with tabs along the bottom.
 # Opening the icon again reconnects to the tabs that are already running.
 DIR="$HOME/gobag"
-MENU="cd ~; while true; do python3 '$DIR/gobag.py'; [ \$? -eq 0 ] && break; echo; read -p 'The menu stopped with an error (see above). Press Enter to restart it. ' x; done"
+MENU="cd ~; while true; do python3 '$DIR/gobag.py'; [ \$? -eq 0 ] && break; echo; read -t 10 -p 'The menu stopped with an error (see above). Restarting in 10 seconds, or press Enter now. ' x; done"
 # log in first (old-terminal style) - every time Go Bag Command is opened
 python3 "$DIR/gobag.py" --lock --boot
 if command -v tmux >/dev/null 2>&1; then
