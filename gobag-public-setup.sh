@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.70.4 - installer (public edition)
+# Go Bag Command 5.70.5 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.70.4"; exit 0;;
+    --version) echo "Go Bag Command 5.70.5"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.4 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.5 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1054,8 +1054,10 @@ class Gfx:
             return True
         if time.time() - self.focus_t > 0.4:
             self.focus_t = time.time()
-            r = quiet(["tmux", "display-message", "-p", "-t", os.environ.get("TMUX_PANE", ""), "#{window_active}"], 2)
-            self.focus = bool(r and r.stdout.strip() == "1")
+            r = quiet(["tmux", "display-message", "-p", "-t", os.environ.get("TMUX_PANE", ""), "#{window_active} #{pane_active} #{session_attached}"], 2)
+            f = (r.stdout.strip().split() if r and r.returncode == 0 else [])
+            # in front = the active window and pane of a session that has a terminal attached (a detached session is not on any screen)
+            self.focus = len(f) == 3 and f[0] == "1" and f[1] == "1" and f[2].isdigit() and int(f[2]) > 0
         return self.focus
 
     def _send(self, name):
@@ -1171,7 +1173,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.4"
+VERSION = "5.70.5"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1381,6 +1383,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.5", [
+        "A copy of the menu that was not on screen (for example one left running in a detached tab session) could still draw the HRL badge over whatever you were looking at. Pictures are now only drawn by a screen that is really in front of an attached terminal."]),
     ("5.70.4", [
         "If the menu ever crashes hard (\"core dumped\"), it now writes where it happened to the log file, ~/.cache/gobag.log. Send that part of the log along with what you pressed, and the crash can be tracked down."]),
     ("5.70.3", [
