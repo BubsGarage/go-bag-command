@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.9"
+VERSION = "5.70"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -917,6 +917,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70", [
+        "Radio Connection: D now stops everything that uses the radio AND unselects the radio link, so nothing is selected afterwards. Your port, speed and radio settings are kept; press U on a row to select a link again. APRS Mode and Packet Mode show as unavailable until you do.",
+        "Long USB port names are shortened to something readable, and the Radio Connection header no longer runs off the edge."]),
     ("5.69.9", [
         "Serial TNC page: the key to leave KISS mode is now K. X always closes the tab, so the old X never worked.",
         "Radio Connection says [SELECTED] for the radio link you chose and [CONNECTED] only while it is really running."]),
@@ -1109,6 +1112,8 @@ def prog_cmd(prog, files, rx=None):
     if prog in ("aprs", "packet"):
         if bt_cmd(prog):
             return bt_cmd(prog)
+        if settings().get("radio_link") == "none":          # Radio Connection > D unselected everything
+            return None
         if tc and "direwolf" in tc:
             return tc
         conf = HOME + "/direwolf-%s.conf" % prog
@@ -14134,11 +14139,16 @@ class BluetoothScreens:
     def disconnect_all(self):
         """Stops everything that uses the radio link and drops the Bluetooth connection. Settings are kept."""
         up = self.radio_links_up()
+        k_ = settings().get("radio_link") or "soundcard"
+        names_ = {"bluetooth": "the Bluetooth radio", "serial": "the serial TNC", "soundcard": "the sound card"}
         if not up:
-            k_ = settings().get("radio_link") or "soundcard"
-            return "Nothing is connected right now. %s is selected: start Packet Mode to connect." % {"bluetooth": "The Bluetooth radio", "serial": "The serial TNC"}.get(k_, "The sound card")
-        i = self._menu("DISCONNECT FROM THE RADIO?", ["Disconnect: " + ", ".join(up), "Keep everything connected"], sel=1,
-                       note="Your settings are kept. Start Packet Mode or APRS Mode again to reconnect.")
+            if k_ == "none":
+                return "Nothing is selected or connected. Pick a row and press U to choose a radio link."
+            save_settings(radio_link="none")
+            self.repaint = True
+            return "Nothing was connected. Unselected %s. Pick a row and press U to choose a radio link again." % names_.get(k_, "the radio link")
+        i = self._menu("DISCONNECT FROM THE RADIO?", ["Disconnect and unselect: " + ", ".join(up), "Keep everything connected"], sel=1,
+                       note="Your settings (port, speed, radio) are kept. Press U on a row to select a link again.")
         self.repaint = True
         if i != 0:
             return "Left everything as it was."
@@ -14153,7 +14163,10 @@ class BluetoothScreens:
             quiet(["bluetoothctl", "disconnect", addr], 8)
         time.sleep(1)
         left = self.radio_links_up()
-        return ("Disconnected: " + ", ".join(up)) if not left else ("Still connected: " + ", ".join(left) + ". Close it from its own tab.")
+        if not left:
+            save_settings(radio_link="none")
+            return "Disconnected: " + ", ".join(up) + ". No radio link is selected now. Press U on a row to choose one."
+        return "Still connected: " + ", ".join(left) + ". Close it from its own tab."
 
     def btradio_screen(self):
         """RADIO > Radio Connection: how this computer talks to the radio."""
@@ -14189,8 +14202,11 @@ class BluetoothScreens:
                 self.put(y, 4, "%s %d  %-18s %s" % ("►" if cur else " ", i + 1, name, ("[CONNECTED]" if radio_live() else "[SELECTED]") if inuse else ""),
                          (self.cp(13) | curses.A_BOLD) if cur else (self.cp(9) | curses.A_BOLD if inuse else self.cp(11)))
                 self.put(y + 1, 10, desc[: w - 14], self.cp(10))
-                self.put(y + 2, 10, detail[: w - 14], self.cp(11) if ready[k] else self.cp(9))
+                for k_, l_ in enumerate(textwrap.wrap(detail, max(20, w - 14))[:2]):
+                    self.put(y + 2 + k_, 10, l_, self.cp(11) if ready[k] else self.cp(9))
                 y += 4
+            if kind == "none":
+                self.put(y, 4, "No radio link is selected. Pick a row and press U to select it.", self.cp(9) | curses.A_BOLD)
             b = read_json(BT_STATUS) or {}
             if b and time.time() - b.get("t", 0) < 6:
                 self.put(y, 4, "Bridge: %s%s    heard %d, sent %d" % (b.get("state", "?").upper(), (" - " + b["detail"]) if b.get("detail") else "", b.get("rx", 0), b.get("tx", 0)), self.cp(10))
@@ -14323,7 +14339,7 @@ class BluetoothScreens:
             lw = min(w - 6, 92)
             x, y = (w - lw) // 2, 3
             lines = [("Radio link     %s" % ("SERIAL TNC  (APRS Mode and Packet Mode use it)" if inuse else
-                                            "not in use now (press [U] to use it; now: %s)" % ("Bluetooth" if st.get("radio_link") == "bluetooth" else "sound card")), 1 if inuse else 0),
+                                            "not in use now (press [U] to use it; now: %s)" % ({"bluetooth": "Bluetooth", "none": "nothing selected"}.get(st.get("radio_link"), "sound card"))), 1 if inuse else 0),
                      ("TNC            %s" % (ser_desc(addr) if addr else "not set up yet - press [L]"), 0 if addr else 2),
                      ("TX delay       %s ms" % st.get("ser_txdelay", 300), 3)]
             y += self.box(y, x, lw, "SETTINGS", wrap_box_lines(lines, lw))
@@ -14488,7 +14504,7 @@ class BluetoothScreens:
             bt_on = st.get("radio_link") == "bluetooth"
             addr, nm = st.get("bt_addr") or "", st.get("bt_name") or ""
             lines = [("Radio link     %s" % ("BLUETOOTH  (APRS Mode and Packet Mode use the radio's Bluetooth TNC)" if bt_on
-                                            else "not in use now  (press [M] to use Bluetooth; now: %s)" % ("serial TNC" if st.get("radio_link") == "serial" else "sound card")), 1 if bt_on else 0),
+                                            else "not in use now  (press [M] to use Bluetooth; now: %s)" % {"serial": "serial TNC", "none": "nothing selected"}.get(st.get("radio_link"), "sound card")), 1 if bt_on else 0),
                      ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - press [S] to scan, then [Enter] on your radio"), 0 if addr else 2),
                      ("Connection     %s" % ("Bluetooth Low Energy" if st.get("bt_kind") == "ble" else "Bluetooth serial (RFCOMM)  channel %s" % (st.get("bt_chan") or 1)), 0),
                      ("Echo filter    %s" % ("on (hides the copy of your own packets the radio sends back)" if st.get("bt_echo", True) else "off"), 3)]
@@ -14573,9 +14589,20 @@ class BluetoothScreens:
                 self.repaint = True
 
 
+def ser_dev_name(dev):
+    """A short, readable name for a serial port. /dev/serial/by-id/usb-Silicon_Labs_CP2105_..._00C45507-if00-port0 becomes 'Silicon Labs CP2105 ...'."""
+    if not dev.startswith("/dev/serial/by-id/"):
+        return dev
+    n = os.path.basename(dev)
+    n = re.sub(r"^usb-", "", n)
+    n = re.sub(r"-if\d+(-port\d+)?$", "", n)
+    n = re.sub(r"_[0-9A-Fa-f]{6,}$", "", n)
+    return n.replace("_", " ")
+
+
 def ser_desc(spec):
     parts = spec.split(":")[1:]
-    return "%s, %s baud, radio port %s" % (parts[0] if parts else "?", parts[1] if len(parts) > 1 and parts[1] else "9600", parts[2] if len(parts) > 2 and parts[2] else "1")
+    return "%s, %s baud, radio port %s" % (ser_dev_name(parts[0]) if parts else "?", parts[1] if len(parts) > 1 and parts[1] else "9600", parts[2] if len(parts) > 2 and parts[2] else "1")
 
 
 HEADER_ZONES = ["UTC", "Eastern", "Central", "Mountain", "Hawaii", "London"]
@@ -16625,6 +16652,8 @@ def pt_why_idle():
     """Packet Terminal's 'nothing to talk to' line, worded for the radio link in use (sound card / Bluetooth / serial TNC)."""
     st = settings()
     k = st.get("radio_link") or "soundcard"
+    if k == "none":
+        return "No radio link is selected - RADIO > Radio Connection, pick one and press U"
     if k == "serial":
         if not st.get("ser_addr"):
             return "The serial TNC isn't set up yet - RADIO > Radio Connection > Serial TNC"
@@ -18671,6 +18700,8 @@ def greyed_hint(e):
     if not PUBLIC or not e or e.get("t") != "i" or e.get("ok_", True) or e.get("n") not in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)"):
         return None
     k = settings().get("radio_link") or "soundcard"
+    if k == "none":
+        return "Not available: no radio link is selected. Open RADIO > Radio Connection (R then 9), pick one and press U."
     if k == "bluetooth":
         return "Not available yet: the Bluetooth radio isn't finished. Open RADIO > Radio Connection (R then 9) and choose Bluetooth."
     if k == "serial":
@@ -18686,6 +18717,8 @@ def radio_nag_needed():
         return False
     st = settings()
     k = st.get("radio_link") or "soundcard"
+    if k == "none":
+        return True
     if k == "bluetooth":
         return not st.get("bt_addr")
     if k == "serial":
@@ -20909,7 +20942,7 @@ APP_INFO = {   # what each screen is, in one line (shown under its name)
     "kb_screen": ("Send and receive PSK31, PSK63 and RTTY keyboard modes with your radio and sound card", None),
     "ft8_screen": ("Make FT8 digital contacts using your radio and sound card", None),
     "cw_screen": ("Decode Morse code off the air into plain English and send replies", None),
-    "btradio_screen": ("Choose how this computer talks to your radio: sound card cable, Bluetooth radio or serial TNC", None),
+    "btradio_screen": ("How this computer talks to your radio", None),
     "pterm_screen": ("Talk to other packet stations through Direwolf", None),
     "aprsmsg_screen": ("Send and read APRS text messages", None),
     "fieldday_screen": ("Field Day rules and quick reference", None),

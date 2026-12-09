@@ -1,4 +1,4 @@
-# Go Bag Command 5.69.9: release notes
+# Go Bag Command 5.70: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.69.9
+## New in 5.70
+- **D on Radio Connection now unselects the radio link.** It stops everything that uses the radio (APRS Mode, Packet Mode, Packet Terminal, Direwolf, the TNC or Bluetooth link, a Bluetooth connection) and then leaves **no link selected**. Your port, speed and radio settings are kept. Press **U** on a row to select a link again. With nothing selected, APRS Mode and Packet Mode show as unavailable with a note saying why, and Radio Connection shows the red "not set up" note. If nothing is running but a link is selected, D just unselects it.
+- **Readable USB port names.** A long /dev/serial/by-id name now shows as, for example, "Silicon Labs CP2105 Dual USB to UART Bridge Controller" and wraps instead of running off the screen. The Radio Connection header line is shorter.
+
+## In 5.69.9
 - **Serial TNC page: leave KISS is now K.** X is the shared "close tab" key on every screen, so the old [X] leave KISS never reached the page. The footer, help and messages now say K. (The 5.69.8 note below that says X means K.)
 - **Radio Connection says what it means.** The radio link you chose shows **[SELECTED]**, and **[CONNECTED]** only while Direwolf or the TNC / Bluetooth link is really running. Before, it said "[IN USE]" even when nothing was connected. Pressing D with nothing running now says which link is selected and to start Packet Mode.
 - Checked every screen that shares the footer: the Serial TNC page was the only one that advertised Esc, Q, X or Tab for its own use.
