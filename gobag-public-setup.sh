@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.69.2 - installer (public edition)
+# Go Bag Command 5.69.3 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.69.2"; exit 0;;
+    --version) echo "Go Bag Command 5.69.3"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.2 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.3 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.2"
+VERSION = "5.69.3"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1405,7 +1405,7 @@ def plugin_list():
                 else:
                     desc = m.group(2)
         name = "".join(c for c in name if c.isprintable())[:30] or base
-        out.append(dict(n=name, k="plugin", path=f, desc=desc, tab=("ADD-" + re.sub(r"[^A-Za-z0-9]", "", name))[:12].upper()))
+        out.append(dict(n=name, k="plugin", path=f, desc=desc, tab=("ADD-" + re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-"))[:18].upper()))
     return out
 
 
@@ -21372,6 +21372,7 @@ cat > "$DIR/gfx-clear.sh" <<'GCEOF'
 # here when the tab you landed on is NOT a Go Bag screen (a terminal, Fldigi...), so they can't hang over it.
 CMD="$(tmux display-message -p -c "$1" '#{pane_start_command} #{pane_current_command}' 2>/dev/null)"
 case "$CMD" in
+  */gobag/plugins*|*GOBAG_HOME=*) [ -w "$1" ] && printf '\033_Ga=d,d=a,q=2\033\\' > "$1" ;;
   *gobag*) ;;
   *) [ -w "$1" ] && printf '\033_Ga=d,d=a,q=2\033\\' > "$1" ;;
 esac

@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.2"
+VERSION = "5.69.3"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,7 +966,7 @@ def plugin_list():
                 else:
                     desc = m.group(2)
         name = "".join(c for c in name if c.isprintable())[:30] or base
-        out.append(dict(n=name, k="plugin", path=f, desc=desc, tab=("ADD-" + re.sub(r"[^A-Za-z0-9]", "", name))[:12].upper()))
+        out.append(dict(n=name, k="plugin", path=f, desc=desc, tab=("ADD-" + re.sub(r"[^A-Za-z0-9]+", "-", name).strip("-"))[:18].upper()))
     return out
 
 
