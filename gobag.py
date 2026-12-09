@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.7"
+VERSION = "5.69.8"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -917,6 +917,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.69.8", [
+        "RADIO > Radio Connection: press D to disconnect from the radio. It stops APRS Mode, Packet Mode, Packet Terminal, Direwolf and the Bluetooth or serial TNC link, and drops the Bluetooth connection. Your settings are kept."]),
     ("5.69.7", [
         "Long messages on the Radio Connection pages now wrap onto the next line instead of being cut off, and the key line at the bottom shortens itself on a narrow window."]),
     ("5.69.6", [
@@ -14106,6 +14108,49 @@ def bt_known():
 
 
 class BluetoothScreens:
+    def radio_links_up(self):
+        """What is holding the radio right now: APRS Mode, Packet Mode, Packet Terminal, Direwolf, the Bluetooth / serial bridge, a Bluetooth connection."""
+        up = []
+        tabs = tab_list() if getattr(self, "tabs", False) else {}
+        for t, lbl in (("APRS", "APRS Mode"), ("PACKET", "Packet Mode"), ("PTERM", "Packet Terminal")):
+            if t in tabs:
+                up.append(lbl)
+        r = quiet(["pgrep", "-x", "direwolf"], 3)
+        if r and r.returncode == 0:
+            up.append("Direwolf")
+        r = quiet(["pgrep", "-f", r"gobag\.py --bt-tnc"], 3)
+        if r and r.returncode == 0:
+            up.append("radio link bridge")
+        addr = settings().get("bt_addr")
+        if addr and shutil.which("bluetoothctl"):
+            r = quiet(["bluetoothctl", "info", addr], 5)
+            if r and "Connected: yes" in (r.stdout or ""):
+                up.append("Bluetooth connection")
+        return up
+
+    def disconnect_all(self):
+        """Stops everything that uses the radio link and drops the Bluetooth connection. Settings are kept."""
+        up = self.radio_links_up()
+        if not up:
+            return "Nothing is connected to the radio right now."
+        i = self._menu("DISCONNECT FROM THE RADIO?", ["Disconnect: " + ", ".join(up), "Keep everything connected"], sel=1,
+                       note="Your settings are kept. Start Packet Mode or APRS Mode again to reconnect.")
+        self.repaint = True
+        if i != 0:
+            return "Left everything as it was."
+        tabs = tab_list() if getattr(self, "tabs", False) else {}
+        for t in ("APRS", "PACKET", "PTERM"):
+            if t in tabs:
+                tmux("kill-window", "-t", ":" + tabs[t])
+        quiet(["pkill", "-x", "direwolf"], 5)
+        quiet(["pkill", "-f", r"gobag\.py --bt-tnc"], 5)
+        addr = settings().get("bt_addr")
+        if addr and shutil.which("bluetoothctl"):
+            quiet(["bluetoothctl", "disconnect", addr], 8)
+        time.sleep(1)
+        left = self.radio_links_up()
+        return ("Disconnected: " + ", ".join(up)) if not left else ("Still connected: " + ", ".join(left) + ". Close it from its own tab.")
+
     def btradio_screen(self):
         """RADIO > Radio Connection: how this computer talks to the radio."""
         scr = self.scr
@@ -14151,7 +14196,7 @@ class BluetoothScreens:
                 ml_ = wrap_msg(msg, w - 8)[:3]
                 for k_, l_ in enumerate(ml_):
                     self.put(h - 3 - len(ml_) + k_, 4, l_, self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else ""))
+            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else "") + "  [D] disconnect all")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14180,6 +14225,10 @@ class BluetoothScreens:
                         self._rs_direwolf()
                         scr.timeout(500)
                         self.repaint = True
+            elif ch in (ord("d"), ord("D")):
+                msg, msg_t = self.disconnect_all() or "", time.time()
+                scr.timeout(500)
+                self.repaint = True
             elif ch in (ord("i"), ord("I")) and PUBLIC:
                 self._rs_status()
                 scr.timeout(500)
