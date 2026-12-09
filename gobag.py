@@ -732,7 +732,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.3"
+VERSION = "5.70.4"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -942,6 +942,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.4", [
+        "If the menu ever crashes hard (\"core dumped\"), it now writes where it happened to the log file, ~/.cache/gobag.log. Send that part of the log along with what you pressed, and the crash can be tracked down."]),
     ("5.70.3", [
         "Boot: a leftover picture from the last run (the HRL badge) could sit on top of the boot text. Boot now wipes any old pictures first.",
         "The CPU temperature at the top of the menu now shows in Fahrenheit."]),
@@ -21118,6 +21120,11 @@ if __name__ == "__main__":
     except OSError:
         pass
     signal.signal(signal.SIGINT, lambda *a: None)       # Ctrl+C won't kill the menu by accident
+    try:                                                # a hard crash (segfault, abort) leaves a Python stack in the log
+        import faulthandler
+        faulthandler.enable()
+    except Exception:
+        pass
     try:
         curses.wrapper(main)
     except Exception:

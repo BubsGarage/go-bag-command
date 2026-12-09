@@ -1,4 +1,4 @@
-# Go Bag Command 5.70.3: release notes
+# Go Bag Command 5.70.4: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.70.3
+## New in 5.70.4
+- **Crash recorder.** If the menu ever dies hard ("core dumped"), it now writes where it happened to `~/.cache/gobag.log`. Please send that part of the log along with what you pressed.
+
+## In 5.70.3
 - **Boot picture fix.** A leftover HRL badge from the previous run could sit on top of the boot text, because pictures stay on the terminal after a program quits. Boot now wipes any old pictures first.
 - **CPU temperature in Fahrenheit** at the top of the menu.
 
