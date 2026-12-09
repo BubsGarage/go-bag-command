@@ -1,4 +1,4 @@
-# Go Bag Command 5.65.1: release notes
+# Go Bag Command 5.68: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,18 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.65.1
+## New in 5.68
+- **RADIO > Radio Connection.** The Bluetooth Radio screen is now one page of a new screen where you choose how this computer talks to your radio: **sound card cable** (Digirig and similar), **Bluetooth radio**, or **serial TNC** (moved here from the Bluetooth screen). Each has its own page and its own saved setting, so switching between them doesn't lose the others. Settings from 5.67 are converted automatically.
+- **What's New pop-up.** After an update, Go Bag Command shows what changed once when it starts. SYSTEM > What's New shows it again.
+
+## In 5.67
+- **Serial TNC support (experimental).** Use a hardware KISS TNC on a serial or USB-serial port (Kantronics KPC-3 and KPC-9612, Mobilinkd, TNC-Pi, TH-D74's TNC and similar) instead of a sound card. RADIO > Bluetooth Radio, open Radio Connection > Serial TNC and press **L**: pick the port, speed and which radio port (1 or 2 on a two-port TNC like the KPC-9612). APRS Mode, Packet Mode, Packet Terminal and Winlink (Pat) then work through it like they do with Direwolf. **X** sends the standard leave-KISS command, **D** sets the TX delay. The TNC has to be switched into KISS mode first (on Kantronics: INTFACE KISS and a reset, see its manual); **H** explains. Tested with a simulated serial TNC only, not a real KPC-9612.
+
+## In 5.66
+- **Satellite Radio Tuning (Doppler).** In Satellite Station press **D**. Pick a satellite and it shows the exact frequency to listen on and to transmit on right now, with the Doppler shift removed, plus what to expect at the start, top and end of the next pass. Built-in list: the ISS voice repeater, SO-50, AO-123, SO-124 and the linear satellite RS-44 (frequencies from the AMSAT and ARISS tables, December 2026; satellites change, so check amsat.org/status). Add your own FM satellites in `~/gobag/sat-freqs.txt` (press E on the screen). Orbit data now includes CelesTrak's amateur satellite group and is saved for offline use. **Not checked on a real pass yet**: the numbers pass sanity checks (about +/-8 kHz at 70 cm at the ends of an ISS pass, zero at the top), but compare with gpredict or your radio the first time. Our orbit math is simplified, so after a few days of old orbit data it can be a few hundred Hz off; that is fine for FM but marginal for SSB/CW.
+- **Add-ons.** Drop a single `.py` file in `~/gobag/plugins/` and it appears in a new ADD-ONS menu section, in its own tab. Two examples are installed (a template and a grid square finder). An add-on runs as you with full access to your files, so only use ones you trust. Public edition only.
+
+## In 5.65.1
 - **Your Wayland/X11 choice now survives updates.** If you switched the icons to X11 mode (so M can minimize), the installer used to put them back to normal on every update. It now notices and keeps X11 mode.
 
 ## In 5.65
