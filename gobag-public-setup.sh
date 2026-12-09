@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.69.6 - installer (public edition)
+# Go Bag Command 5.69.7 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.69.6"; exit 0;;
+    --version) echo "Go Bag Command 5.69.7"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.6 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.7 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.6"
+VERSION = "5.69.7"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1356,6 +1356,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.69.7", [
+        "Long messages on the Radio Connection pages now wrap onto the next line instead of being cut off, and the key line at the bottom shortens itself on a narrow window."]),
     ("5.69.6", [
         "This What's New screen after an update now lists only what is new since the version you had. Press ? in the menu to see the full list."]),
     ("5.69.5", [
@@ -4304,6 +4306,10 @@ class Screens:
         h, w = self.scr.getmaxyx()
         tail = "   [Esc] menu   [X] close tab" if self.tabscreen else "   [Esc] back"
         f = keys + tail
+        if len(f) > w - 2 and self.tabscreen:
+            f = keys + "   [Esc] menu   [X] close"
+        if len(f) > w - 2:
+            f = keys + "   [Esc] menu" if self.tabscreen else keys + "   [Esc] back"
         self.put(h - 2, max(1, (w - len(f)) // 2), f[: w - 2], self.cp(10) | curses.A_BOLD)
 
     def screen_nav(self, ch):
@@ -14581,7 +14587,9 @@ class BluetoothScreens:
             elif kind in ("bluetooth", "serial"):
                 self.put(y, 4, "Now start Packet Mode (or APRS Mode) from the RADIO menu: it starts the radio link.", self.cp(9) | curses.A_BOLD)
             if msg and time.time() - msg_t < 8:
-                self.put(h - 4, 4, msg[: w - 8], self.cp(13) | curses.A_BOLD)
+                ml_ = wrap_msg(msg, w - 8)[:3]
+                for k_, l_ in enumerate(ml_):
+                    self.put(h - 3 - len(ml_) + k_, 4, l_, self.cp(13) | curses.A_BOLD)
             self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else ""))
             scr.refresh()
             ch = scr.getch()
@@ -14640,7 +14648,9 @@ class BluetoothScreens:
                 self.put(y, 4, "Direwolf audio setup: %s" % ("not done yet - press S to set up the sound card and PTT line" if need else "done (press S to change it)"), self.cp(9) | curses.A_BOLD if need else self.cp(11))
                 y += 1
             if msg:
-                self.put(h - 4, 4, msg[: w - 8], self.cp(13) | curses.A_BOLD)
+                ml_ = wrap_msg(msg, w - 8)[:3]
+                for k_, l_ in enumerate(ml_):
+                    self.put(h - 3 - len(ml_) + k_, 4, l_, self.cp(13) | curses.A_BOLD)
             self.screen_footer("[U] use the sound card" + ("  [S] sound card steps  [I] what is set up" if PUBLIC else ""))
             scr.refresh()
             ch = scr.getch()
@@ -14702,7 +14712,7 @@ class BluetoothScreens:
                                             "not in use now (press [U] to use it; now: %s)" % ("Bluetooth" if st.get("radio_link") == "bluetooth" else "sound card")), 1 if inuse else 0),
                      ("TNC            %s" % (ser_desc(addr) if addr else "not set up yet - press [L]"), 0 if addr else 2),
                      ("TX delay       %s ms" % st.get("ser_txdelay", 300), 3)]
-            y += self.box(y, x, lw, "SETTINGS", lines)
+            y += self.box(y, x, lw, "SETTINGS", wrap_box_lines(lines, lw))
             b = S["st"] if inuse else None
             if b:
                 bl = [("Bridge        %s%s" % (b.get("state", "?").upper(), (" - " + b["detail"]) if b.get("detail") else ""), 1 if b.get("state") == "connected" else 2),
@@ -14715,7 +14725,7 @@ class BluetoothScreens:
                       ("then start Packet Mode from the menu (RADIO). Pat connects through Packet Mode.", 2)]
             else:
                 bl = [("Bridge        not running (set up the TNC first)", 3)]
-            y += self.box(y, x, lw, "STATUS", bl)
+            y += self.box(y, x, lw, "STATUS", wrap_box_lines(bl, lw))
             tips = ["1. On the TNC: switch it into KISS mode (press [H] for how - this program can't do that step for you).",
                     "2. Here: press [L], pick the port, speed and radio port.   3. [U] to use it.   4. [T] to test.   5. Start Packet Mode."]
             for l in tips:
@@ -14723,7 +14733,8 @@ class BluetoothScreens:
                     self.put(y, x + 1, "".join(p_ for p_, _ in ln), self.cp(10)); y += 1
             msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
             if msg:
-                self.put(y + 1, x + 1, msg[: lw - 2], self.cp(13) | curses.A_BOLD)
+                for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:3]):
+                    self.put(y + 1 + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
             self.screen_footer("[L] port/speed  [U] use it  [T]est  [X] leave KISS  [D] TX delay  [H] help")
             scr.refresh()
             ch = scr.getch()
@@ -14867,7 +14878,7 @@ class BluetoothScreens:
                      ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - press [S] to scan, then [Enter] on your radio"), 0 if addr else 2),
                      ("Connection     %s" % ("Bluetooth Low Energy" if st.get("bt_kind") == "ble" else "Bluetooth serial (RFCOMM)  channel %s" % (st.get("bt_chan") or 1)), 0),
                      ("Echo filter    %s" % ("on (hides the copy of your own packets the radio sends back)" if st.get("bt_echo", True) else "off"), 3)]
-            y += self.box(y, x, lw, "SETTINGS", lines)
+            y += self.box(y, x, lw, "SETTINGS", wrap_box_lines(lines, lw))
             b = S["st"] if bt_on else None
             if b:
                 bl = [("Bridge        %s%s" % (b.get("state", "?").upper(), (" - " + b["detail"]) if b.get("detail") else ""), 1 if b.get("state") == "connected" else 2),
@@ -14880,7 +14891,7 @@ class BluetoothScreens:
                       ("then start Packet Mode from the menu (RADIO). Pat connects through Packet Mode.", 2)]
             else:
                 bl = [("Bridge        not running (choose a radio first)", 3)]
-            y += self.box(y, x, lw, "STATUS", bl)
+            y += self.box(y, x, lw, "STATUS", wrap_box_lines(bl, lw))
             rows = []
             for i, (mac, name, paired) in enumerate(S["devs"]):
                 mark = "►" if i == S["sel"] else " "
@@ -14893,7 +14904,8 @@ class BluetoothScreens:
             y += self.box(y, x, lw, "RADIOS THIS COMPUTER KNOWS", rows[top:top + room])
             msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
             if msg:
-                self.put(y, x + 1, msg[: lw - 2], self.cp(13) | curses.A_BOLD)
+                for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:2]):
+                    self.put(y + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
             self.put(h - 3, max(1, (w - 70) // 2), "[S]can  [P]air  [Enter] choose  [M] use Bluetooth/sound card  [T]est  [K] RFCOMM/LE", self.cp(10))
             self.screen_footer("[A] type address  [E] echo filter  [R] refresh  [H] help")
             scr.refresh()
@@ -18996,6 +19008,22 @@ def serial_ports():
 
 
 _RS_CACHE = [0.0, True]
+
+
+def wrap_msg(msg, width):
+    """A status message split into lines that fit, so nothing is cut off at the edge of the screen."""
+    return textwrap.wrap(str(msg), max(20, width)) or [""]
+
+
+def wrap_box_lines(lines, width):
+    """[(text, level)] with any line that is too long for a box wrapped onto the next row (label columns stay lined up)."""
+    out = []
+    for t, lv in lines:
+        m = re.match(r"^([A-Za-z ]{3,14}?  +)\S", t)
+        ind = " " * len(m.group(1)) if m else "  "
+        parts = textwrap.wrap(t, max(20, width - 4), subsequent_indent=ind, drop_whitespace=False) or [""]
+        out += [(q.rstrip(), lv) for q in parts]
+    return out
 
 
 def item_label(e):

@@ -1,4 +1,4 @@
-# Go Bag Command 5.69.6: release notes
+# Go Bag Command 5.69.7: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.69.6
+## New in 5.69.7
+- **No more cut-off messages on the Radio Connection pages.** Long status messages (for example after choosing a serial port) and long lines in the Settings and Status boxes now wrap instead of running off the edge. The key line at the bottom drops its last words on a narrow window instead of being clipped.
+
+## In 5.69.6
 - **What's New only shows what is new to you.** After an update the popup lists only the releases since the version you had, newest first, instead of one long list. Press ? in the main menu (or SYSTEM > What's New) for the full list.
 
 ## In 5.69.5
