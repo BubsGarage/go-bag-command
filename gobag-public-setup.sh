@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.70.1 - installer (public edition)
+# Go Bag Command 5.70.2 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.70.1"; exit 0;;
+    --version) echo "Go Bag Command 5.70.2"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.1 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.2 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.1"
+VERSION = "5.70.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1356,6 +1356,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.2", [
+        "Radio Connection: press C on the Serial TNC or Bluetooth radio row to clear its saved settings (port, speed and radio port, or the chosen radio). If that one was the selected link, nothing is selected afterwards. Stop the radio link first with D if it is running."]),
     ("5.70.1", [
         "Radio Connection is no longer shown in red in the RADIO menu. When no radio link is set up, APRS Mode and Packet Mode already say what to do when you highlight them."]),
     ("5.70", [
@@ -14657,7 +14659,7 @@ class BluetoothScreens:
                 ml_ = wrap_msg(msg, w - 8)[:3]
                 for k_, l_ in enumerate(ml_):
                     self.put(h - 3 - len(ml_) + k_, 4, l_, self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else "") + "  [D] disconnect all")
+            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else "") + "  [D] disconnect all  [C] clear saved")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14690,6 +14692,24 @@ class BluetoothScreens:
                 msg, msg_t = self.disconnect_all() or "", time.time()
                 scr.timeout(500)
                 self.repaint = True
+            elif ch in (ord("c"), ord("C")):
+                k = kinds[sel]
+                if k == "soundcard":
+                    msg = "Nothing saved to clear on the sound card row. Its audio setup is changed with Enter, then S."
+                elif not ready[k]:
+                    msg = "Nothing is saved for %s yet." % rows[sel][1]
+                elif kind == k and radio_live():
+                    msg = "%s is running. Press D to disconnect first, then C to clear it." % rows[sel][1]
+                else:
+                    if k == "serial":
+                        save_settings(ser_addr="", ser_txdelay=300)
+                    else:
+                        save_settings(bt_addr="", bt_name="")
+                    if kind == k:
+                        save_settings(radio_link="none")
+                    msg = "Cleared the saved %s settings.%s" % ("serial port and speed" if k == "serial" else "Bluetooth radio",
+                                                                  " Nothing is selected now." if kind == k else "")
+                msg_t = time.time()
             elif ch in (ord("i"), ord("I")) and PUBLIC:
                 self._rs_status()
                 scr.timeout(500)
