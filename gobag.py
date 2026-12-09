@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.1"
+VERSION = "5.69.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -918,6 +918,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 WHATS_NEW = """NEW SINCE 5.63
 
 RADIO SETUP IS NOW PART OF RADIO > RADIO CONNECTION. Pick sound card and it walks you through the sound card and PTT steps (writes the Direwolf files); Bluetooth and serial TNC skip that. The red "not set up" note now only shows when your chosen radio link really isn't ready. The Wi-Fi hotspot name and password moved to NETWORK > Hotspot Name & Password, and Winlink first-time help is the H key in Winlink Mail. SYSTEM items after the old Radio Setup moved up one number.
+
+When APRS Mode or Packet Mode is greyed out, highlight it and a line at the bottom says why and what to do.
 
 Press ? in the main menu any time to see this screen.
 
@@ -18502,6 +18504,20 @@ def serial_ports():
 _RS_CACHE = [0.0, True]
 
 
+def greyed_hint(e):
+    """Public build: why APRS Mode / Packet Mode is greyed out, in one plain sentence (None when it isn't greyed out)."""
+    if not PUBLIC or not e or e.get("t") != "i" or e.get("ok_", True) or e.get("n") not in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)"):
+        return None
+    k = settings().get("radio_link") or "soundcard"
+    if k == "bluetooth":
+        return "Not available yet: the Bluetooth radio isn't finished. Open RADIO > Radio Connection (R then 9) and choose Bluetooth."
+    if k == "serial":
+        return "Not available yet: the serial TNC isn't finished. Open RADIO > Radio Connection (R then 9) and choose Serial TNC."
+    if not shutil.which("direwolf"):
+        return "Not available: Direwolf isn't installed. Run the Go Bag Command installer again and read its report."
+    return "Not available yet: set up your radio first. Open RADIO > Radio Connection (R then 9) and choose Sound card cable."
+
+
 def radio_nag_needed():
     """Public build only: True until the chosen radio link is usable (sound card with Direwolf files, a Bluetooth radio, or a serial TNC)."""
     if not PUBLIC:
@@ -19547,6 +19563,11 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
             foot = " " + self.confirm[0] + ("  (any other key = cancel) " if isinstance(self.confirm[1], dict)
                                             else "  (Y = yes, any other key = cancel) ")
             self.put(h - 3, max(1, (w - len(foot)) // 2), foot[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
+        elif PUBLIC and self.sel is not None and greyed_hint(self.entries[self.sel]):
+            gh = " " + greyed_hint(self.entries[self.sel]) + " "
+            if len(gh) > w - 2:
+                gh = " Not available yet: set up your radio (R then 9). "
+            self.put(h - 3, max(1, (w - len(gh)) // 2), gh[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
         elif self.msg and time.time() - self.msg_t < 6:
             self.put(h - 3, max(1, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
         elif radio_nag_visible():
@@ -20395,8 +20416,8 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
     def activate(self, ei):
         e = self.entries[ei]
         if not e["ok_"]:
-            if PUBLIC and e["n"] in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)") and radio_setup_needed():
-                self.say("Set up your radio first: RADIO > Radio Connection (sound card) writes the Direwolf files for APRS and Packet.")
+            if greyed_hint(e):
+                self.say(greyed_hint(e))
             else:
                 self.say(nice(e["n"]) + " was not found on this laptop")
             return True

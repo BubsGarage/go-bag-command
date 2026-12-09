@@ -1,4 +1,4 @@
-# Go Bag Command 5.69.1: release notes
+# Go Bag Command 5.69.2: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.69.1
+## New in 5.69.2
+- **APRS Mode and Packet Mode explain themselves when greyed out.** Highlight one that shows n/a and a line at the bottom says why and what to do: set up the radio in RADIO > Radio Connection, finish the Bluetooth or serial TNC setup if that is your chosen link, or reinstall if Direwolf is missing. Pressing Enter shows the same text.
+
+## In 5.69.1
 - Fixes a doubled "[Esc] back" in the footer of the Radio Connection pages and a cut-off line of steps on the Serial TNC page. Everything below is from 5.69.
 
 ## In 5.69
