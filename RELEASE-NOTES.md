@@ -1,4 +1,4 @@
-# Go Bag Command 5.69.4: release notes
+# Go Bag Command 5.69.5: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,12 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.69.4
+## New in 5.69.5
+- **APRS Mode and Packet Mode name what they start.** The menu text follows your radio link: (Direwolf) for a sound card cable, (Bluetooth) or (Serial TNC) otherwise. The help text now says they start the link to your radio.
+- **Aircraft Radar and APRS Map** lose the "(DOS)" tag. They are maps drawn in text characters, not DOS.
+- **Fixed leftover letters on the Battery Monitor screen** (for example "Nothing heavy is running.ttery."). Boxes now clear a line before redrawing it.
+
+## In 5.69.4
 - **Packet Terminal words its "nothing to talk to" line for your radio link.** With a serial TNC or Bluetooth radio it no longer says "Direwolf isn't running". It tells you what is missing (finish the TNC setup, press U to use it, or start Packet Mode). Packet Terminal has worked with a serial TNC since 5.67: set the radio link to Serial TNC, then start Packet Mode (R then 3), which starts the TNC link in place of Direwolf.
 
 ## In 5.69.3

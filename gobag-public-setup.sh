@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.69.4 - installer (public edition)
+# Go Bag Command 5.69.5 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.69.4"; exit 0;;
+    --version) echo "Go Bag Command 5.69.5"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.4 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.5 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.4"
+VERSION = "5.69.5"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1245,9 +1245,9 @@ def sp(a, hot, n, tg=None):
 MENU = [
     ("AIR & MAPS", [
         sp("adsb", "", "Aircraft Tracker", "adsb"),
-        dict(n="Aircraft Radar (DOS)", k="screen", a="radar", tab="RADAR", run=r"gobag\.py --screen radar"),
+        dict(n="Aircraft Radar", k="screen", a="radar", tab="RADAR", run=r"gobag\.py --screen radar"),
         dict(n="Aircraft Map (Web)", k="sh", p=HOME + "/adsb-on.sh"),
-        dict(n="APRS Map (DOS)", k="screen", a="aprsmap", tab="APRS-MAP", run=r"gobag\.py --screen aprsmap"),
+        dict(n="APRS Map", k="screen", a="aprsmap", tab="APRS-MAP", run=r"gobag\.py --screen aprsmap"),
         dict(n="Contact Map", k="screen", a="map", tab="MAP", run=r"gobag\.py --screen map"),
         dict(n="Offline Map", k="sh", p=HOME + "/offline-maps/launch.sh"),
         dict(n="GPS Status", k="screen", a="gps", tab="GPS", run=r"gobag\.py --screen gps"),
@@ -1360,7 +1360,7 @@ RADIO SETUP IS NOW PART OF RADIO > RADIO CONNECTION. Pick sound card and it walk
 
 When APRS Mode or Packet Mode is greyed out, highlight it and a line at the bottom says why and what to do.
 
-Press ? in the main menu any time to see this screen.
+APRS Mode and Packet Mode now say what they start: (Direwolf), (Bluetooth) or (Serial TNC), to match your radio link. The two text-drawn maps are now just Aircraft Radar and APRS Map. Press ? in the main menu any time to see this screen.
 
 RADIO > Radio Connection (new): one place to choose how this computer talks to your radio - a sound card cable (Digirig and similar), a Bluetooth radio (UV-Pro, experimental), or a serial TNC such as a Kantronics KPC-9612 (experimental). Each has its own page.
 
@@ -4254,6 +4254,8 @@ class Screens:
             self.put(y + 1 + i, x, "│", attr)
             self.put(y + 1 + i, x + w - 1, "│", attr)
             if i < len(lines):
+                self.put(y + 1 + i, x + 1, " " * max(0, w - 2), attr)      # wipe the row first so a shorter line never leaves old letters behind
+                self.put(y + 1 + i, x + w - 1, "│", attr)
                 t, lv = lines[i]
                 self.put(y + 1 + i, x + 2, t[: w - 4], self.lvl(lv))
         self.put(y + 1 + n, x, "╰" + "─" * (w - 2) + "╯", attr)
@@ -5814,15 +5816,15 @@ HOWTO = [
         ("sub", "AIR & MAPS"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["Aircraft Tracker", "Switches the aircraft tracker (readsb) on or off. Needs an RTL-SDR, a 1090 MHz antenna and readsb (the installer offers it)."],
-          ["Aircraft Radar (DOS)", "A radar-style map of the aircraft the tracker hears. `O` tracker on/off, `+` `-` zoom, `M` map detail, `L` labels, `R` trails, `C` coverage, `I` icons."],
-          ["APRS Map (DOS)", "Stations heard on APRS. `S` switches between the internet (APRS-IS) and your own radio (start APRS Mode first). `+` `-` zoom, `M` detail, `L` labels, `C` clear."],
+          ["Aircraft Radar", "A radar-style map of the aircraft the tracker hears. `O` tracker on/off, `+` `-` zoom, `M` map detail, `L` labels, `R` trails, `C` coverage, `I` icons."],
+          ["APRS Map", "Stations heard on APRS. `S` switches between the internet (APRS-IS) and your own radio (start APRS Mode first). `+` `-` zoom, `M` detail, `L` labels, `C` clear."],
           ["Contact Map", "Your logged contacts on a map. `V` changes the view, `L` this log or all logs, `P` shows repeaters (then `<` `>` to flip through them)."],
           ["GPS Status", "Position, satellites and fix quality from your GPS. `R` restarts the GPS service. Needs a GPS receiver."]]),
         ("sub", "RADIO"),
         ("table", ["ITEM", "WHAT IT DOES"],
-         [["APRS Mode (Direwolf)", "Starts Direwolf as an APRS station. Run RADIO > Radio Connection first. It only listens until you add a beacon."],
+         [["APRS Mode (Direwolf)", "Starts the link to your radio for APRS: Direwolf with a sound card cable, or the Bluetooth or serial TNC link if that is your radio link (the name changes to match). Run RADIO > Radio Connection first. It only listens until you add a beacon."],
           ["APRS Messages", "Read, send and reply to APRS text messages and bulletins."],
-          ["Packet Mode (Direwolf)", "Starts Direwolf for 1200 baud packet. Needed by Packet Terminal and packet Winlink."],
+          ["Packet Mode (Direwolf)", "Starts the link to your radio for 1200 baud packet: Direwolf with a sound card cable, or the Bluetooth or serial TNC link if that is your radio link. Needed by Packet Terminal and packet Winlink."],
           ["SDR Packet Monitor", "Decodes packet and APRS with an RTL-SDR, no radio interface needed. `S` source, `F` frequency, `P` pause, `C` clear."],
           ["Packet Terminal", "A keyboard terminal for connecting to packet nodes and BBSs. Type `/help` inside. `F9` closes it."],
           ["Pat Winlink", "Starts Pat, the Winlink email program, in a tab."],
@@ -18960,6 +18962,18 @@ def serial_ports():
 _RS_CACHE = [0.0, True]
 
 
+def item_label(e):
+    """Menu text for an item. APRS Mode / Packet Mode say what they start: Direwolf, the Bluetooth bridge or the serial TNC bridge."""
+    n = e["n"]
+    if n in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)"):
+        k = settings().get("radio_link") or "soundcard"
+        if k == "bluetooth":
+            return n.replace("(Direwolf)", "(Bluetooth)")
+        if k == "serial":
+            return n.replace("(Direwolf)", "(Serial TNC)")
+    return n
+
+
 def greyed_hint(e):
     """Public build: why APRS Mode / Packet Mode is greyed out, in one plain sentence (None when it isn't greyed out)."""
     if not PUBLIC or not e or e.get("t") != "i" or e.get("ok_", True) or e.get("n") not in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)"):
@@ -19994,7 +20008,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     if rs_nag:
                         tag = "[NOT SET UP]"
                     room = inner - 7 - (len(tag) + 2 if tag else 0)        # always a space before the tag
-                    text = ((" ► " if sel else "   ") + (("[%s] " % e["hot"]) if e["hot"] else "    ") + e["n"][:room]).ljust(inner)
+                    text = ((" ► " if sel else "   ") + (("[%s] " % e["hot"]) if e["hot"] else "    ") + item_label(e)[:room]).ljust(inner)
                     if sel:
                         self.put(yy, x + 1, text, self.cp(13 + sc) | curses.A_BOLD)
                     elif rs_nag:
