@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.70.2 - installer (public edition)
+# Go Bag Command 5.70.3 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.70.2"; exit 0;;
+    --version) echo "Go Bag Command 5.70.3"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.2 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.3 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -937,19 +937,44 @@ class Gfx:
                 self.ok = False
         return self.ok
 
-    def _open(self):
-        tty = os.environ.get("GOBAG_GFX_TTY")            # (testing hook: send the pictures to this terminal device)
+    def _find_tty(self):
+        """(terminal device to send pictures to, pane offset) or (None, (0, 0))."""
+        tty, pane = os.environ.get("GOBAG_GFX_TTY"), (0, 0)     # (testing hook: send the pictures to this terminal device)
         if tty:
             pass
         elif self.tmux:
             r = quiet(["tmux", "display-message", "-p", "#{client_tty}\t#{client_termname}\t#{pane_top}\t#{pane_left}"], 3)
             f = (r.stdout.strip().split("\t") if r and r.returncode == 0 else [])
             if len(f) == 4 and "kitty" in f[1]:
-                tty, self.pane = f[0], (int(f[2]), int(f[3]))
+                tty, pane = f[0], (int(f[2]), int(f[3]))
         if not tty and not self.tmux and ("kitty" in os.environ.get("TERM", "") or os.environ.get("KITTY_WINDOW_ID")):
             tty = "/dev/tty"
+        return tty, pane
+
+    def wipe_all(self):
+        """At startup: take down every picture left on the terminal by an earlier run (a picture stays on screen after
+        the program that drew it quits, and would sit on top of the boot text)."""
+        try:
+            if self.ok and self.fd is not None:
+                with self.lock:
+                    self._w(b"\x1b_Ga=d,d=a,q=2\x1b\\")
+                    self.placed = {}
+                return
+            tty, _ = self._find_tty()
+            if tty:
+                fd = os.open(tty, os.O_WRONLY | os.O_NOCTTY)
+                try:
+                    os.write(fd, b"\x1b_Ga=d,d=a,q=2\x1b\\")
+                finally:
+                    os.close(fd)
+        except Exception:
+            pass
+
+    def _open(self):
+        tty, pane = self._find_tty()
         if not tty:
             return
+        self.pane = pane
         self.fd = os.open(tty, os.O_WRONLY | os.O_NOCTTY)
         ws = struct.unpack("HHHH", fcntl.ioctl(self.fd, termios.TIOCGWINSZ, b"\0" * 8))
         if not (ws[0] and ws[1] and ws[2] and ws[3]):
@@ -1146,7 +1171,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.2"
+VERSION = "5.70.3"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1356,6 +1381,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.3", [
+        "Boot: a leftover picture from the last run (the HRL badge) could sit on top of the boot text. Boot now wipes any old pictures first.",
+        "The CPU temperature at the top of the menu now shows in Fahrenheit."]),
     ("5.70.2", [
         "Radio Connection: press C on the Serial TNC or Bluetooth radio row to clear its saved settings (port, speed and radio port, or the chosen radio). If that one was the selected link, nothing is selected afterwards. Stop the radio link first with D if it is running."]),
     ("5.70.1", [
@@ -19756,6 +19784,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
     # ----- boot screen
     def boot(self):
         scr = self.scr
+        GFX.wipe_all()
         scr.erase()
         scr.timeout(0)
         try:
@@ -20043,7 +20072,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
     def p_system(self, inner):
         w = self.watch
         bw = max(5, min(10, inner - 16))
-        L = [("CPU   %s %3d%%%s" % (bar(w.cpu / 100.0, bw), w.cpu, "  %d°C" % w.temp if w.temp else ""), 2 if (w.temp or 0) >= 85 else 0)]
+        L = [("CPU   %s %3d%%%s" % (bar(w.cpu / 100.0, bw), w.cpu, "  %d°F" % round(w.temp * 9 / 5 + 32) if w.temp else ""), 2 if (w.temp or 0) >= 85 else 0)]
         try:
             mi = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo")}
             used = 1 - mi["MemAvailable"] / mi["MemTotal"]

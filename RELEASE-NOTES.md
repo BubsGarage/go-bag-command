@@ -1,4 +1,4 @@
-# Go Bag Command 5.70.2: release notes
+# Go Bag Command 5.70.3: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.70.2
+## New in 5.70.3
+- **Boot picture fix.** A leftover HRL badge from the previous run could sit on top of the boot text, because pictures stay on the terminal after a program quits. Boot now wipes any old pictures first.
+- **CPU temperature in Fahrenheit** at the top of the menu.
+
+## In 5.70.2
 - **Clear saved radio settings.** On RADIO > Radio Connection, pick the Serial TNC or Bluetooth radio row and press **C** to forget its saved settings (serial port, speed and radio port, with TX delay back to 300 ms; or the chosen Bluetooth radio). If that link was the selected one, nothing is selected afterwards. If it is running, press D first. The sound card row has nothing saved here to clear.
 
 ## In 5.70.1
