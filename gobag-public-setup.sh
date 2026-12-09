@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.70 - installer (public edition)
+# Go Bag Command 5.70.1 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.70"; exit 0;;
+    --version) echo "Go Bag Command 5.70.1"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.1 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70"
+VERSION = "5.70.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1356,6 +1356,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.1", [
+        "Radio Connection is no longer shown in red in the RADIO menu. When no radio link is set up, APRS Mode and Packet Mode already say what to do when you highlight them."]),
     ("5.70", [
         "Radio Connection: D now stops everything that uses the radio AND unselects the radio link, so nothing is selected afterwards. Your port, speed and radio settings are kept; press U on a row to select a link again. APRS Mode and Packet Mode show as unavailable until you do.",
         "Long USB port names are shortened to something readable, and the Radio Connection header no longer runs off the edge."]),
@@ -20168,15 +20170,10 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     nnew = self.new_count(e.get("a"))
                     if nnew:
                         tag = "[%d NEW]" % nnew
-                    rs_nag = e.get("a") == "btradio" and radio_nag_needed()
-                    if rs_nag:
-                        tag = "[NOT SET UP]"
                     room = inner - 7 - (len(tag) + 2 if tag else 0)        # always a space before the tag
                     text = ((" ► " if sel else "   ") + (("[%s] " % e["hot"]) if e["hot"] else "    ") + item_label(e)[:room]).ljust(inner)
                     if sel:
                         self.put(yy, x + 1, text, self.cp(13 + sc) | curses.A_BOLD)
-                    elif rs_nag:
-                        self.put(yy, x + 1, text, self.cp(18) | curses.A_BOLD)
                     elif ok:
                         self.put(yy, x + 1, text, self.cp(6 + sc))
                         self.put(yy, x + 5, e["hot"], self.cp(9) | curses.A_BOLD)
@@ -20184,7 +20181,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                         self.put(yy, x + 1, text, self.cp(10))
                     if tag:
                         on_ = tag != "[OFF]"
-                        ta = (self.cp(13 + sc) | curses.A_BOLD) if sel else (self.cp(18) | curses.A_BOLD if rs_nag else self.cp(9) | curses.A_BOLD if on_ else self.cp(10) | curses.A_BOLD)
+                        ta = (self.cp(13 + sc) | curses.A_BOLD) if sel else (self.cp(9) | curses.A_BOLD if on_ else self.cp(10) | curses.A_BOLD)
                         self.put(yy, x + colw - 2 - len(tag), tag, ta)
                     elif not ok:
                         self.put(yy, x + colw - 6, "n/a", self.cp(10) | (curses.A_REVERSE if sel else 0))
@@ -21310,7 +21307,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     self.say(open_default_browser())
                 elif c == "x" and radio_nag_visible():
                     save_settings(radio_nag_off=True)
-                    self.say("Note hidden. Radio Connection stays red in the menu until it is set up.")
+                    self.say("Note hidden. APRS Mode and Packet Mode still explain what to do when you highlight them.")
                 elif c == "q":                           # Q still exits, like always
                     i = next((i for i in self.items if self.entries[i].get("a") == "exit"), None)
                     if i is not None:

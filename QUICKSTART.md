@@ -4,7 +4,7 @@
 2. **Open it.** Double-click *Go Bag Command* on the desktop, or press the Windows key and type "Go Bag".
 3. **Setup Wizard** (first run): call sign, license, home location, weather channel, username and password.
 4. **Plug in** your SDR, GPS and radio interface.
-5. **SYSTEM > Radio Setup > Radio interface**: pick your sound card and PTT line. This writes the APRS and Packet Direwolf files.
+5. **RADIO > Radio Connection > Sound card cable**: pick your sound card and PTT line. This writes the APRS and Packet Direwolf files. (Bluetooth radios and serial TNCs are on the same screen.)
    *Radio with Bluetooth (BTECH UV-Pro etc.)?* Use **RADIO > Bluetooth Radio** instead (experimental, see the README).
 6. **Try something:**
    - `PLANNING` then *Repeaters Near Me* - downloads the repeater list and shows the closest ones.
