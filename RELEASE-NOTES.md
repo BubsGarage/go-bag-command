@@ -1,4 +1,4 @@
-# Go Bag Command 5.68: release notes
+# Go Bag Command 5.69: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,14 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.68
+## New in 5.69
+- **Radio Setup is now part of RADIO > Radio Connection.** One place to choose how your radio connects. Pick **sound card cable** and it walks you through the sound card and PTT steps and writes the Direwolf files (press S on that page to run them again, I to see what is set up). **Bluetooth** and **serial TNC** skip those steps because they don't use Direwolf. SYSTEM > Radio Setup is gone, so the SYSTEM items after Setup Wizard moved up one number.
+- **The red "not set up" note is smarter.** It now shows on Radio Connection (menu and bottom banner) only while your chosen radio link isn't ready. Bluetooth and serial TNC users no longer get told to run a Direwolf setup they don't need.
+- **Hotspot.** NETWORK > Hotspot Name & Password sets the name and password (it is also offered the first time you turn the hotspot on).
+- **Winlink first-time help** is now the **H** key in Winlink Mail.
+- **Press ? in the main menu** to see What's New any time (SYSTEM > What's New still works).
+
+## In 5.68
 - **RADIO > Radio Connection.** The Bluetooth Radio screen is now one page of a new screen where you choose how this computer talks to your radio: **sound card cable** (Digirig and similar), **Bluetooth radio**, or **serial TNC** (moved here from the Bluetooth screen). Each has its own page and its own saved setting, so switching between them doesn't lose the others. Settings from 5.67 are converted automatically.
 - **What's New pop-up.** After an update, Go Bag Command shows what changed once when it starts. SYSTEM > What's New shows it again.
 

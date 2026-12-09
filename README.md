@@ -61,7 +61,7 @@ and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to
 ## First run
 
 The Setup Wizard asks for your call sign, license class, home location, NOAA weather channel, and a username and password for the lock
-screen. Then use **SYSTEM > Radio Setup** to connect your radio interface (it writes the Direwolf files) and make your Wi-Fi hotspot.
+screen. Then use **RADIO > Radio Connection** to connect your radio (for a sound card cable it writes the Direwolf files), and **NETWORK > Hotspot Name & Password** to make your Wi-Fi hotspot.
 **FIELD OPS > Backup Setup** chooses where and when backups go. **SYSTEM > Instructions** explains every screen.
 
 Nothing transmits by itself. APRS beaconing and the iGate are off until you turn them on. Forgot your password?

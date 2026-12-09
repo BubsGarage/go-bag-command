@@ -707,7 +707,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.68"
+VERSION = "5.69"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -859,6 +859,7 @@ MENU = [
     ("NETWORK", [
         sp("wifi", "", "Wi-Fi", "wifi"),
         sp("hotspot", "", "Hotspot", "hotspot"),
+        sp("hotspotset", "", "Hotspot Name & Password"),
         dict(n="Offline Library", k="special", a="library", tg="library", run=r"(^|/)kiwix-serve( |$)"),
         dict(n="Remote Access", k="screen", a="remote", tab="REMOTE", run=r"gobag\.py --screen remote"),
     ]),
@@ -882,7 +883,6 @@ MENU = [
         sp("saver", "", "Auto Lock (5 min idle)", "saver"),
         sp("saversnow", "", "Lock Now"),
         sp("setup", "", "Setup Wizard"),
-        dict(n="Radio Setup", k="screen", a="radiosetup", tab="RADIO-SETUP", run=r"gobag\.py --screen radiosetup"),
         dict(n="Instructions", k="screen", a="howto", tab="HOWTO", run=r"gobag\.py --screen howto"),
         dict(n="About & Contact", k="screen", a="about", tab="ABOUT", run=r"gobag\.py --screen about"),
         sp("reboot", "", "Restart Laptop"),
@@ -917,6 +917,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 WHATS_NEW = """NEW SINCE 5.63
 
+RADIO SETUP IS NOW PART OF RADIO > RADIO CONNECTION. Pick sound card and it walks you through the sound card and PTT steps (writes the Direwolf files); Bluetooth and serial TNC skip that. The red "not set up" note now only shows when your chosen radio link really isn't ready. The Wi-Fi hotspot name and password moved to NETWORK > Hotspot Name & Password, and Winlink first-time help is the H key in Winlink Mail. SYSTEM items after the old Radio Setup moved up one number.
+
+Press ? in the main menu any time to see this screen.
+
 RADIO > Radio Connection (new): one place to choose how this computer talks to your radio - a sound card cable (Digirig and similar), a Bluetooth radio (UV-Pro, experimental), or a serial TNC such as a Kantronics KPC-9612 (experimental). Each has its own page.
 
 Winlink Mail: press C to check mail over the internet or over the radio.
@@ -931,7 +935,7 @@ Trip Planner: no radio is preselected any more, and it asks for the file for the
 
 Updates keep your Wayland/X11 icon choice. Pat starts with a warning if Packet Mode isn't running.
 
-SYSTEM > What's New shows this again."""
+Press ? in the main menu (or SYSTEM > What's New) to see this again."""
 
 
 def whats_new_wrap(width):
@@ -967,7 +971,7 @@ def plugin_list():
 if PUBLIC:                                                 # the personal edition has no add-ons folder
     MENU.insert(len(MENU) - 1, ("ADD-ONS", [sp("addons", "", "Add-ons: how to add one")] + plugin_list()))
 PUBLIC_OFF = {"jokealarm", "wxpost", "family"}            # menu actions that do not exist in the public build
-PERSONAL_OFF = {"setup", "backupcfg", "radiosetup", "progupdate", "updcheck"}
+PERSONAL_OFF = {"setup", "backupcfg", "radiosetup", "hotspotset", "progupdate", "updcheck"}
 PUBLIC_OFF_NAMES = {"Control Panel", "Aircraft Map (Web)", "Offline Map", "TAK Server", "TAK Web Page", "Gqrx SDR Radio"}   # need extra software this edition doesn't set up yet                                          # and the setup wizard is only in the public build
 for _title, _items in MENU:
     _items[:] = [_it for _it in _items if _it.get("a") not in (PUBLIC_OFF if PUBLIC else PERSONAL_OFF)
@@ -975,7 +979,7 @@ for _title, _items in MENU:
 MENU[:] = [(_t, _i) for _t, _i in MENU if _i]                                       # a section with nothing left disappears
 for _title, _items in MENU:
     for _i, _it in enumerate(_items):
-        _it["hot"] = {"exit": "Q", "minimize": "M", "progupdate": "U", "updcheck": "C"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q, M, U, C work from anywhere in the menu
+        _it["hot"] = {"exit": "Q", "minimize": "M", "progupdate": "U", "updcheck": "C", "whatsnew": "?"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q, M, U, C work from anywhere in the menu
         _it["sk"] = SEC_KEYS[_title]
 TERMINALS = ("xfce4-terminal", "x-terminal-emulator", "gnome-terminal", "lxterminal", "xterm", "mate-terminal",
              "konsole", "terminator", "tilix", "qterminal")
@@ -5339,8 +5343,8 @@ HOWTO = [
     ("FIRST TIME SETUP", [
         ("ol", ["The first time it starts, the Setup Wizard asks for your call sign, license class, name, home location, the NOAA weather channel and a username and password. "
                 "Run it again any time: SYSTEM then Setup Wizard.",
-                "SYSTEM then Radio Setup: pick your radio interface (sound card and PTT line) and it writes the Direwolf files for APRS and Packet. "
-                "The same screen makes your Wi-Fi hotspot, where you choose the name and password.",
+                "RADIO then Radio Connection: pick how your radio connects. For a sound card cable it asks for the sound card and PTT line and writes the Direwolf files for APRS and Packet. "
+                "NETWORK then Hotspot Name & Password makes your Wi-Fi hotspot.",
                 "FIELD OPS then Backup Setup: choose where backups go (a USB stick is best) and how often.",
                 "PLANNING then Repeaters Near Me: it downloads the repeater list once and keeps a copy for when you are offline.",
                 "Plug in your SDR, GPS and radio interface, then open the screen you want from the menu."]),
@@ -5375,7 +5379,7 @@ HOWTO = [
           ["GPS Status", "Position, satellites and fix quality from your GPS. `R` restarts the GPS service. Needs a GPS receiver."]]),
         ("sub", "RADIO"),
         ("table", ["ITEM", "WHAT IT DOES"],
-         [["APRS Mode (Direwolf)", "Starts Direwolf as an APRS station. Run SYSTEM > Radio Setup first. It only listens until you add a beacon."],
+         [["APRS Mode (Direwolf)", "Starts Direwolf as an APRS station. Run RADIO > Radio Connection first. It only listens until you add a beacon."],
           ["APRS Messages", "Read, send and reply to APRS text messages and bulletins."],
           ["Packet Mode (Direwolf)", "Starts Direwolf for 1200 baud packet. Needed by Packet Terminal and packet Winlink."],
           ["SDR Packet Monitor", "Decodes packet and APRS with an RTL-SDR, no radio interface needed. `S` source, `F` frequency, `P` pause, `C` clear."],
@@ -5421,7 +5425,7 @@ HOWTO = [
         ("sub", "NETWORK"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["Wi-Fi", "Turns the Wi-Fi radio on or off."],
-          ["Hotspot", "Starts or stops your hotspot (make it first in SYSTEM > Radio Setup). While it is on, this laptop is not on your other Wi-Fi."],
+          ["Hotspot", "Starts or stops your hotspot (set its name and password with Hotspot Name & Password, just below). While it is on, this laptop is not on your other Wi-Fi."],
           ["Offline Library", "Starts the Kiwix library server (articles, maps and manuals you downloaded). Needs kiwix-tools and a `.zim` file."],
           ["Remote Access", "Shows whether remote desktop is ready. Optional: it needs xrdp and x11vnc, which are not installed by default."]]),
         ("sub", "LOGS & TOOLS"),
@@ -5440,7 +5444,6 @@ HOWTO = [
           ["Auto Lock (5 min idle)", "Locks after 5 minutes without a key. Needs a login (Setup Wizard)."],
           ["Lock Now", "Locks the screen right away."],
           ["Setup Wizard", "Your call sign, license, location, weather channel and login."],
-          ["Radio Setup", "Radio interface (Direwolf files), hotspot, Winlink first-time help."],
           ["Instructions", "This guide."],
           ["About & Contact", "Version, contact, licence and credits."],
           ["Restart Laptop / Shut Down", "Asks first, then does it."],
@@ -5545,7 +5548,7 @@ HOWTO = [
     ("WHEN SOMETHING DOES NOT WORK", [
         ("ul", ["Forgot your password: open a terminal and run `python3 ~/gobag/gobag.py --reset-password`." if PUBLIC else
                 "Locked out: the password is set in the program file.",
-                "Direwolf will not start, or APRS Mode says the port is closed: run SYSTEM > Radio Setup again and check the sound card and PTT line." if PUBLIC else
+                "Direwolf will not start, or APRS Mode says the port is closed: open RADIO > Radio Connection > Sound card and press S to run the sound card steps again." if PUBLIC else
                 "Direwolf will not start: check the configuration files in your home folder.",
                 "A screen is greyed out in the menu: the program it needs is not installed. Run the installer again and read its report; the log is `~/gobag-install.log`." if PUBLIC else
                 "A screen is greyed out in the menu: the program it needs is not installed.",
@@ -6743,7 +6746,7 @@ class WinlinkScreens:
                 self.put(4 + i, 4, line[: bw - 4].ljust(bw - 4), at)
             if self.msg and time.time() - self.msg_t < 6:
                 self.put(h - 3, max(2, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
-            self.screen_footer("[←→] folder  [Enter] read  [N] new  [R] reply  [F] ICS-213 form  [C] check mail  [W] Pat web")
+            self.screen_footer("[←→] folder  [Enter] read  [N] new  [R] reply  [F] ICS-213 form  [C] check mail  [W] Pat web  [H] first-time help")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -6780,6 +6783,8 @@ class WinlinkScreens:
             elif ch in (ord("c"), ord("C")):
                 self.wl_check()
                 cache_t = 0
+            elif ch in (ord("h"), ord("H")) and PUBLIC:
+                self._view_text("WINLINK (PAT) SETUP", WINLINK_HELP)
 
     def wl_check(self):
         """Check Winlink mail (and send the outbox) over the internet or over the radio, using Pat's command-line connect."""
@@ -14069,7 +14074,7 @@ class BluetoothScreens:
             bt_n, ser_a = st.get("bt_name") or st.get("bt_addr") or "", st.get("ser_addr") or ""
             ready = {"soundcard": True, "bluetooth": bool(st.get("bt_addr")), "serial": bool(ser_a)}
             rows = [("soundcard", "Sound card cable", "Digirig, Baofeng or Kenwood cable, any audio interface. Runs Direwolf.",
-                     "Set up with RADIO SETUP (SYSTEM menu)" if PUBLIC else ""),
+                     ("Not set up yet: press Enter" if radio_setup_needed() else "Set up (press Enter to change it)") if PUBLIC else ""),
                     ("bluetooth", "Bluetooth radio", "A radio with its own Bluetooth TNC, like the BTECH UV-Pro. EXPERIMENTAL.",
                      ("Radio: " + bt_n) if st.get("bt_addr") else "No radio chosen yet"),
                     ("serial", "Serial TNC", "A hardware TNC on a serial or USB port, like a Kantronics KPC-9612. EXPERIMENTAL.",
@@ -14098,7 +14103,7 @@ class BluetoothScreens:
                 self.put(y, 4, "Now start Packet Mode (or APRS Mode) from the RADIO menu: it starts the radio link.", self.cp(9) | curses.A_BOLD)
             if msg and time.time() - msg_t < 8:
                 self.put(h - 4, 4, msg[: w - 8], self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one  [Esc] back")
+            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else "") + "  [Esc] back")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14123,6 +14128,14 @@ class BluetoothScreens:
                 else:
                     save_settings(radio_link=k)
                     msg, msg_t = "%s is now the radio link. If Packet or APRS Mode is running, stop it and start it again." % rows[sel][1], time.time()
+                    if k == "soundcard" and PUBLIC and radio_setup_needed():
+                        self._rs_direwolf()
+                        scr.timeout(500)
+                        self.repaint = True
+            elif ch in (ord("i"), ord("I")) and PUBLIC:
+                self._rs_status()
+                scr.timeout(500)
+                self.repaint = True
 
     def soundcard_page(self):
         scr = self.scr
@@ -14145,11 +14158,11 @@ class BluetoothScreens:
             y += 1
             if PUBLIC:
                 need = radio_setup_needed()
-                self.put(y, 4, "Direwolf audio setup: %s" % ("not done yet - press S to run Radio Setup" if need else "done (press S to change it)"), self.cp(9) | curses.A_BOLD if need else self.cp(11))
+                self.put(y, 4, "Direwolf audio setup: %s" % ("not done yet - press S to set up the sound card and PTT line" if need else "done (press S to change it)"), self.cp(9) | curses.A_BOLD if need else self.cp(11))
                 y += 1
             if msg:
                 self.put(h - 4, 4, msg[: w - 8], self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[U] use the sound card" + ("  [S] radio setup" if PUBLIC else "") + "  [Esc] back")
+            self.screen_footer("[U] use the sound card" + ("  [S] sound card steps  [I] what is set up" if PUBLIC else "") + "  [Esc] back")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14159,8 +14172,16 @@ class BluetoothScreens:
             if ch in (ord("u"), ord("U")):
                 save_settings(radio_link="soundcard")
                 msg = "The sound card is now the radio link. If Packet or APRS Mode is running, stop it and start it again."
+                if PUBLIC and radio_setup_needed():
+                    self._rs_direwolf()
+                    scr.timeout(500)
+                    self.repaint = True
             elif ch in (ord("s"), ord("S")) and PUBLIC:
-                self.radiosetup_screen()
+                self._rs_direwolf()
+                scr.timeout(500)
+                self.repaint = True
+            elif ch in (ord("i"), ord("I")) and PUBLIC:
+                self._rs_status()
                 scr.timeout(500)
                 self.repaint = True
 
@@ -18480,8 +18501,21 @@ def serial_ports():
 _RS_CACHE = [0.0, True]
 
 
+def radio_nag_needed():
+    """Public build only: True until the chosen radio link is usable (sound card with Direwolf files, a Bluetooth radio, or a serial TNC)."""
+    if not PUBLIC:
+        return False
+    st = settings()
+    k = st.get("radio_link") or "soundcard"
+    if k == "bluetooth":
+        return not st.get("bt_addr")
+    if k == "serial":
+        return not (st.get("ser_addr") or "")
+    return radio_setup_needed()
+
+
 def radio_nag_visible():
-    return radio_setup_needed() and not settings().get("radio_nag_off")
+    return radio_nag_needed() and not settings().get("radio_nag_off")
 
 
 def radio_setup_needed():
@@ -18498,7 +18532,7 @@ def radio_setup_needed():
 def direwolf_conf(kind, call, ssid, card, ptt):
     """The text of ~/direwolf-aprs.conf or ~/direwolf-packet.conf. ptt = (method, port) with method RTS / DTR / NONE."""
     mode = "APRS" if kind == "aprs" else "packet"
-    L = ["# Made by Go Bag Command (SYSTEM > Radio Setup) on %s for %s mode. You can edit it." % (time.strftime("%Y-%m-%d"), mode),
+    L = ["# Made by Go Bag Command (RADIO > Radio Connection) on %s for %s mode. You can edit it." % (time.strftime("%Y-%m-%d"), mode),
          "# Run only ONE Direwolf at a time on this sound card (APRS Mode or Packet Mode, not both).", "",
          "ADEVICE plughw:CARD=%s,DEV=0" % card, "ACHANNELS 1", "CHANNEL 0", "MYCALL %s-%d" % (call, ssid), "MODEM 1200", ""]
     if ptt[0] in ("RTS", "DTR") and ptt[1]:
@@ -18669,9 +18703,7 @@ class RadioSetupScreens:
         L += ["", "Sound cards that can record:"] + ["  %s  (%s)" % (c, d) for c, d, _ in audio_cards()] if audio_cards() else ["", "No sound cards found."]
         sp = serial_ports()
         L += ["", "Serial ports:"] + (["  " + x.replace("/dev/serial/by-id/", "") for x in sp] if sp else ["  none"])
-        h = hotspot_conn()
-        L += ["", "Hotspot: %s" % (h if h else "not set up yet")]
-        self._view_text("RADIO SETUP - WHAT IS SET UP", "\n".join(L))
+        self._view_text("RADIO CONNECTION - WHAT IS SET UP", "\n".join(L))
 
     def radiosetup_screen(self):
         while True:
@@ -18838,8 +18870,8 @@ class SetupScreens:
                               "Home:       %s" % (st.get("home_name") or "not set (the maps use GPS)"),
                               "Weather:    %.3f MHz" % float(st.get("wx_freq") or 162.55),
                               "Login:      %s" % ("on (%s)" % st.get("lock_user") if lock_has_accounts() else "off"), "",
-                              "Next: SYSTEM > Radio Setup connects your radio interface (APRS and Packet) and",
-                              "makes your Wi-Fi hotspot. SYSTEM > Instructions explains every screen.",
+                              "Next: RADIO > Radio Connection connects your radio (APRS and Packet), and",
+                              "NETWORK > Hotspot Name & Password makes your Wi-Fi hotspot. SYSTEM > Instructions explains every screen.",
                               "You can run this wizard again any time: SYSTEM > Setup Wizard."])
         self.repaint = True
         return True
@@ -19485,7 +19517,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     nnew = self.new_count(e.get("a"))
                     if nnew:
                         tag = "[%d NEW]" % nnew
-                    rs_nag = e.get("a") == "radiosetup" and radio_setup_needed()
+                    rs_nag = e.get("a") == "btradio" and radio_nag_needed()
                     if rs_nag:
                         tag = "[NOT SET UP]"
                     room = inner - 7 - (len(tag) + 2 if tag else 0)        # always a space before the tag
@@ -19517,16 +19549,16 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         elif self.msg and time.time() - self.msg_t < 6:
             self.put(h - 3, max(1, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
         elif radio_nag_visible():
-            nag = " Radio Setup has not been done yet. Open SYSTEM > Radio Setup (Y then 6) to get Direwolf (APRS and Packet) working.   [X] hide this note "
+            nag = " Your radio is not set up yet. Open RADIO > Radio Connection (R then 9) to get APRS and Packet working.   [X] hide this note "
             if len(nag) > w - 2:
-                nag = " Radio Setup not done: Y then 6.  [X] hide "
+                nag = " Radio not set up: RADIO > Radio Connection.  [X] hide "
             self.put(h - 3, max(1, (w - len(nag)) // 2), nag[: w - 2], self.cp(17) | curses.A_BOLD | curses.A_REVERSE)
         if self.tabs:
-            help_ = "Letter = section, number = item (R then 1 = APRS Mode)   ↑↓←→ + ENTER   Tab = next tab   M = minimize   W = browser   Q = exit"
+            help_ = "Letter = section, number = item (R then 1 = APRS Mode)   ↑↓←→ + ENTER   Tab = next tab   M = minimize   W = browser   ? = What's New   Q = exit"
         else:
-            help_ = "Letter = section, number = item (R then 1 = APRS Mode)   ↑↓←→ + ENTER   M = minimize   W = browser   Q = exit"
+            help_ = "Letter = section, number = item (R then 1 = APRS Mode)   ↑↓←→ + ENTER   M = minimize   W = browser   ? = What's New   Q = exit"
         if len(help_) > w - 2:
-            help_ = "Letter = section   number = item   ↑↓←→ ENTER   Q = exit"
+            help_ = "Letter = section   number = item   ↑↓←→ ENTER   ? = What's New   Q = exit"
         self.put(h - 2, max(1, (w - len(help_)) // 2), help_[: w - 2], self.cp(10) | curses.A_BOLD)
         scr.refresh()
 
@@ -20189,6 +20221,11 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
             off()
 
     def toggle_hotspot(self):
+        if PUBLIC and NMCLI and not hotspot_conn() and not (self.watch.net or {}).get("ap"):
+            self.say("No hotspot yet: setting one up. Pick a name and password.")
+            self._rs_hotspot()
+            self.repaint = True
+            return
         if not NMCLI and not os.path.exists(HOTSPOT_ON):
             self.say("Hotspot control needs NetworkManager (nmcli), which wasn't found")
             return
@@ -20358,7 +20395,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         e = self.entries[ei]
         if not e["ok_"]:
             if PUBLIC and e["n"] in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)") and radio_setup_needed():
-                self.say("Radio Setup has to be done first: press Y then 6. It sets up Direwolf for APRS and Packet.")
+                self.say("Set up your radio first: RADIO > Radio Connection (sound card) writes the Direwolf files for APRS and Packet.")
             else:
                 self.say(nice(e["n"]) + " was not found on this laptop")
             return True
@@ -20419,6 +20456,9 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     self.toggle_wifi()
                 elif a == "hotspot":
                     self.toggle_hotspot()
+                elif a == "hotspotset":
+                    self._rs_hotspot()
+                    self.repaint = True
                 elif a == "library":
                     self.library()
                 elif a == "saver":
@@ -20599,13 +20639,16 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                     self.sel = i
                     if not self.activate(i):
                         return
+                elif c == "?" and any(self.entries[i].get("a") == "whatsnew" for i in self.items):     # ? = What's New, from anywhere in the menu
+                    self.whats_new()
+                    self.repaint = True
                 elif c == "m":                           # M = minimize to the desktop, W = web browser (from anywhere in the menu)
                     self.do_minimize()
                 elif c == "w":
                     self.say(open_default_browser())
                 elif c == "x" and radio_nag_visible():
                     save_settings(radio_nag_off=True)
-                    self.say("Note hidden. Radio Setup stays red in the menu until it is done.")
+                    self.say("Note hidden. Radio Connection stays red in the menu until it is set up.")
                 elif c == "q":                           # Q still exits, like always
                     i = next((i for i in self.items if self.entries[i].get("a") == "exit"), None)
                     if i is not None:
