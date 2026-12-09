@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.69.3 - installer (public edition)
+# Go Bag Command 5.69.4 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.69.3"; exit 0;;
+    --version) echo "Go Bag Command 5.69.4"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.3 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.4 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.3"
+VERSION = "5.69.4"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -16957,6 +16957,23 @@ AGW_KINDS = {"I", "UI", "RR", "RNR", "REJ", "SREJ", "SABM", "SABME", "DISC", "UA
 PT_STATIONS_START = ""
 
 
+def pt_why_idle():
+    """Packet Terminal's 'nothing to talk to' line, worded for the radio link in use (sound card / Bluetooth / serial TNC)."""
+    st = settings()
+    k = st.get("radio_link") or "soundcard"
+    if k == "serial":
+        if not st.get("ser_addr"):
+            return "The serial TNC isn't set up yet - RADIO > Radio Connection > Serial TNC"
+        return "The serial TNC link isn't running - start Packet Mode from the menu (R then 3)"
+    if k == "bluetooth":
+        if not st.get("bt_addr"):
+            return "No Bluetooth radio chosen yet - RADIO > Radio Connection > Bluetooth"
+        return "The Bluetooth radio link isn't running - start Packet Mode from the menu (R then 3)"
+    if st.get("ser_addr") or st.get("bt_addr"):
+        return "The radio link is still the sound card - RADIO > Radio Connection, pick your TNC or Bluetooth radio and press U, then start Packet Mode (R then 3)"
+    return "Direwolf isn't running - start Packet Mode from the menu (R then 3)"
+
+
 def pt_dw_find():
     """The running Direwolf and its AGW port: {running, conf, agw}. AGW is 8000 unless the config says otherwise."""
     d = dict(running=False, conf=None, agw=8000)
@@ -17173,7 +17190,7 @@ class PtAgwLink:
             f = pt_dw_find()
             self.port = f["agw"]
             if not f["running"]:
-                why = "Direwolf isn't running - start Packet Mode from the menu (R then 3)"
+                why = pt_why_idle()
             else:
                 try:
                     s = socket.create_connection(("127.0.0.1", self.port), timeout=4)
@@ -17300,7 +17317,7 @@ class PtAgwLink:
 PT_OUR_CMDS = {"/c", "/connect", "/d", "/disc", "/disconnect", "/b", "/bye", "/s", "/stations", "/m", "/mon", "/monitor",
                "/call", "/clear", "/cls", "/h", "/help", "/?", "/q", "/quit"}
 
-PT_HELP = """Packet Terminal - talks to other stations through Direwolf (start Packet Mode first: R then 3).
+PT_HELP = """Packet Terminal - talks to other stations over your radio link: Direwolf, a Bluetooth radio or a serial TNC (start Packet Mode first: R then 3).
   /c CALL                   connect, for example  /c K1ABC-7
   /c CALL via DIGI,DIGI     connect through digipeaters or nodes
   /d                        disconnect
@@ -19026,7 +19043,7 @@ Pat keeps its settings in one file, made the first time you run:
   3. Then open Winlink Mail on the main menu (RADIO section).
 
 Over the internet (telnet) it works as soon as that is done.
-Over the radio (packet) it needs Direwolf running (use RADIO SETUP first) or a Bluetooth radio or serial TNC (RADIO > Radio Connection), then start Packet Mode.
+Over the radio (packet) pick how your radio connects in RADIO > Radio Connection (sound card, Bluetooth radio or serial TNC), then start Packet Mode.
 Go Bag Command points Pat at the radio for you (the AGW port, localhost:8000) the first time you start Pat after step 1,
 so you do not need Pat's "ax25" settings or any kernel AX.25 setup. Connect with an address like  ax25:///W1AW-10
 """
