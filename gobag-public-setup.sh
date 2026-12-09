@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.69.8 - installer (public edition)
+# Go Bag Command 5.69.9 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.69.8"; exit 0;;
+    --version) echo "Go Bag Command 5.69.9"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.8 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.9 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.8"
+VERSION = "5.69.9"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1356,6 +1356,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.69.9", [
+        "Serial TNC page: the key to leave KISS mode is now K. X always closes the tab, so the old X never worked.",
+        "Radio Connection says [SELECTED] for the radio link you chose and [CONNECTED] only while it is really running."]),
     ("5.69.8", [
         "RADIO > Radio Connection: press D to disconnect from the radio. It stops APRS Mode, Packet Mode, Packet Terminal, Direwolf and the Bluetooth or serial TNC link, and drops the Bluetooth connection. Your settings are kept."]),
     ("5.69.7", [
@@ -14500,7 +14503,7 @@ ONE-TIME, ON THE TNC: it has to be switched into KISS mode first. That is done b
 
 THEN HERE: press L, choose the port and speed. For a two-port TNC like the KPC-9612, radio port 1 is normally the 1200 baud VHF port. The TNC's own settings (callsign, TXDELAY and so on) are not used in KISS mode; the TX delay here is.
 
-TO GET BACK to the TNC's normal text commands: stop Packet / APRS Mode and press X on this screen. It sends the standard leave-KISS command.
+TO GET BACK to the TNC's normal text commands: stop Packet / APRS Mode and press K on this screen. It sends the standard leave-KISS command.
 
 NOT VERIFIED on a real KPC-9612 yet. If it doesn't work, please send the install log and what the Bridge line in the STATUS box says."""
 
@@ -14571,7 +14574,8 @@ class BluetoothScreens:
         """Stops everything that uses the radio link and drops the Bluetooth connection. Settings are kept."""
         up = self.radio_links_up()
         if not up:
-            return "Nothing is connected to the radio right now."
+            k_ = settings().get("radio_link") or "soundcard"
+            return "Nothing is connected right now. %s is selected: start Packet Mode to connect." % {"bluetooth": "The Bluetooth radio", "serial": "The serial TNC"}.get(k_, "The sound card")
         i = self._menu("DISCONNECT FROM THE RADIO?", ["Disconnect: " + ", ".join(up), "Keep everything connected"], sel=1,
                        note="Your settings are kept. Start Packet Mode or APRS Mode again to reconnect.")
         self.repaint = True
@@ -14621,7 +14625,7 @@ class BluetoothScreens:
             for i, (k, name, desc, detail) in enumerate(rows):
                 inuse = k == kind
                 cur = i == sel
-                self.put(y, 4, "%s %d  %-18s %s" % ("►" if cur else " ", i + 1, name, "[IN USE]" if inuse else ""),
+                self.put(y, 4, "%s %d  %-18s %s" % ("►" if cur else " ", i + 1, name, ("[CONNECTED]" if radio_live() else "[SELECTED]") if inuse else ""),
                          (self.cp(13) | curses.A_BOLD) if cur else (self.cp(9) | curses.A_BOLD if inuse else self.cp(11)))
                 self.put(y + 1, 10, desc[: w - 14], self.cp(10))
                 self.put(y + 2, 10, detail[: w - 14], self.cp(11) if ready[k] else self.cp(9))
@@ -14686,7 +14690,7 @@ class BluetoothScreens:
             t = " SOUND CARD CABLE "
             self.put(1, max(1, (w - t.__len__()) // 2), t, self.cp(13) | curses.A_BOLD)
             y = 3
-            self.put(y, 4, "Radio link: %s" % ("IN USE" if inuse else "not in use now (press U to use it)"), (self.cp(9) | curses.A_BOLD) if inuse else self.cp(10)); y += 2
+            self.put(y, 4, "Radio link: %s" % ("SELECTED (APRS Mode and Packet Mode use it)" if inuse else "not in use now (press U to use it)"), (self.cp(9) | curses.A_BOLD) if inuse else self.cp(10)); y += 2
             body = ("The radio's audio goes through a sound card or a cable such as a Digirig, a Baofeng or Kenwood programming/audio cable, or a USB sound dongle. "
                     "APRS Mode and Packet Mode then run Direwolf, which listens to the sound card and keys the radio's PTT.")
             for l in wrap_rich(body, min(w - 8, 96)):
@@ -14784,7 +14788,7 @@ class BluetoothScreens:
             if msg:
                 for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:3]):
                     self.put(y + 1 + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[L] port/speed  [U] use it  [T]est  [X] leave KISS  [D] TX delay  [H] help")
+            self.screen_footer("[L] port/speed  [U] use it  [T]est  [K] leave KISS  [D] TX delay  [H] help")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14808,11 +14812,11 @@ class BluetoothScreens:
                     S["msg"] = "The bridge is already connected to the TNC (see STATUS) - nothing to test."
                 else:
                     job("Testing the connection (6 seconds)...", lambda: bt_test(settings(), 6, "serial")[1])
-            elif c == "x":
+            elif c == "k":
                 if not addr:
                     S["msg"] = "Set up the TNC first (press [L])."
                 elif S["st"] and S["st"].get("state") == "connected":
-                    S["msg"] = "Stop Packet / APRS Mode first (they are using the TNC), then press X."
+                    S["msg"] = "Stop Packet / APRS Mode first (they are using the TNC), then press K."
                 else:
                     try:
                         serial_exit_kiss(addr)
@@ -19057,6 +19061,20 @@ def serial_ports():
 
 
 _RS_CACHE = [0.0, True]
+
+
+_LIVE = {"t": 0.0, "v": False}
+
+
+def radio_live():
+    """True while Direwolf or the Bluetooth / serial TNC bridge is running (checked at most every 3 seconds)."""
+    if time.time() - _LIVE["t"] < 3:
+        return _LIVE["v"]
+    r1 = quiet(["pgrep", "-x", "direwolf"], 3)
+    r2 = quiet(["pgrep", "-f", r"gobag\.py --bt-tnc"], 3)
+    _LIVE["v"] = bool((r1 and r1.returncode == 0) or (r2 and r2.returncode == 0))
+    _LIVE["t"] = time.time()
+    return _LIVE["v"]
 
 
 def wrap_msg(msg, width):
