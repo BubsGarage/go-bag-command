@@ -1,4 +1,4 @@
-# Go Bag Command 5.69.5: release notes
+# Go Bag Command 5.69.6: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.69.5
+## New in 5.69.6
+- **What's New only shows what is new to you.** After an update the popup lists only the releases since the version you had, newest first, instead of one long list. Press ? in the main menu (or SYSTEM > What's New) for the full list.
+
+## In 5.69.5
 - **APRS Mode and Packet Mode name what they start.** The menu text follows your radio link: (Direwolf) for a sound card cable, (Bluetooth) or (Serial TNC) otherwise. The help text now says they start the link to your radio.
 - **Aircraft Radar and APRS Map** lose the "(DOS)" tag. They are maps drawn in text characters, not DOS.
 - **Fixed leftover letters on the Battery Monitor screen** (for example "Nothing heavy is running.ttery."). Boxes now clear a line before redrawing it.

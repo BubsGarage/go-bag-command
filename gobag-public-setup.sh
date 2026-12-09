@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.69.5 - installer (public edition)
+# Go Bag Command 5.69.6 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.69.5"; exit 0;;
+    --version) echo "Go Bag Command 5.69.6"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.5 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.69.6 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1146,7 +1146,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.69.5"
+VERSION = "5.69.6"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1354,34 +1354,70 @@ BE CAREFUL: an add-on is a program that runs as you, with the same access to you
 from people you trust, and read them first. Add-ons are not part of Go Bag Command and are not tested by it.""" % (GB + "/plugins")
 
 
-WHATS_NEW = """NEW SINCE 5.63
+# Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
+WHATS_LOG = [
+    ("5.69.6", [
+        "This What's New screen after an update now lists only what is new since the version you had. Press ? in the menu to see the full list."]),
+    ("5.69.5", [
+        "APRS Mode and Packet Mode now say what they start: (Direwolf), (Bluetooth) or (Serial TNC), to match your radio link.",
+        "The two text-drawn maps are now just Aircraft Radar and APRS Map. Fixed leftover letters on the Battery Monitor screen."]),
+    ("5.69.4", [
+        "§Packet Terminal's \"nothing to talk to\" line now matches your radio link (serial TNC, Bluetooth or sound card) and says what to do."]),
+    ("5.69.3", [
+        "§Add-on tabs show the add-on's name, and the HRL logo no longer hangs over an add-on's output."]),
+    ("5.69.2", [
+        "§When APRS Mode or Packet Mode is greyed out, highlight it and a line at the bottom says why and what to do."]),
+    ("5.69", [
+        "§RADIO SETUP IS NOW PART OF RADIO > RADIO CONNECTION. Pick sound card and it walks you through the sound card and PTT steps (writes the Direwolf files); Bluetooth and serial TNC skip that. The red \"not set up\" note now only shows when your chosen radio link really isn't ready.",
+        "§The Wi-Fi hotspot name and password moved to NETWORK > Hotspot Name & Password, and Winlink first-time help is the H key in Winlink Mail. SYSTEM items after the old Radio Setup moved up one number.",
+        "Press ? in the main menu any time to see What's New."]),
+    ("5.68", [
+        "RADIO > Radio Connection (new): one place to choose how this computer talks to your radio - a sound card cable (Digirig and similar), a Bluetooth radio (UV-Pro, experimental), or a serial TNC such as a Kantronics KPC-9612 (experimental). Each has its own page.",
+        "This What's New screen: it appears once after an update and lists only what is new since the version you had."]),
+    ("5.66", [
+        "Satellite Station: press D for radio tuning. It shows the exact frequency to listen on and to send on right now, with Doppler removed (ISS, SO-50, AO-123, SO-124, RS-44). Not checked on a real pass yet.",
+        "§Add-ons: drop a single .py file in ~/gobag/plugins and it appears in a new ADD-ONS menu section."]),
+    ("5.65.1", [
+        "§Updates keep your Wayland/X11 icon choice."]),
+    ("5.65", [
+        "Winlink Mail: press C to check mail over the internet or over the radio."]),
+    ("5.64.3", [
+        "§Pat starts with a warning if Packet Mode isn't running."]),
+    ("5.64.2", [
+        "Trip Planner: no radio is preselected any more."]),
+    ("5.64.1", [
+        "Trip Planner asks for the file for the radio you picked."]),
+    ("5.64", [
+        "Logbook: your Everyday Log no longer shows Field Day details. Contacts you make in Fldigi and JS8Call are logged automatically, like FT8 already was."]),
+]
+WHATS_FLOOR = "5.63"                                     # what a copy with no recorded version is assumed to have
 
-RADIO SETUP IS NOW PART OF RADIO > RADIO CONNECTION. Pick sound card and it walks you through the sound card and PTT steps (writes the Direwolf files); Bluetooth and serial TNC skip that. The red "not set up" note now only shows when your chosen radio link really isn't ready. The Wi-Fi hotspot name and password moved to NETWORK > Hotspot Name & Password, and Winlink first-time help is the H key in Winlink Mail. SYSTEM items after the old Radio Setup moved up one number.
 
-When APRS Mode or Packet Mode is greyed out, highlight it and a line at the bottom says why and what to do.
-
-APRS Mode and Packet Mode now say what they start: (Direwolf), (Bluetooth) or (Serial TNC), to match your radio link. The two text-drawn maps are now just Aircraft Radar and APRS Map. Press ? in the main menu any time to see this screen.
-
-RADIO > Radio Connection (new): one place to choose how this computer talks to your radio - a sound card cable (Digirig and similar), a Bluetooth radio (UV-Pro, experimental), or a serial TNC such as a Kantronics KPC-9612 (experimental). Each has its own page.
-
-Winlink Mail: press C to check mail over the internet or over the radio.
-
-Satellite Station: press D for radio tuning. It shows the exact frequency to listen on and to send on right now, with Doppler removed (ISS, SO-50, AO-123, SO-124, RS-44). Not checked on a real pass yet.
-
-Logbook: your Everyday Log no longer shows Field Day details. Contacts you make in Fldigi and JS8Call are logged automatically, like FT8 already was.
-
-Add-ons: drop a single .py file in ~/gobag/plugins and it appears in a new ADD-ONS menu section (public edition).
-
-Trip Planner: no radio is preselected any more, and it asks for the file for the radio you picked.
-
-Updates keep your Wayland/X11 icon choice. Pat starts with a warning if Packet Mode isn't running.
-
-Press ? in the main menu (or SYSTEM > What's New) to see this again."""
+def _vnum(v):
+    return [int(x) for x in re.findall(r"\d+", str(v or ""))]
 
 
-def whats_new_wrap(width):
+def _vnewer(a, b):
+    x, y = _vnum(a), _vnum(b)
+    n = max(len(x), len(y))
+    return x + [0] * (n - len(x)) > y + [0] * (n - len(y))
+
+
+def whats_new_text(since=None):
+    """The What's New text. since=None: every entry; since="5.67": only releases newer than that."""
     out = []
-    for para in WHATS_NEW.split("\n\n"):
+    for ver, paras in WHATS_LOG:
+        if since is not None and not _vnewer(ver, since):
+            continue
+        keep = [x[1:] if x.startswith("§") else x for x in paras if PUBLIC or not x.startswith("§")]
+        if keep:
+            out.append("VERSION " + ver + "\n\n" + "\n\n".join(keep))
+    return "\n\n".join(out)
+
+
+def whats_new_wrap(width, since=None):
+    out = []
+    for para in whats_new_text(since).split("\n\n"):
         out += textwrap.wrap(para, width) or [""]
         out.append("")
     return out
@@ -20821,11 +20857,17 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         if b:
             spawn([b, "--app=" + url] if ("brave" in b or "chrom" in b) else [b, url])
 
-    def whats_new(self):
-        """One popup per update (and SYSTEM > What's New any time)."""
+    def whats_new(self, since=None):
+        """The popup after an update shows only what is new since the version the user had (since=that version).
+        SYSTEM > What's New and the ? key show everything."""
         h, w = self.scr.getmaxyx()
-        self._view_text("WHAT'S NEW IN GO BAG COMMAND %s" % VERSION, "\n".join(whats_new_wrap(max(40, min(w - 12, 100)))),
-                        "[↑↓] scroll   [Esc] close   (SYSTEM > What's New shows this again)")
+        lines = whats_new_wrap(max(40, min(w - 12, 100)), since)
+        if not any(l.strip() for l in lines):
+            save_settings(seen_ver=VERSION)
+            return
+        head = ("NEW SINCE %s" % since) if since else "RECENT CHANGES"
+        self._view_text("WHAT'S NEW IN GO BAG COMMAND %s" % VERSION, "\n".join([head, ""] + lines),
+                        "[↑↓] scroll   [Esc] close   (press ? in the menu to see this again)")
         save_settings(seen_ver=VERSION)
         self.repaint = True
 
@@ -21062,7 +21104,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         if seen != VERSION:
             if seen or st.get("upd_last") or st.get("home"):      # an update of a copy already in use, not a first install
                 try:
-                    self.whats_new()
+                    self.whats_new(since=seen or WHATS_FLOOR)
                 except Exception:
                     pass
             save_settings(seen_ver=VERSION)
