@@ -14542,7 +14542,7 @@ class BluetoothScreens:
                 self.put(y, 4, "Now start Packet Mode (or APRS Mode) from the RADIO menu: it starts the radio link.", self.cp(9) | curses.A_BOLD)
             if msg and time.time() - msg_t < 8:
                 self.put(h - 4, 4, msg[: w - 8], self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else "") + "  [Esc] back")
+            self.screen_footer("[↑↓] pick  [Enter] set up  [U] use this one" + ("  [I] what is set up" if PUBLIC else ""))
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14601,7 +14601,7 @@ class BluetoothScreens:
                 y += 1
             if msg:
                 self.put(h - 4, 4, msg[: w - 8], self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[U] use the sound card" + ("  [S] sound card steps  [I] what is set up" if PUBLIC else "") + "  [Esc] back")
+            self.screen_footer("[U] use the sound card" + ("  [S] sound card steps  [I] what is set up" if PUBLIC else ""))
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14679,11 +14679,12 @@ class BluetoothScreens:
             tips = ["1. On the TNC: switch it into KISS mode (press [H] for how - this program can't do that step for you).",
                     "2. Here: press [L], pick the port, speed and radio port.   3. [U] to use it.   4. [T] to test.   5. Start Packet Mode."]
             for l in tips:
-                self.put(y, x + 1, l[: lw - 2], self.cp(10)); y += 1
+                for ln in wrap_rich(l, lw - 2):
+                    self.put(y, x + 1, "".join(p_ for p_, _ in ln), self.cp(10)); y += 1
             msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
             if msg:
                 self.put(y + 1, x + 1, msg[: lw - 2], self.cp(13) | curses.A_BOLD)
-            self.screen_footer("[L] port/speed  [U] use it  [T]est  [X] leave KISS  [D] TX delay  [H] help  [Esc] back")
+            self.screen_footer("[L] port/speed  [U] use it  [T]est  [X] leave KISS  [D] TX delay  [H] help")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14854,7 +14855,7 @@ class BluetoothScreens:
             if msg:
                 self.put(y, x + 1, msg[: lw - 2], self.cp(13) | curses.A_BOLD)
             self.put(h - 3, max(1, (w - 70) // 2), "[S]can  [P]air  [Enter] choose  [M] use Bluetooth/sound card  [T]est  [K] RFCOMM/LE", self.cp(10))
-            self.screen_footer("[A] type address  [E] echo filter  [R] refresh  [H] help  [Esc] back")
+            self.screen_footer("[A] type address  [E] echo filter  [R] refresh  [H] help")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
