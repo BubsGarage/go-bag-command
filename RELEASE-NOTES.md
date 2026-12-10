@@ -1,4 +1,4 @@
-# Go Bag Command 5.70.6: release notes
+# Go Bag Command 5.70.8: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,15 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.70.6
+## New in 5.70.8
+- **Bluetooth pairing is checked before it says it worked.** Some radios accept a pairing and drop it a few seconds later, which left "Paired with..." on screen while the list said "not paired". Pairing now watches for 6 seconds. If the radio drops it, you are told so and what to try (radio in pairing mode, phone app closed). A "Paired with..." message also clears itself if the pairing is lost afterwards.
+- **Bluetooth report.** On the Bluetooth radio page, press **B** to save `~/gobag-bluetooth-report.txt` (adapter, radio, service log, kernel messages). Send it along when a radio keeps dropping.
+
+## In 5.70.7
+- **Clearer Bluetooth errors.** When Linux answers "access denied" while connecting to a Bluetooth radio, the bridge used to say "this account isn't allowed to use Bluetooth". That answer usually means the radio and this computer lost their pairing. The bridge now checks the pairing and says so, and tells you to pair again with the radio in pairing mode (and to close the phone app, since the radio talks to one at a time).
+- **The HRL badge no longer hangs over the Packet and APRS bridge tabs.**
+
+## In 5.70.6
 - **The menu restarts itself after an error.** If the menu stops with an error, its window now waits 10 seconds and starts it again (press Enter to do it at once). Before, it waited for a key forever, so reopening Go Bag Command could show a frozen screen with a stopped clock. This applies to a new Go Bag session: close all of Go Bag Command and open it again.
 
 ## In 5.70.5

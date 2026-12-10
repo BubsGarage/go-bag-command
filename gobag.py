@@ -734,7 +734,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.6"
+VERSION = "5.70.8"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -944,6 +944,12 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.8", [
+        "Bluetooth radio: pairing now watches for 6 seconds before it says it worked. If the radio drops the pairing right away (it can), you are told so, instead of \"Paired\" staying on screen while the list says \"not paired\".",
+        "Bluetooth radio: press B to save a Bluetooth report (~/gobag-bluetooth-report.txt) that shows what Bluetooth is doing. Send it along when a radio keeps dropping."]),
+    ("5.70.7", [
+        "Bluetooth radio: when Linux says \"access denied\", the bridge used to blame your account. That answer usually means the radio and this computer lost their pairing. It now checks and says so, and tells you how to pair again.",
+        "The HRL badge no longer hangs over the Packet and APRS bridge tabs."]),
     ("5.70.6", [
         "If the menu stops with an error, its window now restarts it by itself after 10 seconds (or at once if you press Enter). Before, it waited for a key forever and the screen stayed frozen, clock and all. This takes effect in a new Go Bag session: close all of Go Bag Command and open it again."]),
     ("5.70.5", [
@@ -13199,7 +13205,17 @@ def ax_build(dst, src, via, ctl, pid=None, info=b"", cmd=True):
     return out
 
 
-def bt_why(ex):
+def bt_paired(addr):
+    """True / False if bluetoothctl says this computer is / is not paired with the radio, None if it can't tell."""
+    try:
+        r = quiet(["bluetoothctl", "info", addr], 5) if addr and shutil.which("bluetoothctl") else None
+        m = re.search(r"Paired:\s*(yes|no)", r.stdout if r else "", re.I)
+        return (m.group(1).lower() == "yes") if m else None
+    except Exception:
+        return None
+
+
+def bt_why(ex, addr=None):
     """A Bluetooth connection error in plain words."""
     n = getattr(ex, "errno", None)
     if n == errno.ECONNREFUSED:
@@ -13209,7 +13225,12 @@ def bt_why(ex):
     if n == errno.EBUSY:
         return "the radio is busy - close the phone app or anything else that is connected to it"
     if n in (errno.EACCES, errno.EPERM):
-        return "this account isn't allowed to use Bluetooth"
+        # Linux gives this same answer when the radio no longer accepts the saved pairing, which is far more common than
+        # a real permission problem
+        again = "Pair it again: RADIO > Radio Connection > Bluetooth radio, with the radio in pairing mode"
+        if bt_paired(addr) is False:
+            return "this computer is not paired with the radio any more (the radio forgot it, or it was paired with a phone or another computer). " + again
+        return "the radio refused to sign in. It has probably forgotten this computer, or the phone app is connected to it. Close the phone app first. " + again
     if n == errno.ENODEV or n == errno.ENOENT:
         return "this computer has no working Bluetooth adapter"
     return str(ex)[:90] or ex.__class__.__name__
@@ -13291,7 +13312,7 @@ class RfcommTransport(SockTransport):
             s.settimeout(1)
             self.sock, self.chan = s, c
             return
-        raise BtLinkError(bt_why(last))
+        raise BtLinkError(bt_why(last, self.addr))
 
 
 import fcntl, select, termios
@@ -14134,7 +14155,8 @@ BT_HELP = [
                 "Only one thing can use the radio's Bluetooth at a time. Close the phone app first.",
                 "Nothing transmits by itself. APRS beacons stay off until you send one.",
                 "Packet connections (Packet Terminal) are handled by Go Bag Command, because a Bluetooth TNC only passes raw packets.",
-                "If it won't connect, pair the radio from the desktop's Bluetooth settings, then come back and press R."]),
+                "If it won't connect, pair the radio from the desktop's Bluetooth settings, then come back and press R.",
+                "If the pairing keeps dropping, press B to save a Bluetooth report (~/gobag-bluetooth-report.txt) and send it along."]),
     ]),
 ]
 
@@ -14535,10 +14557,36 @@ class BluetoothScreens:
 
         def pair(mac):
             o = bt_run(["bluetoothctl", "pair", mac], 40)
-            bt_run(["bluetoothctl", "trust", mac], 8)
+            held = bt_paired(mac) is True
+            for i in range(6):                  # some radios accept the pairing and drop it a moment later: watch before claiming success
+                if not held:
+                    break
+                time.sleep(1)
+                held = bt_paired(mac) is True
+            if held:
+                bt_run(["bluetoothctl", "trust", mac], 8)
             refresh()
-            ok = any(d[0] == mac and d[2] for d in S["devs"])
-            return "Paired with %s. Next: press [Enter] to choose it, then [M] to use Bluetooth." % mac if ok else "Pairing didn't finish. Try the desktop's Bluetooth settings, then press [R]. (%s)" % (o.strip().splitlines() or [""])[-1][:50]
+            if held:
+                return "Paired with %s. Next: press [Enter] to choose it, then [M] to use Bluetooth." % mac
+            if bt_paired(mac) is False and "uccessful" in o:
+                return ("The radio accepted the pairing and then dropped it. Put the radio in pairing mode again, close the phone app, "
+                        "and try [P] again. If it keeps happening, press [B] to save a Bluetooth report.")
+            return "Pairing didn't finish. Try the desktop's Bluetooth settings, then press [R]. (%s)" % (o.strip().splitlines() or [""])[-1][:50]
+
+        def report():
+            path = os.path.expanduser("~/gobag-bluetooth-report.txt")
+            addr = settings().get("bt_addr") or ""
+            cmds = [("bluetoothctl version", ["bluetoothctl", "--version"]), ("adapter", ["bluetoothctl", "show"]),
+                    ("the radio", ["bluetoothctl", "info", addr] if addr else None), ("known devices", ["bluetoothctl", "devices"]),
+                    ("rfkill", ["rfkill", "list"]), ("bluetooth service log", ["journalctl", "-u", "bluetooth", "--no-pager", "-n", "80"]),
+                    ("kernel messages", ["sh", "-c", "dmesg 2>/dev/null | grep -i bluetooth | tail -30"]),
+                    ("usb bluetooth", ["sh", "-c", "lsusb 2>/dev/null | grep -i bluetooth"]), ("system", ["uname", "-a"])]
+            out = ["Go Bag Command %s - Bluetooth report, %s" % (VERSION, time.strftime("%Y-%m-%d %H:%M:%S"))]
+            for title, c in cmds:
+                out += ["", "===== " + title + " =====", (bt_run(c, 10).strip() or "(nothing)") if c else "(no radio chosen)"]
+            with open(path, "w") as f:
+                f.write("\n".join(out) + "\n")
+            return "Saved %s - send that file to the person helping you." % path
 
         def test():
             ok, text = bt_test(settings(), 6, "bluetooth")
@@ -14552,6 +14600,10 @@ class BluetoothScreens:
                     S["st"] = {}
             if time.time() - S["dev_t"] > 15 and not S["busy"] and shutil.which("bluetoothctl") and st.get("bt_kind") != "ble":
                 refresh()
+            if S["msg"].startswith("Paired with ") and not S["busy"]:       # the message must not outlive the pairing
+                mm = S["msg"].split()[2].rstrip(".")
+                if any(d[0] == mm and not d[2] for d in S["devs"]):
+                    S["msg"] = "The pairing with %s was lost again. Press [P] to pair again (radio in pairing mode, phone app closed), or [B] to save a Bluetooth report." % mm
             self.begin_frame()
             h, w = scr.getmaxyx()
             self.frame(h, w, self.cp(12) | curses.A_BOLD)
@@ -14595,7 +14647,7 @@ class BluetoothScreens:
                 for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:2]):
                     self.put(y + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
             self.put(h - 3, max(1, (w - 70) // 2), "[S]can  [P]air  [Enter] choose  [M] use Bluetooth/sound card  [T]est  [K] RFCOMM/LE", self.cp(10))
-            self.screen_footer("[A] type address  [E] echo filter  [R] refresh  [H] help")
+            self.screen_footer("[A] type address  [E] echo filter  [R] refresh  [B] report  [H] help")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14641,6 +14693,8 @@ class BluetoothScreens:
                 if v and v.strip():
                     v = v.strip()
                     save_settings(bt_addr=v.upper() if not v.lower().startswith(("tcp:", "serial:")) else v, bt_name=nm if v.upper() == addr else "")
+            elif c == "b":
+                job("Writing the Bluetooth report...", report)
             elif c == "h":
                 self.doc_view("BLUETOOTH RADIO HELP", lambda wd: [(t, cheat_section(b, wd)) for t, b in BT_HELP])
                 scr.timeout(500)
