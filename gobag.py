@@ -734,7 +734,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.8"
+VERSION = "5.70.9"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -944,6 +944,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.9", [
+        "The HRL badge no longer hangs over the text-only tabs the menu opens (Post Weather to SNMRCS, trip planner, backups and the like)."]),
     ("5.70.8", [
         "Bluetooth radio: pairing now watches for 6 seconds before it says it worked. If the radio drops the pairing right away (it can), you are told so, instead of \"Paired\" staying on screen while the list says \"not paired\".",
         "Bluetooth radio: press B to save a Bluetooth report (~/gobag-bluetooth-report.txt) that shows what Bluetooth is doing. Send it along when a radio keeps dropping."]),

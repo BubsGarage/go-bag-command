@@ -1,4 +1,4 @@
-# Go Bag Command 5.70.8: release notes
+# Go Bag Command 5.70.9: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.70.8
+## New in 5.70.9
+- **The HRL badge no longer hangs over text-only tabs.** Tabs the menu opens just to print text (trip planner, backups and the like) now have their pictures cleared on arrival, like the Packet and APRS bridge tabs.
+
+## In 5.70.8
 - **Bluetooth pairing is checked before it says it worked.** Some radios accept a pairing and drop it a few seconds later, which left "Paired with..." on screen while the list said "not paired". Pairing now watches for 6 seconds. If the radio drops it, you are told so and what to try (radio in pairing mode, phone app closed). A "Paired with..." message also clears itself if the pairing is lost afterwards.
 - **Bluetooth report.** On the Bluetooth radio page, press **B** to save `~/gobag-bluetooth-report.txt` (adapter, radio, service log, kernel messages). Send it along when a radio keeps dropping.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.70.8 - installer (public edition)
+# Go Bag Command 5.70.9 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.70.8"; exit 0;;
+    --version) echo "Go Bag Command 5.70.9"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.8 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.9 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1173,7 +1173,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.8"
+VERSION = "5.70.9"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1383,6 +1383,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.70.9", [
+        "The HRL badge no longer hangs over the text-only tabs the menu opens (Post Weather to SNMRCS, trip planner, backups and the like)."]),
     ("5.70.8", [
         "Bluetooth radio: pairing now watches for 6 seconds before it says it worked. If the radio drops the pairing right away (it can), you are told so, instead of \"Paired\" staying on screen while the list says \"not paired\".",
         "Bluetooth radio: press B to save a Bluetooth report (~/gobag-bluetooth-report.txt) that shows what Bluetooth is doing. Send it along when a radio keeps dropping."]),
@@ -21686,7 +21688,7 @@ cat > "$DIR/gfx-clear.sh" <<'GCEOF'
 # here when the tab you landed on is NOT a Go Bag screen (a terminal, Fldigi...), so they can't hang over it.
 CMD="$(tmux display-message -p -c "$1" '#{pane_start_command} #{pane_current_command}' 2>/dev/null)"
 case "$CMD" in
-  */gobag/plugins*|*GOBAG_HOME=*|*--bt-tnc*) [ -w "$1" ] && printf '\033_Ga=d,d=a,q=2\033\\' > "$1" ;;
+  */gobag/plugins*|*GOBAG_HOME=*|*--bt-tnc*|*--weather-export*|*--weather-upload*|*--trip-plan*|*--backup*|*--hearham-test*|*--setup-offline-map*) [ -w "$1" ] && printf '\033_Ga=d,d=a,q=2\033\\' > "$1" ;;
   *gobag*) ;;
   *) [ -w "$1" ] && printf '\033_Ga=d,d=a,q=2\033\\' > "$1" ;;
 esac
