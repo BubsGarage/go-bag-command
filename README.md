@@ -98,7 +98,7 @@ Go Bag Command also installs on a Raspberry Pi. Use a **Pi 4 or Pi 5 with 4 GB o
 
 Run the same installer. It detects the Pi and makes two small changes: Go Bag Command opens in the plain terminal (the smooth-logo terminal needs graphics support that a Pi may not have; a "Go Bag Command (smooth logos)" entry in the applications menu lets you try it), and it warns if memory is low.
 
-This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
+This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy, Mesh Client) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
 
 ## Equipment I used
 

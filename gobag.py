@@ -734,7 +734,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.9"
+VERSION = "5.71"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -818,6 +818,16 @@ def browser():
 
 
 FLAT = [HOME + "/.local/share/flatpak/app/page.codeberg.sesivany.Meshy", "/var/lib/flatpak/app/page.codeberg.sesivany.Meshy"]
+MC_APP = HOME + "/gobag/apps/mesh-client/Mesh-client.AppImage"      # Mesh Client (Colorado-Mesh/mesh-client), an Electron AppImage
+MC_RUN = HOME + "/gobag/mesh-client.sh"
+if os.path.exists(MC_APP) and not os.path.exists(MC_RUN):
+    try:                                                          # runs without FUSE; if it dies at once (blocked sandbox), tries again with --no-sandbox
+        with open(MC_RUN, "w") as _f:
+            _f.write('#!/bin/sh\nexport APPIMAGE_EXTRACT_AND_RUN=1\nA="%s"\nt=$(date +%%s)\n"$A" "$@"; rc=$?\n'
+                     'if [ $rc -ne 0 ] && [ $(( $(date +%%s) - t )) -lt 8 ]; then exec "$A" --no-sandbox "$@"; fi\nexit $rc\n' % MC_APP)
+        os.chmod(MC_RUN, 0o755)
+    except OSError:
+        pass
 TAKH = "/usr/local/bin/tak-service"
 SHELL = os.environ.get("SHELL", "/bin/bash")
 
@@ -867,6 +877,7 @@ MENU = [
         dict(n="Gqrx SDR Radio", run=r"gqrx", k="desk", m=r"gqrx|sdr\+\+|sdrpp"),
         dict(n="SatDump", run=r"satdump", k="desk", m=r"satdump"),
         dict(n="Meshy", run=r"[Mm]eshy|sesivany", k="bg", c=["/usr/bin/flatpak", "run", "page.codeberg.sesivany.Meshy"], have=FLAT),
+        dict(n="Mesh Client", run=r"[Mm]esh-[Cc]lient", k="bg", c=[MC_RUN], have=[MC_APP]),
     ]),
     ("FIELD OPS", [
         sp("emergency", "", "Emergency Mode"),
@@ -944,6 +955,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71", [
+        "SDR & MESH has a new entry, Mesh Client: one desktop app for Meshtastic, MeshCore and Reticulum radios (Bluetooth, USB, Wi-Fi). It is a separate program from a volunteer project, and it is experimental here: not fully tested with Go Bag Command. The line stays grey until it is installed.",
+        "\u00a7 The installer now offers to download it (about 160 MB, from github.com/Colorado-Mesh/mesh-client), with the default answer Yes, and to update it when you run the installer again. It checks the download against GitHub's published checksum.",
+        "Meshy only works with MeshCore radios, not Meshtastic, so its menu line now says (MeshCore only). Older text called it a Meshtastic app; that is corrected. Highlight Meshy or Mesh Client and a line along the bottom says what each one covers."]),
     ("5.70.9", [
         "The HRL badge no longer hangs over the text-only tabs the menu opens (Post Weather to SNMRCS, trip planner, backups and the like)."]),
     ("5.70.8", [
@@ -5461,7 +5476,7 @@ HOWTO = [
          [["AIR & MAPS", "Aircraft radar and maps, APRS map, Contact Map, GPS status"],
           ["RADIO", "APRS, packet, Winlink, CW station, SDR packet monitor, Packet Terminal"],
           ["DIGITAL MODES", "FT8 / FT4 Station, PSK31 / RTTY Station, WSPR Receiver, Fldigi, WSJT-X, JS8Call, FreeDV, QSSTV"],
-          ["SDR & MESH", "SDR Receiver, Satellite Station, " + ("" if PUBLIC else "Gqrx, ") + "SatDump, Meshy"],
+          ["SDR & MESH", "SDR Receiver, Satellite Station, " + ("" if PUBLIC else "Gqrx, ") + "SatDump, Meshy, Mesh Client"],
           ["FIELD OPS", "Field Day and emergency-operations tools"],
           ["PLANNING", ("" if PUBLIC else "Family plan, ") + "Can I Transmit Here?, power calculator, repeaters and trip planner"],
           ["NETWORK", "Wi-Fi, hotspot, offline library, remote access"],
@@ -5508,7 +5523,8 @@ HOWTO = [
           ["Satellite Station", "Pass predictions and weather-satellite recording. See SATELLITE STATION below."],
           *([] if PUBLIC else [["Gqrx SDR Radio", "Opens Gqrx, a general SDR receiver."]]),
           ["SatDump", "Opens SatDump, which decodes weather-satellite recordings. Optional: the installer asks."],
-          ["Meshy", "A mesh-radio app. Optional and installed separately; the line stays grey until it is."]]),
+          ["Meshy", "A MeshCore mesh-radio app (MeshCore only, not Meshtastic). Optional and installed separately; the line stays grey until it is."],
+          ["Mesh Client", "One desktop app for Meshtastic, MeshCore and Reticulum radios (the line along the bottom says so while it is highlighted), from a volunteer project (github.com/Colorado-Mesh/mesh-client). Experimental here: not fully tested with Go Bag Command. Optional; the line stays grey until it is installed."]]),
         ("p", "Only one program can use the SDR at a time. If a screen says the SDR is busy, close the other one (the menu shows what is using it)."),
         ("sub", "FIELD OPS"),
         ("table", ["ITEM", "WHAT IT DOES"],
@@ -18806,7 +18822,21 @@ def item_label(e):
             return n.replace("(Direwolf)", "(Bluetooth)")
         if k == "serial":
             return n.replace("(Direwolf)", "(Serial TNC)")
+    if n == "Meshy":
+        return "Meshy (MeshCore only)"
     return n
+
+
+def hover_note(e):
+    """The one-line note along the bottom while Meshy or Mesh Client is highlighted: what each one covers."""
+    if not e or e.get("t") != "i":
+        return None
+    if e.get("n") == "Mesh Client":
+        t = "Mesh Client covers Meshtastic, MeshCore and Reticulum radios (Bluetooth, USB, Wi-Fi), with maps and message history. Experimental here."
+        return t if e.get("ok_", True) else t + " Not installed: run the installer again to add it."
+    if e.get("n") == "Meshy":
+        return "Meshy works with MeshCore radios only, not Meshtastic. Mesh Client covers both."
+    return None
 
 
 def greyed_hint(e):
@@ -19873,6 +19903,11 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
             if len(gh) > w - 2:
                 gh = " Not available yet: set up your radio (R then 9). "
             self.put(h - 3, max(1, (w - len(gh)) // 2), gh[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
+        elif self.sel is not None and hover_note(self.entries[self.sel]):
+            hn = " " + hover_note(self.entries[self.sel]) + " "
+            if len(hn) > w - 2:
+                hn = " Mesh Client: Meshtastic, MeshCore and Reticulum. " if "Client" in hn else " Meshy: MeshCore only. "
+            self.put(h - 3, max(1, (w - len(hn)) // 2), hn[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
         elif self.msg and time.time() - self.msg_t < 6:
             self.put(h - 3, max(1, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
         elif radio_nag_visible():
@@ -20729,6 +20764,8 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         if not e["ok_"]:
             if greyed_hint(e):
                 self.say(greyed_hint(e))
+            elif hover_note(e):
+                self.say(hover_note(e))
             else:
                 self.say(nice(e["n"]) + " was not found on this laptop")
             return True

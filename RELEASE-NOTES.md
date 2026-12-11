@@ -1,4 +1,4 @@
-# Go Bag Command 5.70.9: release notes
+# Go Bag Command 5.71: release notes
 
 A keyboard-driven home screen for a ham radio go-bag laptop, by Hamer Radio Labs, a Bub's Garage project. Free software, GPL-3.0-or-later, US only.
 
@@ -8,7 +8,12 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
-## New in 5.70.9
+## New in 5.71
+- **Mesh Client** (SDR & MESH): one desktop app for Meshtastic, MeshCore and Reticulum radios over Bluetooth, USB or Wi-Fi, from the volunteer project github.com/Colorado-Mesh/mesh-client. **Experimental: not fully tested with Go Bag Command.** The menu line stays grey until it is installed. Highlight it and a line along the bottom says what it covers.
+- **The installer offers Mesh Client, with the default answer Yes**, and offers to update it when you run the installer again. It downloads the project's AppImage for your computer (about 160 MB), checks it against GitHub's published checksum, and keeps it under `~/gobag/apps/mesh-client`. It is skipped, with a note, on a computer type the project has no download for. The project has reported Bluetooth problems with its AppImage on older systems such as Ubuntu 22.x; USB and Wi-Fi connections are not affected. If the app dies right after starting (a blocked sandbox), the launcher tries once more with `--no-sandbox`.
+- **Meshy only works with MeshCore radios, not Meshtastic.** Its menu line now says (MeshCore only), and older text that called it a Meshtastic app is corrected. Meshy stays for people who like it.
+
+## In 5.70.9
 - **The HRL badge no longer hangs over text-only tabs.** Tabs the menu opens just to print text (trip planner, backups and the like) now have their pictures cleared on arrival, like the Packet and APRS bridge tabs.
 
 ## In 5.70.8

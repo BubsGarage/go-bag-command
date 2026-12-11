@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.70.9 - installer (public edition)
+# Go Bag Command 5.71 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.70.9"; exit 0;;
+    --version) echo "Go Bag Command 5.71"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.70.9 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.71 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -358,6 +358,7 @@ if [ "$MINIMAL" = 0 ] && [ "$DRY" = 1 ]; then
   would "ask whether to install the aircraft tracker (readsb, from github.com/wiedehopf/adsb-scripts) - default yes"
   would "ask whether to install SatDump (Ubuntu's own package if there is one, else github.com/SatDump/SatDump) - default yes"
   would "ask whether to install Meshy (Flatpak from flathub.org) - default yes"
+  would "ask whether to install Mesh Client (an AppImage of about 160 MB from github.com/Colorado-Mesh/mesh-client, checked against its published checksum) or update it - default yes"
   would "ask whether to install JS8Call, FreeDV and QSSTV from apt - default yes"
 elif [ "$MINIMAL" = 0 ]; then
   say "== 9. Optional: aircraft tracker and satellite software"
@@ -384,13 +385,45 @@ elif [ "$MINIMAL" = 0 ]; then
     apt_group "JS8Call" js8call; apt_group "FreeDV" freedv; apt_group "QSSTV" qsstv
   else skip "JS8Call, FreeDV, QSSTV - install later by running this installer with --with-extras"; fi
   if [ -d "$HOME/.local/share/flatpak/app/page.codeberg.sesivany.Meshy" ] || [ -d /var/lib/flatpak/app/page.codeberg.sesivany.Meshy ]; then say "[ok] Meshy: already installed"; ok "Meshy"
-  elif [ "$EXTRAS" = 1 ] || ask_yn "Install Meshy (a Meshtastic mesh-radio app) from Flathub? It adds the Flatpak system if needed." y; then
+  elif [ "$EXTRAS" = 1 ] || ask_yn "Install Meshy (a MeshCore mesh-radio app; it does not do Meshtastic) from Flathub? It adds the Flatpak system if needed." y; then
     apt_group "Flatpak" flatpak
     if command -v flatpak >/dev/null 2>&1 \
        && flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
        && { _mz=1; for _t in 1 2 3; do if flatpak install --user -y flathub page.codeberg.sesivany.Meshy; then _mz=0; break; fi; [ $_t = 3 ] || { say "The download was interrupted; trying again ($_t of 3)..."; sleep 5; }; done; [ $_mz = 0 ]; }; then ok "Meshy (Flatpak)"
     else fail "Meshy: the Flatpak install didn't finish (try:  flatpak install flathub page.codeberg.sesivany.Meshy)"; fi
   else skip "Meshy - install it later by running this installer with --with-extras"; fi
+  MC_DIR="$HOME/gobag/apps/mesh-client"; MC_CUR=""
+  [ -x "$MC_DIR/Mesh-client.AppImage" ] && MC_CUR="$(cat "$MC_DIR/version" 2>/dev/null || echo installed)"
+  case "$ARCH" in
+    arm64) MC_RX='(?i)(arm64|aarch64).*\.appimage$';;
+    amd64) MC_RX='(?i)^(?!.*(arm64|aarch64|armv7l)).*\.appimage$';;
+    *) MC_RX="";;
+  esac
+  MC_INFO=""; [ -n "$MC_RX" ] && MC_INFO="$(gh_asset Colorado-Mesh/mesh-client "$MC_RX")"
+  MC_NAME="$(echo "$MC_INFO" | cut -f2)"
+  if [ -z "$MC_RX" ]; then skip "Mesh Client - no download for a '$ARCH' computer"
+  elif [ -z "$MC_INFO" ]; then
+    if [ -n "$MC_CUR" ]; then say "[ok] Mesh Client: installed (could not check for a newer version just now)"; ok "Mesh Client"
+    else say "Mesh Client: couldn't find a download for this computer. See github.com/Colorado-Mesh/mesh-client/releases"; skip "Mesh Client - no download found"; fi
+  elif [ "$MC_CUR" = "$MC_NAME" ]; then say "[ok] Mesh Client: already up to date ($MC_NAME)"; ok "Mesh Client"
+  elif { [ -n "$MC_CUR" ] && ask_yn "A newer Mesh Client is available ($MC_NAME). Update it? (about 160 MB)" y; } \
+    || { [ -z "$MC_CUR" ] && { [ "$EXTRAS" = 1 ] || ask_yn "Install Mesh Client (Meshtastic, MeshCore and Reticulum radios in one desktop app; about 160 MB from github.com/Colorado-Mesh/mesh-client)?" y; }; }; then
+    MC_URL="$(echo "$MC_INFO" | cut -f1)"; MC_SUM="$(echo "$MC_INFO" | cut -f3)"; MC_T="$(mktemp -d)"
+    MC_VER="$(. /etc/os-release 2>/dev/null; echo "${VERSION_ID:-}")"
+    case "$MC_VER" in 22.*) say "Note: the Mesh Client project has reported Bluetooth problems with its AppImage on older systems such as Ubuntu 22.x. USB and Wi-Fi connections are not affected.";; esac
+    say "Mesh Client: downloading $MC_NAME"
+    if ! curl -fsSL -m 900 -o "$MC_T/$MC_NAME" "$MC_URL"; then say "Mesh Client: download failed."; fail "Mesh Client: download failed"
+    else
+      verify_sha "$MC_T/$MC_NAME" "$MC_SUM"; MC_RC=$?
+      if [ $MC_RC = 1 ]; then say "Mesh Client: the downloaded file does NOT match its published checksum. Not installing it."; fail "Mesh Client: checksum mismatch"
+      elif [ $MC_RC = 2 ] && ! { say "Mesh Client: GitHub gave no checksum for this file. Its SHA-256 is $(sha256sum "$MC_T/$MC_NAME" | cut -d' ' -f1)"; ask_yn "Install it anyway?" n; }; then skip "Mesh Client (not confirmed)"
+      else
+        [ $MC_RC = 0 ] && say "Mesh Client: checksum matches."
+        mkdir -p "$MC_DIR" && chmod +x "$MC_T/$MC_NAME" && mv -f "$MC_T/$MC_NAME" "$MC_DIR/Mesh-client.AppImage" && echo "$MC_NAME" > "$MC_DIR/version" && rm -f "$HOME/gobag/mesh-client.sh" && ok "Mesh Client ($MC_NAME)" || fail "Mesh Client: could not save it under $MC_DIR"
+      fi
+    fi
+    rm -rf "$MC_T"
+  else skip "Mesh Client - not installed or updated now (run this installer again, or with --with-extras)"; fi
 fi
 
 # ---------------------------------------------------------------- switching services without a password prompt
@@ -1173,7 +1206,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.70.9"
+VERSION = "5.71"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1257,6 +1290,16 @@ def browser():
 
 
 FLAT = [HOME + "/.local/share/flatpak/app/page.codeberg.sesivany.Meshy", "/var/lib/flatpak/app/page.codeberg.sesivany.Meshy"]
+MC_APP = HOME + "/gobag/apps/mesh-client/Mesh-client.AppImage"      # Mesh Client (Colorado-Mesh/mesh-client), an Electron AppImage
+MC_RUN = HOME + "/gobag/mesh-client.sh"
+if os.path.exists(MC_APP) and not os.path.exists(MC_RUN):
+    try:                                                          # runs without FUSE; if it dies at once (blocked sandbox), tries again with --no-sandbox
+        with open(MC_RUN, "w") as _f:
+            _f.write('#!/bin/sh\nexport APPIMAGE_EXTRACT_AND_RUN=1\nA="%s"\nt=$(date +%%s)\n"$A" "$@"; rc=$?\n'
+                     'if [ $rc -ne 0 ] && [ $(( $(date +%%s) - t )) -lt 8 ]; then exec "$A" --no-sandbox "$@"; fi\nexit $rc\n' % MC_APP)
+        os.chmod(MC_RUN, 0o755)
+    except OSError:
+        pass
 TAKH = "/usr/local/bin/tak-service"
 SHELL = os.environ.get("SHELL", "/bin/bash")
 
@@ -1306,6 +1349,7 @@ MENU = [
         dict(n="Gqrx SDR Radio", run=r"gqrx", k="desk", m=r"gqrx|sdr\+\+|sdrpp"),
         dict(n="SatDump", run=r"satdump", k="desk", m=r"satdump"),
         dict(n="Meshy", run=r"[Mm]eshy|sesivany", k="bg", c=["/usr/bin/flatpak", "run", "page.codeberg.sesivany.Meshy"], have=FLAT),
+        dict(n="Mesh Client", run=r"[Mm]esh-[Cc]lient", k="bg", c=[MC_RUN], have=[MC_APP]),
     ]),
     ("FIELD OPS", [
         sp("emergency", "", "Emergency Mode"),
@@ -1383,6 +1427,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71", [
+        "SDR & MESH has a new entry, Mesh Client: one desktop app for Meshtastic, MeshCore and Reticulum radios (Bluetooth, USB, Wi-Fi). It is a separate program from a volunteer project, and it is experimental here: not fully tested with Go Bag Command. The line stays grey until it is installed.",
+        "\u00a7 The installer now offers to download it (about 160 MB, from github.com/Colorado-Mesh/mesh-client), with the default answer Yes, and to update it when you run the installer again. It checks the download against GitHub's published checksum.",
+        "Meshy only works with MeshCore radios, not Meshtastic, so its menu line now says (MeshCore only). Older text called it a Meshtastic app; that is corrected. Highlight Meshy or Mesh Client and a line along the bottom says what each one covers."]),
     ("5.70.9", [
         "The HRL badge no longer hangs over the text-only tabs the menu opens (Post Weather to SNMRCS, trip planner, backups and the like)."]),
     ("5.70.8", [
@@ -5900,7 +5948,7 @@ HOWTO = [
          [["AIR & MAPS", "Aircraft radar and maps, APRS map, Contact Map, GPS status"],
           ["RADIO", "APRS, packet, Winlink, CW station, SDR packet monitor, Packet Terminal"],
           ["DIGITAL MODES", "FT8 / FT4 Station, PSK31 / RTTY Station, WSPR Receiver, Fldigi, WSJT-X, JS8Call, FreeDV, QSSTV"],
-          ["SDR & MESH", "SDR Receiver, Satellite Station, " + ("" if PUBLIC else "Gqrx, ") + "SatDump, Meshy"],
+          ["SDR & MESH", "SDR Receiver, Satellite Station, " + ("" if PUBLIC else "Gqrx, ") + "SatDump, Meshy, Mesh Client"],
           ["FIELD OPS", "Field Day and emergency-operations tools"],
           ["PLANNING", ("" if PUBLIC else "Family plan, ") + "Can I Transmit Here?, power calculator, repeaters and trip planner"],
           ["NETWORK", "Wi-Fi, hotspot, offline library, remote access"],
@@ -5947,7 +5995,8 @@ HOWTO = [
           ["Satellite Station", "Pass predictions and weather-satellite recording. See SATELLITE STATION below."],
           *([] if PUBLIC else [["Gqrx SDR Radio", "Opens Gqrx, a general SDR receiver."]]),
           ["SatDump", "Opens SatDump, which decodes weather-satellite recordings. Optional: the installer asks."],
-          ["Meshy", "A mesh-radio app. Optional and installed separately; the line stays grey until it is."]]),
+          ["Meshy", "A MeshCore mesh-radio app (MeshCore only, not Meshtastic). Optional and installed separately; the line stays grey until it is."],
+          ["Mesh Client", "One desktop app for Meshtastic, MeshCore and Reticulum radios (the line along the bottom says so while it is highlighted), from a volunteer project (github.com/Colorado-Mesh/mesh-client). Experimental here: not fully tested with Go Bag Command. Optional; the line stays grey until it is installed."]]),
         ("p", "Only one program can use the SDR at a time. If a screen says the SDR is busy, close the other one (the menu shows what is using it)."),
         ("sub", "FIELD OPS"),
         ("table", ["ITEM", "WHAT IT DOES"],
@@ -19245,7 +19294,21 @@ def item_label(e):
             return n.replace("(Direwolf)", "(Bluetooth)")
         if k == "serial":
             return n.replace("(Direwolf)", "(Serial TNC)")
+    if n == "Meshy":
+        return "Meshy (MeshCore only)"
     return n
+
+
+def hover_note(e):
+    """The one-line note along the bottom while Meshy or Mesh Client is highlighted: what each one covers."""
+    if not e or e.get("t") != "i":
+        return None
+    if e.get("n") == "Mesh Client":
+        t = "Mesh Client covers Meshtastic, MeshCore and Reticulum radios (Bluetooth, USB, Wi-Fi), with maps and message history. Experimental here."
+        return t if e.get("ok_", True) else t + " Not installed: run the installer again to add it."
+    if e.get("n") == "Meshy":
+        return "Meshy works with MeshCore radios only, not Meshtastic. Mesh Client covers both."
+    return None
 
 
 def greyed_hint(e):
@@ -20312,6 +20375,11 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
             if len(gh) > w - 2:
                 gh = " Not available yet: set up your radio (R then 9). "
             self.put(h - 3, max(1, (w - len(gh)) // 2), gh[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
+        elif self.sel is not None and hover_note(self.entries[self.sel]):
+            hn = " " + hover_note(self.entries[self.sel]) + " "
+            if len(hn) > w - 2:
+                hn = " Mesh Client: Meshtastic, MeshCore and Reticulum. " if "Client" in hn else " Meshy: MeshCore only. "
+            self.put(h - 3, max(1, (w - len(hn)) // 2), hn[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
         elif self.msg and time.time() - self.msg_t < 6:
             self.put(h - 3, max(1, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
         elif radio_nag_visible():
@@ -21168,6 +21236,8 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         if not e["ok_"]:
             if greyed_hint(e):
                 self.say(greyed_hint(e))
+            elif hover_note(e):
+                self.say(hover_note(e))
             else:
                 self.say(nice(e["n"]) + " was not found on this laptop")
             return True
@@ -22645,7 +22715,7 @@ Go Bag Command also installs on a Raspberry Pi. Use a **Pi 4 or Pi 5 with 4 GB o
 
 Run the same installer. It detects the Pi and makes two small changes: Go Bag Command opens in the plain terminal (the smooth-logo terminal needs graphics support that a Pi may not have; a "Go Bag Command (smooth logos)" entry in the applications menu lets you try it), and it warns if memory is low.
 
-This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
+This edition was written for the Pi but has not yet been tested on real Pi hardware. Some optional extras (SatDump, Meshy, Mesh Client) may have no package for the Pi and are skipped with a note. If something does not work, send the install log (`~/gobag/gobag-install.log`) to the contact address below.
 
 ## Equipment I used
 
