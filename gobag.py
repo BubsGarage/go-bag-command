@@ -734,7 +734,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.71.2"
+VERSION = "5.71.3"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -955,6 +955,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71.3", [
+        "Bluetooth radio fix: a BTECH UV-PRO has more than one Bluetooth serial channel, and its packet (KISS) link is on channel 4, not channel 1. Go Bag Command now uses channel 4 for a UV-PRO, so Packet Mode and APRS Mode actually make the radio transmit. Tested on one UV-PRO.",
+        "New [N] key on the Radio Connection screen: it finds the channels your radio accepts and moves to the next one, for a radio whose packet channel is different. The Bluetooth help now also says to leave the radio's Digital Mode off."]),
     ("5.71.2", [
         "APRS Mode and Packet Mode no longer stay greyed out after you pick your radio. The menu now notices a new Radio Connection choice (Bluetooth or serial TNC) within a few seconds, so you no longer have to restart the menu for them to light up."]),
     ("5.71.1", [
@@ -13528,6 +13531,51 @@ class BleTransport:
             self.stop.set()
 
 
+def bt_default_chan(name):
+    """Which Bluetooth serial channel carries the TNC. A BTECH UV-PRO offers several; its KISS TNC was found on channel 4 (channel 1 is something else).
+    Anything else starts on channel 1; the [N] key on Radio Connection finds the others."""
+    return 4 if re.search(r"UV-?PRO", name or "", re.I) else 1
+
+
+def bt_open_channels(addr, probe_timeout=3):
+    """The RFCOMM channels on this radio that accept a connection (1 to 30). The radio must not be in use by another program."""
+    out = []
+    for c in range(1, 31):
+        s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        s.settimeout(probe_timeout)
+        try:
+            s.connect((addr, c))
+            out.append(c)
+            time.sleep(0.3)
+        except OSError as ex:
+            if ex.errno not in (errno.ECONNREFUSED, errno.EBUSY):
+                s.close()
+                if not out and c == 1:
+                    raise
+                break
+        s.close()
+    return out
+
+
+def bt_pick_channel():
+    """Move to the next open channel on the chosen radio. Returns a plain-words message."""
+    st = settings()
+    addr = (st.get("bt_addr") or "").strip()
+    cur = int(st.get("bt_chan") or bt_default_chan(st.get("bt_name")))
+    try:
+        opens = bt_open_channels(addr)
+    except OSError as ex:
+        return "Couldn't reach the radio: %s" % bt_why(ex, addr)
+    if not opens:
+        return "No Bluetooth channel on the radio accepted a connection. Is it on, paired, and not connected to another program?"
+    nxt = next((c for c in opens if c > cur), opens[0])
+    save_settings(bt_chan=nxt)
+    if len(opens) == 1:
+        return "Only channel %d accepts connections, so that is the one in use." % nxt
+    return "Channels that accept connections: %s. Now using channel %d. Start Packet Mode and try it; if the radio does not transmit, stop it and press [N] again for the next one." % (
+        ", ".join(str(c) for c in opens), nxt)
+
+
 def bt_transport(st=None, kind=None):
     st = st or settings()
     kind = kind or ("serial" if st.get("radio_link") == "serial" else "bluetooth")
@@ -13540,7 +13588,7 @@ def bt_transport(st=None, kind=None):
         return SerialTransport(addr)
     if st.get("bt_kind") == "ble":
         return BleTransport(addr)
-    return RfcommTransport(addr, st.get("bt_chan") or 1)
+    return RfcommTransport(addr, st.get("bt_chan") or bt_default_chan(st.get("bt_name")))
 
 
 def bt_test(st=None, seconds=6, kind=None):
@@ -14173,10 +14221,10 @@ NOT VERIFIED on a real KPC-9612 yet. If it doesn't work, please send the install
 BT_HELP = [
     ("WHAT THIS IS", [
         ("p", "Go Bag Command can use a radio's built-in Bluetooth TNC for APRS Mode and Packet Mode, instead of a sound-card cable. "
-              "EXPERIMENTAL: it was written from the published specs and has not been tried on a real radio yet."),
+              "EXPERIMENTAL: it was written from the published specs and has been tried on one BTECH UV-PRO so far."),
     ]),
     ("BTECH UV-PRO SETUP", [
-        ("ol", ["On the radio: Menu > General Settings > KISS TNC > ON. This needs recent firmware (0.7.11 or newer). While it is on, BTECH's own phone app can't connect.",
+        ("ol", ["On the radio: Menu > General Settings > KISS TNC > ON. This needs recent firmware (0.7.11 or newer). Leave General Settings > Digital Mode off. While KISS TNC is on, BTECH's own phone app can't connect.",
                 "Put the radio in Bluetooth pairing mode. Here, press S to scan, pick the radio, then press P to pair.",
                 "Press Enter on the radio to choose it, M to switch the radio link to Bluetooth, and T to test.",
                 "Start APRS Mode or Packet Mode from the menu as usual. The tab shows what the bridge hears and sends."]),
@@ -14188,6 +14236,7 @@ BT_HELP = [
     ("GOOD TO KNOW", [
         ("ul", ["The radio does its own transmit timing. Set its frequency (144.390 for APRS in North America) on the radio itself.",
                 "Only one thing can use the radio's Bluetooth at a time. Close the phone app first.",
+                "A UV-PRO has more than one Bluetooth serial channel and only one carries the TNC: channel 4 on the radio this was tried on, which is what is used for a UV-PRO. If Packet Mode connects but the radio never transmits, stop it and press N to try the next channel.",
                 "Nothing transmits by itself. APRS beacons stay off until you send one.",
                 "Packet connections (Packet Terminal) are handled by Go Bag Command, because a Bluetooth TNC only passes raw packets.",
                 "If it won't connect, pair the radio from the desktop's Bluetooth settings, then come back and press R.",
@@ -14651,7 +14700,7 @@ class BluetoothScreens:
             lines = [("Radio link     %s" % ("BLUETOOTH  (APRS Mode and Packet Mode use the radio's Bluetooth TNC)" if bt_on
                                             else "not in use now  (press [M] to use Bluetooth; now: %s)" % {"serial": "serial TNC", "none": "nothing selected"}.get(st.get("radio_link"), "sound card")), 1 if bt_on else 0),
                      ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - press [S] to scan, then [Enter] on your radio"), 0 if addr else 2),
-                     ("Connection     %s" % ("Bluetooth Low Energy" if st.get("bt_kind") == "ble" else "Bluetooth serial (RFCOMM)  channel %s" % (st.get("bt_chan") or 1)), 0),
+                     ("Connection     %s" % ("Bluetooth Low Energy" if st.get("bt_kind") == "ble" else "Bluetooth serial (RFCOMM)  channel %s" % (st.get("bt_chan") or bt_default_chan(nm))), 0),
                      ("Echo filter    %s" % ("on (hides the copy of your own packets the radio sends back)" if st.get("bt_echo", True) else "off"), 3)]
             y += self.box(y, x, lw, "SETTINGS", wrap_box_lines(lines, lw))
             b = S["st"] if bt_on else None
@@ -14682,7 +14731,7 @@ class BluetoothScreens:
                 for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:2]):
                     self.put(y + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
             self.put(h - 3, max(1, (w - 70) // 2), "[S]can  [P]air  [Enter] choose  [M] use Bluetooth/sound card  [T]est  [K] RFCOMM/LE", self.cp(10))
-            self.screen_footer("[A] type address  [E] echo filter  [R] refresh  [B] report  [H] help")
+            self.screen_footer("[A] type address  [E] echo filter  [N] channel  [R] refresh  [B] report  [H] help")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -14716,6 +14765,13 @@ class BluetoothScreens:
                 S["msg"], S["devs"], S["dev_t"] = "Connection type changed. Press [S] to scan again.", [], 0
             elif c == "e":
                 save_settings(bt_echo=not st.get("bt_echo", True))
+            elif c == "n":
+                if not addr or addr.lower().startswith(("tcp:", "serial:")) or st.get("bt_kind") == "ble":
+                    S["msg"] = "[N] is for a classic Bluetooth serial radio: choose one first (press [S], then [Enter] on it)."
+                elif S["st"] and S["st"].get("state") == "connected":
+                    S["msg"] = "The bridge is holding the radio. Stop Packet Mode and APRS Mode first, then press [N]."
+                else:
+                    job("Looking for the radio's Bluetooth channels (up to 20 seconds)...", bt_pick_channel)
             elif c == "t":
                 if not addr:
                     S["msg"] = "Choose a radio first."

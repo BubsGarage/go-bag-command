@@ -8,6 +8,12 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.71.3
+
+- **Bluetooth radios now transmit.** A BTECH UV-PRO has more than one Bluetooth serial channel, and its packet (KISS) link is on channel 4, not channel 1, which is where earlier versions connected. Go Bag Command now uses channel 4 for a UV-PRO. Tested on one UV-PRO.
+- **New [N] key on Radio Connection** finds the channels your radio accepts and moves to the next one, for a radio whose packet channel is different.
+- The Bluetooth help now says to leave the radio's Digital Mode off.
+
 ## New in 5.71.2
 
 - **APRS Mode and Packet Mode light up as soon as a radio link is chosen.** The menu used to decide once, at startup, whether they could run, so after choosing Bluetooth (or a serial TNC) in Radio Connection they stayed greyed out until the menu was restarted. It now re-checks every few seconds.
