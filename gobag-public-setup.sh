@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.71.4 - installer (public edition)
+# Go Bag Command 5.71.5 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.71.4"; exit 0;;
+    --version) echo "Go Bag Command 5.71.5"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.71.4 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.71.5 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1209,7 +1209,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.71.4"
+VERSION = "5.71.5"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1430,6 +1430,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71.5", [
+        "APRS Mode and Packet Mode now have a Stop. Press Enter on one while it is running and you get: Go to its tab, Stop it, or Leave it running. The Bluetooth and serial bridge tab also says at the top how to stop it (Ctrl+C there)."]),
     ("5.71.4", [
         "Winlink Mail: the radio check now tells Pat to use the AGW port that Packet Mode provides (ax25+agwpe), no matter what Pat's own config says. Before, a Pat config set to the Linux kernel AX.25 engine gave \"No AX.25 ports configured\" and never reached the radio."]),
     ("5.71.3", [
@@ -14658,7 +14660,8 @@ def bt_tnc_main(mode):
     kind_, addr_, name = link_info(st)
     print("Go Bag Command - TNC bridge (%s mode)" % (mode or "aprs").upper())
     print("It does the job Direwolf does for a sound-card radio: your radio's Bluetooth TNC or your serial TNC on one side, the usual KISS and AGW ports on the other.")
-    print("Experimental - see the README. Press Ctrl+C or close this tab to stop.\n")
+    print("Experimental - tried on one BTECH UV-PRO so far. See the README.")
+    print("TO STOP: press Ctrl+C in this tab, or close the tab. (In the menu, Enter on this item also offers Stop.)\n")
     if not addr_:
         print("No radio chosen yet. Open the menu: RADIO > Radio Connection, set up your radio, then start this again.")
         time.sleep(30)
@@ -20967,6 +20970,19 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         tabs = tab_list() if self.tabs else {}
         if idx in running:
             if self.tabs and e["tab"] in tabs and not background:
+                if e.get("prog") in ("aprs", "packet"):
+                    word = "PACKET" if e["prog"] == "packet" else "APRS"
+                    i = self._menu("%s MODE IS RUNNING" % word, ["Go to its tab", "Stop it", "Leave it running"], sel=0,
+                                   note="Stopping keeps your radio settings. Radio Connection, D, stops everything.")
+                    self.repaint = True
+                    if i == 1:
+                        tmux("kill-window", "-t", ":" + tabs[e["tab"]])
+                        quiet(["pkill", "-f", r"gobag\.py --bt-tnc " + e["prog"]], 5)
+                        quiet(["pkill", "-f", "direwolf.*" + e["prog"]], 5)
+                        time.sleep(1)
+                        return "Stopped %s Mode. Press Enter on it again to start it." % ("Packet" if e["prog"] == "packet" else "APRS")
+                    if i != 0:
+                        return "Left %s Mode running." % ("Packet" if e["prog"] == "packet" else "APRS")
                 tmux("select-window", "-t", ":" + tabs[e["tab"]])
                 return "Switched to the %s tab" % e["tab"]
             return "%s is already running" % nice(e["n"])
