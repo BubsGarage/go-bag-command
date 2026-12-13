@@ -734,7 +734,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.71"
+VERSION = "5.71.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -955,6 +955,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71.2", [
+        "APRS Mode and Packet Mode no longer stay greyed out after you pick your radio. The menu now notices a new Radio Connection choice (Bluetooth or serial TNC) within a few seconds, so you no longer have to restart the menu for them to light up."]),
+    ("5.71.1", [
+        "The update now installs Mesh Client too. When you run the installer or update from the menu it offers Mesh Client (default answer Yes), checks the download against GitHub's published checksum, and updates it later when the project releases a newer one. If the project has no download for your computer, the installer says so and lists what it does have."]),
     ("5.71", [
         "SDR & MESH has a new entry, Mesh Client: one desktop app for Meshtastic, MeshCore and Reticulum radios (Bluetooth, USB, Wi-Fi). It is a separate program from a volunteer project, and it is experimental here: not fully tested with Go Bag Command. The line stays grey until it is installed.",
         "\u00a7 The installer now offers to download it (about 160 MB, from github.com/Colorado-Mesh/mesh-client), with the default answer Yes, and to update it when you run the installer again. It checks the download against GitHub's published checksum.",
@@ -1238,6 +1242,19 @@ def build_entries(files):
                     it["ok_"] = kiwix_ok()
             flat.append(it)
     return flat
+
+
+def refresh_link_items(entries, files):
+    """APRS Mode / Packet Mode depend on the saved radio link, which the Radio Connection tab changes while the menu keeps running.
+    Work out again whether they can start, so they stop being greyed out (or grey out) without restarting the menu."""
+    changed = False
+    for e in entries:
+        if e.get("t") == "i" and e.get("prog") in ("aprs", "packet"):
+            c = prog_cmd(e["prog"], files, e.get("m"))
+            ok = bool(c or e.get("desk"))
+            if c != e.get("cmd") or ok != e.get("ok_"):
+                e["cmd"], e["ok_"], changed = c, ok, True
+    return changed
 
 
 def quiet(cmd, timeout=60):
@@ -19300,6 +19317,8 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
                 self.repaint = True
             if bool(st.get("crt")) != self.crt:
                 self.crt = bool(st.get("crt"))
+                self.repaint = True
+            if refresh_link_items(self.entries, self.files):
                 self.repaint = True
         GFX.flush()
         GFX.pending = []

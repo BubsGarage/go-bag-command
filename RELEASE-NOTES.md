@@ -8,6 +8,14 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.71.2
+
+- **APRS Mode and Packet Mode light up as soon as a radio link is chosen.** The menu used to decide once, at startup, whether they could run, so after choosing Bluetooth (or a serial TNC) in Radio Connection they stayed greyed out until the menu was restarted. It now re-checks every few seconds.
+
+## New in 5.71.1
+
+- **The update now installs Mesh Client.** The installer (and the in-app update, which runs it) offers Mesh Client with the default answer Yes, checks the download against GitHub's published checksum, and updates it on later runs. If the project has no AppImage for your computer, it says so and lists the ones it does have.
+
 ## New in 5.71
 - **Mesh Client** (SDR & MESH): one desktop app for Meshtastic, MeshCore and Reticulum radios over Bluetooth, USB or Wi-Fi, from the volunteer project github.com/Colorado-Mesh/mesh-client. **Experimental: not fully tested with Go Bag Command.** The menu line stays grey until it is installed. Highlight it and a line along the bottom says what it covers.
 - **The installer offers Mesh Client, with the default answer Yes**, and offers to update it when you run the installer again. It downloads the project's AppImage for your computer (about 160 MB), checks it against GitHub's published checksum, and keeps it under `~/gobag/apps/mesh-client`. It is skipped, with a note, on a computer type the project has no download for. The project has reported Bluetooth problems with its AppImage on older systems such as Ubuntu 22.x; USB and Wi-Fi connections are not affected. If the app dies right after starting (a blocked sandbox), the launcher tries once more with `--no-sandbox`.
