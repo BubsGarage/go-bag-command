@@ -734,7 +734,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.71.3"
+VERSION = "5.71.4"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -955,6 +955,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71.4", [
+        "Winlink Mail: the radio check now tells Pat to use the AGW port that Packet Mode provides (ax25+agwpe), no matter what Pat's own config says. Before, a Pat config set to the Linux kernel AX.25 engine gave \"No AX.25 ports configured\" and never reached the radio."]),
     ("5.71.3", [
         "Bluetooth radio fix: a BTECH UV-PRO has more than one Bluetooth serial channel, and its packet (KISS) link is on channel 4, not channel 1. Go Bag Command now uses channel 4 for a UV-PRO, so Packet Mode and APRS Mode actually make the radio transmit. Tested on one UV-PRO.",
         "New [N] key on the Radio Connection screen: it finds the channels your radio accepts and moves to the next one, for a radio whose packet channel is different. The Bluetooth help now also says to leave the radio's Digital Mode off."]),
@@ -6952,7 +6954,7 @@ class WinlinkScreens:
                 self._view_text("CHECK WINLINK", "That doesn't look like a call sign: %s" % gw)
                 return
             save_settings(wl_gateway=gw)
-            url, how = "ax25:///" + gw, "the radio (%s)" % gw
+            url, how = "ax25+agwpe:///" + gw, "the radio (%s)" % gw
             pat_use_agwpe()
         scr = self.scr
         try:

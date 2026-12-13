@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.71.4
+
+- **Winlink Mail radio check works with any Pat config.** The check now connects through the AGW port that Packet Mode provides (`ax25+agwpe://`), whatever Pat's own config says. Before, a Pat config left on the Linux kernel AX.25 engine gave "No AX.25 ports configured" and never reached the radio.
+
 ## New in 5.71.3
 
 - **Bluetooth radios now transmit.** A BTECH UV-PRO has more than one Bluetooth serial channel, and its packet (KISS) link is on channel 4, not channel 1, which is where earlier versions connected. Go Bag Command now uses channel 4 for a UV-PRO. Tested on one UV-PRO.
