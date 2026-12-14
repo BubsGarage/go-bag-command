@@ -8,6 +8,15 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.71.6
+
+Fixes from a code review.
+
+- **APRS internet feed no longer stops for good on a timeout.** The error message handler itself crashed on a connection timeout, so the retry loop ended and the feed stayed on "connecting". It now shows why and keeps retrying, and it closes the socket on errors.
+- **Backups are private to your account (mode 0600).** A backup holds your Winlink login and lock-screen password hashes. The restore help now says to treat it like a password. A non-numeric `backup_keep` setting no longer stops a backup.
+- **The settings file is saved private (0600)** and in UTF-8, and a failed save is written to `~/.cache/gobag.log` instead of disappearing.
+- **The WSJT-X contact listener only accepts contacts from this laptop** by default. If WSJT-X runs on another computer, set `"wsjtx_bind": "0.0.0.0"` in `~/.config/gobag/settings.json`.
+
 ## New in 5.71.5
 
 - **APRS Mode and Packet Mode can be stopped from the menu.** Press Enter on one while it is running to get Go to its tab, Stop it, or Leave it running. The Bluetooth / serial bridge tab also says at the top how to stop it (Ctrl+C there).

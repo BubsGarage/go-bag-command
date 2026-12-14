@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.71.5 - installer (public edition)
+# Go Bag Command 5.71.6 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.71.5"; exit 0;;
+    --version) echo "Go Bag Command 5.71.6"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.71.5 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.71.6 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -507,7 +507,7 @@ DEFAULTS = {"theme": "green", "crt": False, "wx_freq": 162.550, "home": list(HOM
 def settings():
     d = dict(DEFAULTS)
     try:
-        d.update(json.load(open(SET)))
+        d.update(json.load(open(SET, encoding="utf-8")))
     except (OSError, ValueError):
         pass
     return d
@@ -526,11 +526,20 @@ def save_settings(**kw):
         d.update(kw)
         try:                                # write a temp file, then swap it in, so nobody ever reads half a file
             tmp = "%s.%d.%d.tmp" % (SET, os.getpid(), threading.get_ident())
-            with open(tmp, "w") as fh:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 json.dump(d, fh)
             os.replace(tmp, SET)
-        except OSError:
-            pass
+        except OSError as ex:
+            try:
+                os.remove(tmp)
+            except (OSError, NameError):
+                pass
+            try:
+                os.makedirs(os.path.dirname(LOG), exist_ok=True)
+                open(LOG, "a").write(time.strftime("%Y-%m-%d %H:%M:%S ") + "could not save settings: %s\n" % ex)
+            except OSError:
+                pass
         return d
     finally:
         if lk:
@@ -1209,7 +1218,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.71.5"
+VERSION = "5.71.6"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1430,6 +1439,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71.6", [
+        "Fixes from a code review. The APRS internet feed no longer stops for good when the connection times out: it shows why and keeps retrying. Backup files are now private to your account (mode 0600), and the restore help says a backup holds your Winlink login and lock-screen password hashes, so keep the stick safe. Your settings file is saved private too, and a failed save is now written to the log (~/.cache/gobag.log) instead of vanishing. The WSJT-X contact listener now only accepts contacts from this laptop; if WSJT-X runs on another computer, set \"wsjtx_bind\": \"0.0.0.0\" in ~/.config/gobag/settings.json."]),
     ("5.71.5", [
         "APRS Mode and Packet Mode now have a Stop. Press Enter on one while it is running and you get: Go to its tab, Stop it, or Leave it running. The Bluetooth and serial bridge tab also says at the top how to stop it (Ctrl+C there)."]),
     ("5.71.4", [
@@ -2530,6 +2541,10 @@ def do_backup():
         return ti
 
     with tarfile.open(out, "w:gz") as tf:
+        try:
+            os.chmod(out, 0o600)                 # it holds the Winlink login and the lock-screen hashes
+        except OSError:
+            pass
         seen = set()
         for pat in BACKUP_PATHS:
             for p in glob.glob(os.path.expanduser(pat)):
@@ -2540,7 +2555,11 @@ def do_backup():
                     tf.add(p, arcname=os.path.relpath(p, HOME), filter=flt)
                 except OSError:
                     pass
-    old = sorted(glob.glob(dest + "/gobag-backup-*.tar.gz"))[:-max(1, int(settings().get("backup_keep", 14)))]
+    try:
+        keep = max(1, int(settings().get("backup_keep", 14)))
+    except (TypeError, ValueError):
+        keep = 14
+    old = sorted(glob.glob(dest + "/gobag-backup-*.tar.gz"))[:-keep]
     for f in old:
         try:
             os.remove(f)
@@ -2741,6 +2760,7 @@ class AprsFeed:
     def _run_is(self, stop):
         hp = os.environ.get("GOBAG_APRSIS", "rotate.aprs2.net:14580").split(":")
         while not stop.is_set():
+            s = None
             try:
                 self.status = "connecting to %s..." % hp[0]
                 s = socket.create_connection((hp[0], int(hp[1])), timeout=10)
@@ -2775,9 +2795,15 @@ class AprsFeed:
                 s.close()
                 self.status = "the server hung up - reconnecting"
             except OSError as ex:
-                self.status = "can't reach the APRS internet servers (%s) - retrying" % (ex.strerror or ex)[:40]
+                reason = ex.strerror or str(ex) or ex.__class__.__name__      # a timeout has no strerror
+                self.status = "can't reach the APRS internet servers (%s) - retrying" % reason[:40]
             except Exception as ex:
                 self.status = "APRS internet error: %s - retrying" % str(ex)[:50]
+            if s:
+                try:
+                    s.close()
+                except OSError:
+                    pass
             stop.wait(8)
 
     def kiss_port(self):
@@ -3866,7 +3892,7 @@ class WsjtxListener(threading.Thread):
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.bind(("0.0.0.0", self.port))
+            s.bind((str(settings().get("wsjtx_bind") or "127.0.0.1"), self.port))
         except OSError:
             self.status = "port %d is in use by another program" % self.port
             return
@@ -19208,6 +19234,7 @@ BACKUP_RESTORE_HELP = """HOW TO GET YOUR FILES BACK FROM A BACKUP
 
 A backup is one file named gobag-backup-DATE.tar.gz. It holds your settings, logbook, Winlink and
 packet setup, and your Go Bag Command files. Big map and library files are left out on purpose.
+Treat a backup like a password: it holds your Winlink login and your lock-screen password hashes, so keep the USB stick somewhere safe.
 
 TO PUT EVERYTHING BACK (for example on a new laptop, after installing Go Bag Command):
   1. Copy the newest backup file onto the laptop (or plug in the USB stick).
