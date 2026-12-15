@@ -743,7 +743,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple"}
-VERSION = "5.71.6"
+VERSION = "5.71.10"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -964,6 +964,14 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.71.10", [
+        "About screen: reworded the closing line of the THANKS section."]),
+    ("5.71.9", [
+        "About screen: corrected a callsign typo in the THANKS section."]),
+    ("5.71.8", [
+        "About screen: added a THANKS section, a thank-you to the family member who got me into ham radio and test-piloted this program."]),
+    ("5.71.7", [
+        "Raspberry Pi: the installer now turns off the file manager's \"Execute / Execute in Terminal / Open / Cancel\" question that appeared every time you started Go Bag Command from the desktop icon. It is the same as ticking \"Don't ask options on launch of executable file\" in the file manager's settings. Log out and back in once after updating for it to take effect."]),
     ("5.71.6", [
         "Fixes from a code review. The APRS internet feed no longer stops for good when the connection times out: it shows why and keeps retrying. Backup files are now private to your account (mode 0600), and the restore help says a backup holds your Winlink login and lock-screen password hashes, so keep the stick safe. Your settings file is saved private too, and a failed save is now written to the log (~/.cache/gobag.log) instead of vanishing. The WSJT-X contact listener now only accepts contacts from this laptop; if WSJT-X runs on another computer, set \"wsjtx_bind\": \"0.0.0.0\" in ~/.config/gobag/settings.json."]),
     ("5.71.5", [
@@ -6217,6 +6225,7 @@ class DocScreens:
                  wrap_rich("what you pressed and what happened", wd, "• ", "  ") +
                  wrap_rich("a photo of the screen", wd, "• ", "  ") +
                  wrap_rich("the version number (under THIS LAPTOP) and the file `~/.cache/gobag.log`", wd, "• ", "  ")),
+                ("THANKS", P("Special thanks to my Dad, KE6BGN, for getting me into this hobby, teaching me along the way, and test-piloting this program. Love you, Dad. 73!")),
                 ("COPYRIGHT", P("© %s Bub's Garage." % yr + (" Free software under the GNU General Public License, version 3 or later." if PUBLIC else " All rights reserved."), "sub") + [[]] +
                  (P("You may use, study, share and change Go Bag Command under the terms of that licence. It comes with NO WARRANTY. "
                     "The full text is in `~/gobag/docs/LICENSE` and at gnu.org/licenses/gpl-3.0. The HRL and Hamer Radio Labs names, logos and badge belong to "

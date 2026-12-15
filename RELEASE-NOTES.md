@@ -8,6 +8,22 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.71.10
+
+- **About screen:** reworded the closing line of the THANKS section.
+
+## New in 5.71.9
+
+- **About screen:** corrected a callsign typo in the THANKS section.
+
+## New in 5.71.8
+
+- **About screen: a THANKS section.** A thank-you to the family member who got the author into ham radio and test-piloted the program.
+
+## New in 5.71.7
+
+- **Raspberry Pi: no more "Execute / Open" question.** The installer now turns off the file manager's prompt that appeared every time you started Go Bag Command from the desktop icon (same as ticking "Don't ask options on launch of executable file"). Log out and back in once after updating.
+
 ## New in 5.71.6
 
 Fixes from a code review.
