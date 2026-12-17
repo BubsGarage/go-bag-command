@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.19 - installer (public edition)
+# Go Bag Command 5.73.20 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.19"; exit 0;;
+    --version) echo "Go Bag Command 5.73.20"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.19 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.20 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.19"
+VERSION = "5.73.20"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.20", [
+        "Packet Mode / APRS Mode and the Bluetooth Radio Programmer now take turns with the radio instead of blocking each other. Starting Packet or APRS Mode while the programmer is holding the radio asks the programmer to let go, and it does within a second or two. Using the programmer while Packet or APRS Mode is running asks you first ('Pause it while I program the radio'), then pauses that mode, connects, and Packet / APRS resumes by itself about a minute after you stop programming. While paused it can't hear or send, so an APRS digipeater or iGate goes quiet. The Packet / APRS tab shows PAUSED while it waits. If the programmer program is closed, Packet / APRS resumes by itself."]),
     ("5.73.19", [
         "Fixed the confusing footer on the Bluetooth Radio Programmer lists (backup saved, channels, push list, my repeaters): it showed two Esc hints, '[Esc] back' and '[Esc] menu'. Esc goes back one step there, so that is now the only Esc hint shown."]),
     ("5.73.18", [
@@ -13913,6 +13915,40 @@ class PowerRemoteScreens:
 # NOT yet tested on a real radio by the author - see the README ("Bluetooth radios").
 import errno
 BT_STATUS = HOME + "/.cache/gobag/bt-status.json"
+RP_LINK_FILE = HOME + "/.cache/gobag/radio-link.json"        # written while a program keeps a programming link to the radio open
+RP_RELEASE_REQ = HOME + "/.cache/gobag/radio-release.json"   # the Packet / APRS bridge asks that program to let go of the radio
+RP_PAUSE_REQ = HOME + "/.cache/gobag/bridge-pause.json"      # the programmer asks the bridge to let go of the radio for a while
+
+
+def _pid_alive(pid):
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _fresh_json(path, maxage):
+    """A request/heartbeat file, but only while its writer is alive and has refreshed it lately. -> dict, or {}"""
+    d = read_json(path) or {}
+    return d if d and time.time() - d.get("t", 0) <= maxage and _pid_alive(d.get("pid")) else {}
+
+
+def _write_json_quiet(path, d):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".%d.tmp" % os.getpid()
+        json.dump(d, open(tmp, "w"))
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _rm_quiet(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 BLE_SERVICES = ["00000001-ba2a-46c9-ae49-01b0961f68bb",       # "KISS over BLE" (aprs.fi spec; Mobilinkd TNC4 and others)
                 "6e400001-b5a3-f393-e0a9-e50e24dcca9e"]       # Nordic UART (many DIY BLE TNCs)
 
@@ -14681,10 +14717,37 @@ class TncBridge:
     def _set(self, state, detail=""):
         self.state, self.detail = state, detail
 
+    def _pause_wanted(self):
+        """The Bluetooth Radio Programmer wants the radio for a while."""
+        return bool(_fresh_json(RP_PAUSE_REQ, 15))
+
+    def _wait_programmer(self):
+        """A program (the Radio Programmer) is holding a link to the radio: ask it to let go, and wait a little."""
+        d = _fresh_json(RP_LINK_FILE, 8)
+        if not d or d.get("pid") == os.getpid():
+            return
+        self.say("The Radio Programmer is connected to the radio. Asking it to let go...")
+        _write_json_quiet(RP_RELEASE_REQ, dict(pid=os.getpid(), t=time.time()))
+        for _ in range(40):
+            if self._stop.wait(0.5) or not _fresh_json(RP_LINK_FILE, 8):
+                break
+
     # -- the radio side
     def _radio(self):
         told = None
+        was_paused = False
         while not self._stop.is_set():
+            if self._pause_wanted():
+                if not was_paused:
+                    self.say("Paused: the Radio Programmer is using the radio. Packet / APRS goes quiet until it is done.")
+                was_paused = True
+                self._set("paused", "the Radio Programmer is using the radio")
+                self._stop.wait(1)
+                continue
+            if was_paused:
+                self.say("The Radio Programmer is done. Reconnecting to the radio...")
+                was_paused = False
+            self._wait_programmer()
             self._set("connecting")
             try:
                 tp = self.make_transport()
@@ -14711,8 +14774,12 @@ class TncBridge:
                 except Exception:
                     pass
             buf = b""
+            paused = False
             while not self._stop.is_set():
                 d = tp.read(1.0)
+                if self._pause_wanted():
+                    paused = True
+                    break
                 if d is None:
                     continue
                 if d == b"":
@@ -14728,6 +14795,11 @@ class TncBridge:
             tp.close()
             if self._stop.is_set():
                 return
+            if paused:
+                with self.lock:
+                    for ln in list(self.links.values()):
+                        ln._gone("*** DISCONNECTED (the radio was paused for the Radio Programmer)")
+                continue                                       # the top of the loop reports it and waits
             self._set("offline", "the Bluetooth connection dropped")
             self.say("The Bluetooth connection dropped - reconnecting...")
             with self.lock:
@@ -20218,6 +20290,15 @@ def rp_channels_csv(rb, res, path):
 _RP_CONN = {"link": None, "sess": None, "addr": None, "timer": None}
 _RP_LOCK = threading.RLock()
 RP_IDLE = 600                                    # seconds a connection is kept open when nothing is using it
+RP_IDLE_PAUSED = 60                              # ... but when Packet / APRS is paused for us, give the radio back sooner
+_RP_BUSY = [0]                                   # actions in progress
+_RP_PAUSED = [False]                             # we have asked the Packet / APRS bridge to let go of the radio
+_RP_OK = [False]                                 # the person said yes to pausing it
+_RP_BEAT = [None]
+
+
+class RpBridgeBusy(Exception):
+    """Packet Mode / APRS Mode is using the radio and the person hasn't agreed to pause it yet."""
 
 
 def rp_conn_state():
@@ -20229,6 +20310,33 @@ def rp_conn_state():
         return False
 
 
+def rp_bridge_active():
+    """The Packet / APRS bridge is running and has the radio (or is trying to)."""
+    b = read_json(BT_STATUS) or {}
+    return bool(b) and b.get("state") != "paused" and time.time() - b.get("t", 0) <= 6 and _pid_alive(b.get("pid"))
+
+
+def rp_pause_bridge(progress):
+    """Asks the bridge to let go of the radio and waits until it has. -> True when the radio is free."""
+    _write_json_quiet(RP_PAUSE_REQ, dict(pid=os.getpid(), t=time.time()))
+    _RP_PAUSED[0] = True
+    progress("Pausing Packet / APRS mode so the programmer can use the radio...")
+    for _ in range(40):
+        if not rp_bridge_active():
+            return True
+        threading.Event().wait(0.5)
+    rp_pause_clear()
+    return False
+
+
+def rp_pause_clear():
+    """Lets the Packet / APRS bridge have the radio back."""
+    if _RP_PAUSED[0]:
+        _RP_PAUSED[0] = False
+        if (read_json(RP_PAUSE_REQ) or {}).get("pid") == os.getpid():
+            _rm_quiet(RP_PAUSE_REQ)
+
+
 def _rp_hangup(link):
     try:
         link.close()
@@ -20236,8 +20344,8 @@ def _rp_hangup(link):
         pass
 
 
-def rp_drop():
-    """Really closes the kept connection (if any)."""
+def rp_drop(keep_pause=False):
+    """Really closes the kept connection (if any) and, unless keep_pause, gives Packet / APRS the radio back."""
     with _RP_LOCK:
         l, t = _RP_CONN["link"], _RP_CONN["timer"]
         _RP_CONN.update(link=None, sess=None, addr=None, timer=None)
@@ -20245,6 +20353,10 @@ def rp_drop():
         t.cancel()
     if l is not None:
         _rp_hangup(l)
+    if (read_json(RP_LINK_FILE) or {}).get("pid") == os.getpid():
+        _rm_quiet(RP_LINK_FILE)
+    if not keep_pause:
+        rp_pause_clear()
 
 
 def _rp_idle_drop(link):
@@ -20253,39 +20365,92 @@ def _rp_idle_drop(link):
         rp_drop()
 
 
+def _rp_beat_once():
+    """Once a second: tell the others what we hold, and let go when the Packet / APRS bridge asks for the radio."""
+    if _RP_PAUSED[0]:
+        _write_json_quiet(RP_PAUSE_REQ, dict(pid=os.getpid(), t=time.time()))
+    if rp_conn_state():
+        _write_json_quiet(RP_LINK_FILE, dict(pid=os.getpid(), t=time.time(), addr=_RP_CONN["addr"]))
+    elif (read_json(RP_LINK_FILE) or {}).get("pid") == os.getpid():
+        _rm_quiet(RP_LINK_FILE)
+    req = read_json(RP_RELEASE_REQ)
+    if req is not None:
+        if not _fresh_json(RP_RELEASE_REQ, 60):
+            _rm_quiet(RP_RELEASE_REQ)                    # an old or abandoned request
+        elif not rp_conn_state():
+            _rm_quiet(RP_RELEASE_REQ)
+        elif _RP_BUSY[0] <= 0:                           # not in the middle of something: let go now
+            rp_log("Packet / APRS mode asked for the radio: letting go of it")
+            rp_drop()
+            _rm_quiet(RP_RELEASE_REQ)
+
+
+def _rp_beat_start():
+    if _RP_BEAT[0] is not None:
+        return
+
+    def loop():
+        while True:
+            threading.Event().wait(1.0)
+            try:
+                _rp_beat_once()
+            except Exception:
+                pass
+    _RP_BEAT[0] = threading.Thread(target=loop, daemon=True)
+    _RP_BEAT[0].start()
+
+
 atexit.register(rp_drop)
 
 
 def rp_open(rb, addr, name, progress):
-    """-> (link, session). Reuses the open connection to the same radio when there is one, so it isn't reconnected for every action."""
+    """-> (link, session). Reuses the open connection to the same radio when there is one, so it isn't reconnected for every action.
+    If Packet / APRS mode has the radio, it is paused first (RpBridgeBusy if the person hasn't agreed to that yet)."""
+    _rp_beat_start()
     with _RP_LOCK:
         l = _RP_CONN["link"]
         if l is not None and _RP_CONN["addr"] == addr and rp_conn_state():
             if _RP_CONN["timer"] is not None:
                 _RP_CONN["timer"].cancel()
                 _RP_CONN["timer"] = None
+            _RP_BUSY[0] += 1
             progress("Radio is still connected.")
             return l, _RP_CONN["sess"]
-    rp_drop()                                    # a stale or different connection
-    link, sess = _rp_connect(rb, addr, name, progress)
+    rp_drop(keep_pause=True)                     # a stale or different connection
+    if rp_bridge_active() and not _RP_PAUSED[0]:
+        if not _RP_OK[0]:
+            raise RpBridgeBusy()
+        if not rp_pause_bridge(progress):
+            raise rb.RadioError("Packet Mode or APRS Mode didn't let go of the radio. Stop it first (Enter on its menu item offers Stop), then try again.")
+    _RP_BUSY[0] += 1
+    try:
+        link, sess = _rp_connect(rb, addr, name, progress)
+    except BaseException:
+        _RP_BUSY[0] = max(0, _RP_BUSY[0] - 1)
+        rp_pause_clear()
+        raise
     if getattr(sess, "mini", None) is None:      # the Baofeng Mini restarts after an upload, so it is connected fresh each time
         with _RP_LOCK:
             _RP_CONN.update(link=link, sess=sess, addr=addr, timer=None)
+        _write_json_quiet(RP_LINK_FILE, dict(pid=os.getpid(), t=time.time(), addr=addr))
     return link, sess
 
 
 def rp_close(link):
-    """Done with the radio for now: keeps a good connection open for the next action (closes it after RP_IDLE seconds unused)."""
+    """Done with the radio for now: keeps a good connection open for the next action (closes it after a while unused)."""
+    _RP_BUSY[0] = max(0, _RP_BUSY[0] - 1)
     with _RP_LOCK:
         if link is _RP_CONN["link"] and rp_conn_state():
             if _RP_CONN["timer"] is not None:
                 _RP_CONN["timer"].cancel()
-            t = threading.Timer(RP_IDLE, _rp_idle_drop, args=(link,))
+            t = threading.Timer(RP_IDLE_PAUSED if _RP_PAUSED[0] else RP_IDLE, _rp_idle_drop, args=(link,))
             t.daemon = True
             t.start()
             _RP_CONN["timer"] = t
             return
     _rp_hangup(link)
+    if _RP_BUSY[0] <= 0 and not rp_conn_state():
+        rp_pause_clear()
 
 
 def _rp_connect(rb, addr, name, progress):
@@ -20484,6 +20649,10 @@ class RadioProgScreens:
                     S["res"] = fn(lambda m: S.__setitem__("msg", str(m)))
                     S["err"] = ""
                     break
+                except RpBridgeBusy:
+                    S["busy_bridge"] = True
+                    S["err"] = ""
+                    break
                 except ImportError as ex:
                     S["err"] = ("Bluetooth needs the bleak package:  sudo apt install python3-bleak" if "bleak" in str(ex) else rp_why(ex))
                     break
@@ -20523,6 +20692,13 @@ class RadioProgScreens:
                 return None, "Cancelled."
         scr.timeout(-1)
         self.repaint = True
+        if S.get("busy_bridge"):
+            k = self._menu("PACKET / APRS MODE IS USING THE RADIO", ["Pause it while I program the radio", "Cancel"], 0,
+                           "It resumes by itself about a minute after you stop. While paused it can't hear or send (an APRS digipeater or iGate goes quiet).")
+            if k == 0:
+                _RP_OK[0] = True
+                return self._rp_run(title, fn)
+            return None, "Cancelled."
         return S["res"], S["err"]
 
     def _rp_need_radio(self):
@@ -20690,6 +20866,7 @@ class RadioProgScreens:
                     ("item", "Help: what to expect", "")]
             k = self._rp_mainmenu("BLUETOOTH RADIO PROGRAMMER  (EXPERIMENTAL)", rows, sel, "")
             if k is None:
+                _RP_OK[0] = False                # ask again next time before pausing Packet / APRS
                 return
             sel = k - 1
             if k == 1:

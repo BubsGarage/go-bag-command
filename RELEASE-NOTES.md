@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.20
+
+- **Packet / APRS Mode and the Bluetooth Radio Programmer take turns with the radio** instead of blocking each other. Starting Packet or APRS Mode while the programmer is holding the radio asks the programmer to let go (a second or two). Using the programmer while Packet or APRS Mode is running asks you first ("Pause it while I program the radio"), pauses that mode, connects, and Packet / APRS resumes by itself about a minute after you stop programming. While paused it can't hear or send, so an APRS digipeater or iGate goes quiet. The Packet / APRS tab shows PAUSED while it waits, and resumes by itself if the programmer is closed.
+
 ## New in 5.73.19
 
 - **One Esc hint, not two.** The Bluetooth Radio Programmer lists (backup saved, channels, push list, my repeaters) showed both "[Esc] back" and "[Esc] menu". Esc goes back one step there, so that is now the only Esc hint shown.
