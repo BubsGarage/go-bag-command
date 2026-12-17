@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.4"
+VERSION = "5.73.6"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,6 +966,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.6", [
+        "Bluetooth Radio Programmer: the menu now has a link to the Repeater Trip Planner (the same one under PLANNING). Plan a route there, then press W to write its repeaters to your radio over Bluetooth."]),
+    ("5.73.5", [
+        "Bluetooth Radio Programmer: after you pick the group, 'Push the list to the radio' asks which channel number to start at, like the phone app. Only empty channels from that number up are used, so nothing already in the radio is overwritten. Leave it empty to start after your last used channel (the old behaviour). If there isn't room for everything, it says how many didn't fit."]),
     ("5.73.4", [
         "Bluetooth Radio Programmer: 'Channels in the radio' now asks which group you want to work in (for radios with groups, like the UV-Pro), switches the radio to it, and shows that group's channels, the way the phone app does. If the radio can't be found after a second look, it now says so in plain words (Bluetooth on, phone app closed, radio awake) instead of retrying for a minute."]),
     ("5.73.3", [
@@ -19479,6 +19483,47 @@ def rp_not_found(ex):
     return ex.__class__.__name__ == "BleakDeviceNotFoundError" or "was not found" in str(ex)
 
 
+def rp_range_text(nums):
+    """[12, 13, 14, 20] -> '12-14, 20'"""
+    out, i = [], 0
+    nums = sorted(nums)
+    while i < len(nums):
+        j = i
+        while j + 1 < len(nums) and nums[j + 1] == nums[j] + 1:
+            j += 1
+        out.append(str(nums[i]) if i == j else "%d-%d" % (nums[i], nums[j]))
+        i = j + 1
+    return ", ".join(out)
+
+
+def rp_push_plan(rb, sess, res, entries, start, power, progress):
+    """Writes the push list into EMPTY channels only: from channel number `start` up (1-based), or after the last used channel when start is None.
+    Never overwrites a channel that already holds something. Ones the radio can't tune are left out."""
+    radio = rb.gbc_radio(res)
+    slots = [n for n in radio["free"] if n >= start] if start else rb.gbc_new_slots(radio)
+    todo, skipped, nofit = [], 0, 0
+    for e in entries:
+        if e.get("in_radio") or not e.get("keep", True):
+            continue
+        rx, tx = int(round(e["out"] * 1e6)), int(round(e["inp"] * 1e6))
+        if not sess.can_receive(rx):
+            skipped += 1
+            continue
+        if len(todo) >= len(slots):
+            nofit += 1
+            continue
+        todo.append(rb.gbc_entry_channel(slots[len(todo)] - 1, e, sess.power(power), not sess.can_transmit(tx)))
+    if not todo:
+        return "Nothing was written" + (" (%d the radio can't tune)" % skipped if skipped else "") + (" - no empty channels from %d up" % start if start and nofit else "")
+    msg = sess.write_channels(todo, progress)
+    msg += "\nChannels used: %s" % rp_range_text([c.id + 1 for c in todo])
+    if nofit:
+        msg += "\n%d didn't fit (no more empty channels%s) and were left out. They are still on your push list." % (nofit, (" from %d up" % start) if start else "")
+    if skipped:
+        msg += "\n%d the radio can't tune were left out." % skipped
+    return msg
+
+
 def rp_open(rb, addr, name, progress):
     progress("Connecting to %s ..." % (name or addr))
     link = rb.BleLink(log=rp_log)
@@ -19790,7 +19835,8 @@ class RadioProgScreens:
             lat, lon, lbl = rp_location()
             radio = ("%s (%s)" % (st.get("prog_name") or "radio", st.get("prog_addr"))) if st.get("prog_addr") else "none chosen yet"
             note = "Radio: %s   Place: %s   To push: %d" % (radio, lbl if lat is not None else "not set", len(push))
-            opts = ["Radio: find or choose my radio", "Find repeaters near a place", "Push list (%d ticked)" % len(push), "Push the list to the radio",
+            opts = ["Radio: find or choose my radio", "Find repeaters near a place", "Repeater Trip Planner (plan a route, write it to the radio)",
+                    "Push list (%d ticked)" % len(push), "Push the list to the radio",
                     "Channels in the radio (pick a group, move, rename)", "My own repeaters (saved list)", "Groups (UV-Pro: switch and rename)",
                     "Backup and restore", "Help: what to expect"]
             k = self._menu("BLUETOOTH RADIO PROGRAMMER  (EXPERIMENTAL)", opts, sel, note)
@@ -19802,18 +19848,22 @@ class RadioProgScreens:
             elif k == 1:
                 self._rp_find_repeaters(rb)
             elif k == 2:
-                self._rp_pushlist(rb)
+                self.trip_screen()
+                scr.timeout(-1)
+                self.repaint = True
             elif k == 3:
-                self._rp_push_now(rb)
+                self._rp_pushlist(rb)
             elif k == 4:
-                self._rp_channels(rb)
+                self._rp_push_now(rb)
             elif k == 5:
-                self._rp_mine(rb)
+                self._rp_channels(rb)
             elif k == 6:
-                self._rp_groups(rb)
+                self._rp_mine(rb)
             elif k == 7:
-                self._rp_backups(rb)
+                self._rp_groups(rb)
             elif k == 8:
+                self._rp_backups(rb)
+            elif k == 9:
                 self._view_text("BLUETOOTH RADIO PROGRAMMER", RP_HELP % dict(dir=RADIO_BACKUPS.replace(HOME, "~"), log="~/.cache/gobag.log"))
 
     # ---------------------------------------------------------------- 1. the radio
@@ -20128,7 +20178,22 @@ class RadioProgScreens:
                 return
             group = i
         extra = "  The radio will restart afterwards." if "mini" in d["model"].lower() else ""
-        a = self._ask("Write %d repeaters into %s%s? Type YES" % (len(lst), name or "the radio", (" group %d" % (group + 1)) if group is not None else ""), "", 5)
+        free_now = rb.gbc_radio(res)["free"] if group is None or group == res.group else []
+        hint = (" (first free is %d)" % free_now[0]) if free_now else ""
+        sn = self._ask("Start at which channel number%s? Only EMPTY channels from there up are used. Empty = after the last used one" % hint, "", 4)
+        if sn is None:
+            return
+        start = None
+        if sn.strip():
+            try:
+                start = int(sn.strip())
+                if not 1 <= start <= len(res.channels):
+                    raise ValueError
+            except ValueError:
+                self._view_text("START CHANNEL", "That should be a channel number from 1 to %d. Nothing was written." % len(res.channels))
+                return
+        a = self._ask("Write %d repeaters into %s%s%s? Type YES" % (len(lst), name or "the radio", (" group %d" % (group + 1)) if group is not None else "",
+                                                                 (", starting at channel %d" % start) if start else ""), "", 5)
         if not a or a.upper() != "YES":
             return
         if extra:
@@ -20143,7 +20208,7 @@ class RadioProgScreens:
                         raise rb.RadioError("the radio didn't switch to group %d" % (group + 1))
                 cur = sess.read_all(p)
                 path = rp_backup(sess)
-                msg = rb.gbc_push_plan(_CachedRead(sess), lst, power="H", progress=p)
+                msg = rp_push_plan(rb, sess, cur, lst, start, "H", p)
                 return msg + "\n\nBackup of the radio before this: %s" % path.replace(HOME, "~")
             finally:
                 rp_close(link)
