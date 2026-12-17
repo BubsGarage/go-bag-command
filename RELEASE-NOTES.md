@@ -8,6 +8,17 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.10
+
+- **Repeater Trip Planner: put the radio back when a trip is done.** When you mark a trip done (C), a menu offers to restore the radio to how it was before the trip, over Bluetooth (from the backup made just before the trip was written) or by opening the original file in CHIRP. "Not now" leaves the radio as it is.
+- **Restoring over Bluetooth now switches a UV-Pro to the group the backup came from first**, since a backup holds one group.
+
+## New in 5.73.9
+
+- **Fixed: channels the radio has never used showed as garbled "locked" channels at 1073.7418 MHz.** They now show as (empty) and are used as free channels, so a push no longer skips them and leaves gaps.
+- **Fixed: repeaters were written in the wrong order.** They are now written lowest channel first, in the same order as your list or trip (nearest mile first). Before, the write started after the last used channel and wrapped around.
+- **Trip Planner: W (write to radio) now asks the group and the start channel** the same way the push list does.
+
 ## New in 5.73.8
 
 - **Repeater Trip Planner: read a radio over Bluetooth.** The CHIRP file menu has a new choice, "Read it from the radio over Bluetooth (channels and groups)". It connects to your radio (UV-Pro, Baofeng Mini), reads the channels and, for radios with groups, every group, and builds the trip around what is already in the radio. A radio you haven't used before is backed up in full the first time (every group) under `~/gobag/radio-backups`, and a CHIRP CSV of what was read is saved under `~/gobag/radio-reads`. For a radio with groups you pick which group the trip is for. Experimental.

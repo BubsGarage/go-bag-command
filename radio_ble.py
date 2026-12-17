@@ -391,8 +391,13 @@ class Channel:
         b = (s or "").strip().encode("utf-8")[:10]
         self.name_bytes = b + bytes(10 - len(b))
 
+    @property
+    def blank(self) -> bool:
+        """Never programmed: the radio's erased flash reads as all ones (rx 1073.7418 MHz, flags all set, garbage name)."""
+        return self.rx_hz == 0x3FFFFFFF
+
     def is_empty(self) -> bool:
-        return self.rx_hz == 0
+        return self.rx_hz == 0 or self.blank
 
     def power(self) -> str:
         return "H" if self.max_power else "M" if self.med_power else "L"
@@ -1039,7 +1044,7 @@ class Session:
         if not self.last.encoder_good():
             raise RadioError("encoder check failed on this read (%d/%d): nothing written"
                              % (self.last.encoder_ok, len(self.last.channels)))
-        locked = {c.id for c in self.last.channels if c.fixed_freq}
+        locked = {c.id for c in self.last.channels if c.fixed_freq and not c.blank}      # a never-used slot reads as all ones, flags included: it is free, not locked
         todo = [c for c in channels if c.id not in locked]
         for n, c in enumerate(todo, 1):
             progress("Writing CH %d %s (%d/%d)..." % (c.id + 1, c.name(), n, len(todo)))
@@ -1122,7 +1127,7 @@ def gbc_radio(res: ReadResult, model: str = "") -> dict:
     for c in res.channels:
         n = c.id + 1
         if c.is_empty():
-            if not c.fixed_freq:
+            if not c.fixed_freq or c.blank:
                 free.append(n)
             continue
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.8 - installer (public edition)
+# Go Bag Command 5.73.10 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.8"; exit 0;;
+    --version) echo "Go Bag Command 5.73.10"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.8 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.10 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.8"
+VERSION = "5.73.10"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.10", [
+        "Repeater Trip Planner: when you mark a trip done (C), a menu offers to put the radio back the way it was before the trip, over Bluetooth (from the backup made just before the trip was written, in the same group) or by opening the original file in CHIRP. 'Not now' leaves the radio as it is. Restoring over Bluetooth also switches a UV-Pro to the group the backup came from first."]),
+    ("5.73.9", [
+        "Bluetooth Radio Programmer, two fixes. (1) Channels the radio has never used (erased, they read as 1073.7418 MHz with a garbled name and 'locked') now show as (empty) and are used as free channels, so a push no longer skips them and leaves gaps. (2) Repeaters are written in order, lowest channel first, in the same order as your list or trip (nearest mile first). Before, they started after the last used channel and wrapped around, which scrambled the order. The Trip Planner's W key (write to radio) now asks the group and start channel the same way the push list does."]),
     ("5.73.8", [
         "Repeater Trip Planner: the 'CHIRP file for your radio' menu has a new choice, 'Read it from the radio over Bluetooth'. It finds and connects to your radio (UV-Pro, Baofeng Mini), reads the channels and, for radios with groups, every group, and builds the trip around what is already in the radio. A radio you haven't used before is backed up in full the first time (every group), saved under ~/gobag/radio-backups, and a CHIRP CSV of what was read is saved under ~/gobag/radio-reads. For a radio with groups you pick which group the trip is for. Experimental."]),
     ("5.73.7", [
@@ -12528,6 +12532,52 @@ class TripScreens:
     def _ask(self, title, initial="", maxlen=70):
         return self._prompt(title, initial, maxlen, None, False)
 
+    def _trip_restore_offer(self, tr):
+        """A trip was just marked done: offer to put the radio back how it was before the trip (Bluetooth backup, or the original file in CHIRP)."""
+        prof = trip_prof(tr)
+        orig = os.path.expanduser(prof.get("file") or "")
+        have_orig = bool(orig) and os.path.exists(orig)
+        bk = tr.get("radio_backup") or ""
+        bk = bk if bk and os.path.exists(bk) else ""
+        chirp = HOME + "/.local/bin/chirp"
+        opts, acts = [], []
+        if bk:
+            opts.append("Put the radio back over Bluetooth (backup from just before this trip was written)")
+            acts.append("bt")
+        elif glob.glob(RADIO_BACKUPS + "/*.json"):
+            opts.append("Put the radio back over Bluetooth (choose a backup)")
+            acts.append("bt")
+        if have_orig:
+            opts.append("Open the original file in CHIRP (%s)" % os.path.basename(orig))
+            acts.append("chirp")
+        if not opts:
+            return
+        opts.append("Not now - leave the radio as it is")
+        i = self._menu("%s IS DONE. PUT THE RADIO BACK?" % tr["name"].upper(), opts, 0,
+                       "The trip repeaters are still in the radio until you do. Backups are in %s." % RADIO_BACKUPS.replace(HOME, "~"))
+        if i is None or i >= len(acts):
+            return
+        if acts[i] == "bt":
+            rb, why = rp_module()
+            if rb is None:
+                self._view_text("PUT THE RADIO BACK", why)
+                return
+            self._rp_restore(rb, pre=bk or None)
+            self.scr.timeout(1000)
+        else:
+            if not os.path.exists(chirp):
+                self._view_text("CHIRP", "CHIRP isn't installed here (%s). Run the installer to add it." % chirp.replace(HOME, "~"))
+                return
+            try:
+                subprocess.Popen([chirp, orig], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except OSError as ex:
+                self._view_text("CHIRP", "Couldn't start CHIRP: %s" % ex)
+                return
+            how = ("In CHIRP: Radio > Upload To Radio." if orig.lower().endswith(".img") else
+                   "That file is a CSV list. In CHIRP, download your radio first (Radio > Download From Radio), then copy the rows you want from this file into it,\n"
+                   "and Radio > Upload To Radio. (Over Bluetooth, the backup restore above puts back exactly what was there.)")
+            self._view_text("CHIRP OPENED", "Opened %s in CHIRP.\n\n%s" % (orig.replace(HOME, "~"), how))
+
     def trip_screen(self):
         scr = self.scr
         scr.timeout(1000)
@@ -12599,6 +12649,9 @@ class TripScreens:
                             tr["done"] = 0 if tr.get("done") else time.time()
                             _atomic_write(TRIPS + "/" + tr["slug"] + ".json", json.dumps(tr, indent=1))
                             note = "%s marked %s" % (tr["name"], "done" if tr["done"] else "not done")
+                            if tr["done"]:
+                                self._trip_restore_offer(tr)
+                                scr.timeout(1000)
                         else:
                             ok = self._ask("Delete %s? Type YES" % tr["name"], "", 5)
                             note = trip_delete(tr) if ok and ok.upper() == "YES" else "Not deleted"
@@ -12870,7 +12923,7 @@ class TripScreens:
         self._rp_img = None
         if first:
             save_settings(prog_seen=seen + [addr])
-        free = sum(1 for c in res.channels if c.is_empty() and not c.fixed_freq)
+        free = sum(1 for c in res.channels if c.is_empty() and (not c.fixed_freq or c.blank))
         return "%s%s: %d channels in use, %d free%s. %sBackup%s saved in %s." % (
             out["model"], (" group %d" % (grp + 1)) if n > 1 else "", used, free, (", %d groups read" % n) if n > 1 else "",
             "First connection to this radio: " if first else "", "s" if len(out["paths"]) > 1 else "", RADIO_BACKUPS.replace(HOME, "~"))
@@ -20079,7 +20132,14 @@ def rp_push_plan(rb, sess, res, entries, start, power, progress):
     """Writes the push list into EMPTY channels only: from channel number `start` up (1-based), or after the last used channel when start is None.
     Never overwrites a channel that already holds something. Ones the radio can't tune are left out."""
     radio = rb.gbc_radio(res)
-    slots = [n for n in radio["free"] if n >= start] if start else rb.gbc_new_slots(radio)
+    free = sorted(radio["free"])
+    count = sum(1 for e in entries if not e.get("in_radio") and e.get("keep", True))
+    if start:
+        slots = [n for n in free if n >= start]
+    else:
+        last = max([c["n"] for c in radio["channels"]] or [0])
+        after = [n for n in free if n > last]
+        slots = after if len(after) >= count else free          # always lowest channel first, so the order matches the list
     todo, skipped, nofit = [], 0, 0
     for e in entries:
         if e.get("in_radio") or not e.get("keep", True):
@@ -20186,7 +20246,7 @@ def rp_ch_line(rb, c):
         return "%4d  (empty)" % (c.id + 1)
     tone = rb.sub_audio(c.tx_sub) or rb.sub_audio(c.rx_sub)
     return "%4d  %-10s %9.4f %+8.3f  %-6s %s" % (c.id + 1, c.name()[:10], c.rx_hz / 1e6, ((c.rx_hz if c.tx_disable else c.tx_hz) - c.rx_hz) / 1e6, tone,
-                                                 ("locked" if c.fixed_freq else "") + (" receive-only" if c.tx_disable and not c.fixed_freq else ""))
+                                                 ("locked" if c.fixed_freq and not c.is_empty() else "") + (" receive-only" if c.tx_disable and not c.fixed_freq else ""))
 
 
 def rp_channel_lines(rb, res):
@@ -20786,7 +20846,7 @@ class RadioProgScreens:
         def on_key(ch, sel, st):
             k = chr(ch).lower() if 0 < ch < 256 else ""
             if ch in (10, 13):
-                if res.channels[sel].fixed_freq:
+                if res.channels[sel].fixed_freq and not res.channels[sel].is_empty():
                     st["note"] = "A locked channel can't be used."
                     return None
                 S["out"] = ("at", sel + 1)
@@ -20799,10 +20859,14 @@ class RadioProgScreens:
                           on_key, first, "  CH  name        receive   offset  tone")
         return S["out"]
 
-    def _rp_push_now(self, rb):
-        lst = rp_push_load()
-        if not lst:
-            self._view_text("PUSH TO THE RADIO", "Your push list is empty. Use Find repeaters and tick some, or add your own.")
+    def _rp_push_now(self, rb, entries=None, trip_rec=None):
+        """Writes the push list (or, from the Trip Planner, the trip's new repeaters in trip order) into the radio."""
+        trip = entries is not None
+        lst = entries if trip else rp_push_load()
+        count = sum(1 for e in lst if not e.get("in_radio") and e.get("keep", True)) if trip else len(lst)
+        if not count:
+            self._view_text("PUSH TO THE RADIO", "Nothing new to write: every repeater here is already in your radio, or skipped." if trip else
+                            "Your push list is empty. Use Find repeaters and tick some, or add your own.")
             return
         d = self._rp_load(rb)
         if not d:
@@ -20817,16 +20881,18 @@ class RadioProgScreens:
             res = d["res"]
             group = res.group
         extra = "  The radio will restart afterwards." if "mini" in d["model"].lower() else ""
-        pick = self._rp_pick_start(rb, d, len(lst))
+        pick = self._rp_pick_start(rb, d, count)
         if not pick:
             return
         start = pick[1]
-        a = self._ask("Write %d repeaters into %s%s%s? Type YES" % (len(lst), name or "the radio", (" group %d" % (group + 1)) if group is not None else "",
+        a = self._ask("Write %d repeaters into %s%s%s? Type YES" % (count, name or "the radio", (" group %d" % (group + 1)) if group is not None else "",
                                                                  (", starting at channel %d" % start) if start else ""), "", 5)
         if not a or a.upper() != "YES":
             return
         if extra:
             self._view_text("BEFORE IT STARTS", "The Baofeng Mini takes the whole upload at once (about a minute), then restarts by itself and drops Bluetooth. That's normal.\nA backup of the radio is saved first.")
+
+        S_bk = {}
 
         def job(p):
             link, sess = rp_open(rb, addr, name, p)
@@ -20837,6 +20903,7 @@ class RadioProgScreens:
                         raise rb.RadioError("the radio didn't switch to group %d" % (group + 1))
                 cur = sess.read_all(p)
                 path = rp_backup(sess)
+                S_bk["path"] = path
                 msg = rp_push_plan(rb, sess, cur, lst, start, "H", p)
                 return msg + "\n\nBackup of the radio before this: %s" % path.replace(HOME, "~")
             finally:
@@ -20845,6 +20912,15 @@ class RadioProgScreens:
         self._rp_img = None
         if err:
             self._view_text("PUSH FAILED", err)
+        elif trip:
+            if trip_rec is not None and S_bk.get("path"):                 # remember what to restore when the trip is done
+                trip_rec.update(radio_backup=S_bk["path"], radio_addr=addr, radio_group=group)
+                if trip_rec.get("slug"):
+                    try:
+                        _atomic_write(TRIPS + "/" + trip_rec["slug"] + ".json", json.dumps(trip_rec, indent=1))
+                    except OSError as ex:
+                        rp_log("could not save the trip's backup note: %s" % ex)
+            self._view_text("DONE", msg + ("\n\nWhen the trip is done, mark it done (C) and you can put the radio back." if S_bk.get("path") else ""))
         else:
             a = self._ask("Done. Clear the push list now? Type YES (anything else keeps it)", "", 5)
             if a and a.upper() == "YES":
@@ -20898,7 +20974,7 @@ class RadioProgScreens:
             return [c for c in S["work"] if c.encode() != S["orig"].get(c.id)]
 
         def locked(c):
-            return c.fixed_freq
+            return c.fixed_freq and not c.is_empty()
 
         def get_rows():
             n = len(changed())
@@ -21082,18 +21158,21 @@ class RadioProgScreens:
         elif i == 2:
             self._view_text("BACKUPS", "Backups are in %s\n\nOne is saved every time the radio is read or written, with the time in the file name." % RADIO_BACKUPS.replace(HOME, "~"))
 
-    def _rp_restore(self, rb):
+    def _rp_restore(self, rb, pre=None):
         r = self._rp_need_radio()
         if not r:
             return
         addr, name = r
         files = sorted(glob.glob(RADIO_BACKUPS + "/*.json"), key=os.path.getmtime, reverse=True)[:12]
-        if not files:
-            self._view_text("RESTORE A BACKUP", "There are no backups yet. Reading the radio saves one.\nFolder: %s" % RADIO_BACKUPS.replace(HOME, "~"))
-            return
-        i = self._menu("RESTORE WHICH BACKUP?", [os.path.basename(f) for f in files], 0, "Newest first. A backup of the radio as it is now is saved first.")
-        if i is None:
-            return
+        if pre:
+            files, i = [pre], 0
+        else:
+            if not files:
+                self._view_text("RESTORE A BACKUP", "There are no backups yet. Reading the radio saves one.\nFolder: %s" % RADIO_BACKUPS.replace(HOME, "~"))
+                return
+            i = self._menu("RESTORE WHICH BACKUP?", [os.path.basename(f) for f in files], 0, "Newest first. A backup of the radio as it is now is saved first.")
+            if i is None:
+                return
         a = self._ask("Put %s back into %s? Type YES" % (os.path.basename(files[i])[:40], name or "the radio"), "", 5)
         if not a or a.upper() != "YES":
             return
@@ -21102,7 +21181,13 @@ class RadioProgScreens:
             text = open(files[i], encoding="utf-8").read()
             link, sess = rp_open(rb, addr, name, p)
             try:
-                sess.read_all(p)
+                cur = sess.read_all(p)
+                want = ((json.loads(text).get("radio") or {}).get("current_group") or 0) - 1
+                if want >= 0 and cur.info.region_count > 1 and cur.group != want:        # a backup holds one group: go to it first
+                    p("Switching the radio to group %d (the one this backup came from)..." % (want + 1))
+                    if not sess.switch_group(want):
+                        raise rb.RadioError("the radio didn't switch to group %d" % (want + 1))
+                    sess.read_all(p)
                 path = rp_backup(sess, "before-restore")
                 return sess.restore(text, p) + "\n\nBackup of the radio before this: %s" % path.replace(HOME, "~")
             finally:
@@ -21113,35 +21198,13 @@ class RadioProgScreens:
 
     # ---------------------------------------------------------------- the Trip Planner's W key
     def _trip_to_radio(self, trip):
-        """Trip planner: write this trip's new repeaters into the radio over Bluetooth."""
+        """Trip planner: write this trip's new repeaters into the radio over Bluetooth, in trip order (asks the group and start channel)."""
         rb, why = rp_module()
         if rb is None:
             self._view_text("WRITE TO RADIO", why)
             return
-        new = [e for e in trip["entries"] if not e["in_radio"] and e.get("keep", True)]
-        if not new:
-            self._view_text("WRITE TO RADIO", "Nothing new to write: every repeater here is already in your radio, or skipped.")
-            return
-        r = self._rp_need_radio()
-        if not r:
-            return
-        addr, name = r
-        a = self._ask("Write up to %d new repeaters into %s over Bluetooth? (experimental) Type YES" % (len(new), name or "the radio"), "", 5)
-        if not a or a.upper() != "YES":
-            return
-
-        def job(p):
-            link, sess = rp_open(rb, addr, name, p)
-            try:
-                sess.read_all(p)
-                path = rp_backup(sess)
-                msg = rb.gbc_push_plan(_CachedRead(sess), trip["entries"], power="H", progress=p)
-                return msg + "\n\nBackup of the radio before this: %s\n(Restore it from PLANNING > Bluetooth Radio Programmer > Backup and restore.)" % path.replace(HOME, "~")
-            finally:
-                rp_close(link)
-        msg, err = self._rp_run("WRITING THE TRIP TO THE RADIO", job)
+        self._rp_push_now(rb, trip["entries"], trip_rec=trip)
         self.scr.timeout(1000)
-        self._view_text("WRITE FAILED" if err else "DONE", err or msg)
 
 
 class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
@@ -23556,8 +23619,13 @@ class Channel:
         b = (s or "").strip().encode("utf-8")[:10]
         self.name_bytes = b + bytes(10 - len(b))
 
+    @property
+    def blank(self) -> bool:
+        """Never programmed: the radio's erased flash reads as all ones (rx 1073.7418 MHz, flags all set, garbage name)."""
+        return self.rx_hz == 0x3FFFFFFF
+
     def is_empty(self) -> bool:
-        return self.rx_hz == 0
+        return self.rx_hz == 0 or self.blank
 
     def power(self) -> str:
         return "H" if self.max_power else "M" if self.med_power else "L"
@@ -24204,7 +24272,7 @@ class Session:
         if not self.last.encoder_good():
             raise RadioError("encoder check failed on this read (%d/%d): nothing written"
                              % (self.last.encoder_ok, len(self.last.channels)))
-        locked = {c.id for c in self.last.channels if c.fixed_freq}
+        locked = {c.id for c in self.last.channels if c.fixed_freq and not c.blank}      # a never-used slot reads as all ones, flags included: it is free, not locked
         todo = [c for c in channels if c.id not in locked]
         for n, c in enumerate(todo, 1):
             progress("Writing CH %d %s (%d/%d)..." % (c.id + 1, c.name(), n, len(todo)))
@@ -24287,7 +24355,7 @@ def gbc_radio(res: ReadResult, model: str = "") -> dict:
     for c in res.channels:
         n = c.id + 1
         if c.is_empty():
-            if not c.fixed_freq:
+            if not c.fixed_freq or c.blank:
                 free.append(n)
             continue
 
