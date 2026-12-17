@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.6 - installer (public edition)
+# Go Bag Command 5.73.7 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.6"; exit 0;;
+    --version) echo "Go Bag Command 5.73.7"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.6 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.7 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.6"
+VERSION = "5.73.7"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.7", [
+        "Bluetooth Radio Programmer: pushing now shows the group's channels as a list (like the phone app) and you move to the channel to start at and press Enter, instead of typing a number. Empty channels show as (empty); the repeaters go into empty channels from the one you pick, and nothing already in the radio is overwritten. Press A in the list to start after the last used channel. Picking a different group switches the radio to it first, so the list is that group's channels."]),
     ("5.73.6", [
         "Bluetooth Radio Programmer: the menu now has a link to the Repeater Trip Planner (the same one under PLANNING). Plan a route there, then press W to write its repeaters to your radio over Bluetooth."]),
     ("5.73.5", [
@@ -20634,6 +20636,34 @@ class RadioProgScreens:
                           "     NAME       OUTPUT   OFFSET  TONE      CALL     PLACE")
 
     # ---------------------------------------------------------------- 4. push to the radio
+    def _rp_pick_start(self, rb, d, count):
+        """Shows the channels as a list; the user moves to where the push should start. -> ('at', channel number), ('auto', None) or None."""
+        res = d["res"]
+        radio = rb.gbc_radio(res)
+        slots = rb.gbc_new_slots(radio)
+        first = (slots[0] - 1) if slots else 0
+        S = {"out": None}
+
+        def get_rows():
+            free = len(radio["free"])
+            return [rp_ch_line(rb, c) for c in res.channels], "Move to the channel to start at, then Enter.  %d repeaters to write, %d empty channels in this group" % (count, free)
+
+        def on_key(ch, sel, st):
+            k = chr(ch).lower() if 0 < ch < 256 else ""
+            if ch in (10, 13):
+                if res.channels[sel].fixed_freq:
+                    st["note"] = "A locked channel can't be used."
+                    return None
+                S["out"] = ("at", sel + 1)
+                return "exit"
+            if k == "a":
+                S["out"] = ("auto", None)
+                return "exit"
+            return None
+        self._rp_listview("START AT WHICH CHANNEL?", get_rows, "[Enter] start here  [A] after the last used one  [Esc] cancel  (only EMPTY channels are filled)",
+                          on_key, first, "  CH  name        receive   offset  tone")
+        return S["out"]
+
     def _rp_push_now(self, rb):
         lst = rp_push_load()
         if not lst:
@@ -20646,27 +20676,16 @@ class RadioProgScreens:
         addr, name = r
         group = None
         if res.info.region_count > 1:
-            names = [(res.group_names[g] if g < len(res.group_names) and res.group_names[g] else "Group %d" % (g + 1)) for g in range(res.info.region_count)]
-            opts = ["%d  %s%s" % (g + 1, names[g], "   (radio is on this one)" if g == res.group else "") for g in range(res.info.region_count)]
-            i = self._menu("WHICH GROUP DOES THE RADIO PUT THEM IN?", opts, max(0, res.group), "The UV-Pro keeps its channels in groups. Free channels in the group are used.")
-            if i is None:
+            d = self._rp_pick_group(rb, d, "WHICH GROUP DOES THE RADIO PUT THEM IN?")
+            if not d:
                 return
-            group = i
+            res = d["res"]
+            group = res.group
         extra = "  The radio will restart afterwards." if "mini" in d["model"].lower() else ""
-        free_now = rb.gbc_radio(res)["free"] if group is None or group == res.group else []
-        hint = (" (first free is %d)" % free_now[0]) if free_now else ""
-        sn = self._ask("Start at which channel number%s? Only EMPTY channels from there up are used. Empty = after the last used one" % hint, "", 4)
-        if sn is None:
+        pick = self._rp_pick_start(rb, d, len(lst))
+        if not pick:
             return
-        start = None
-        if sn.strip():
-            try:
-                start = int(sn.strip())
-                if not 1 <= start <= len(res.channels):
-                    raise ValueError
-            except ValueError:
-                self._view_text("START CHANNEL", "That should be a channel number from 1 to %d. Nothing was written." % len(res.channels))
-                return
+        start = pick[1]
         a = self._ask("Write %d repeaters into %s%s%s? Type YES" % (len(lst), name or "the radio", (" group %d" % (group + 1)) if group is not None else "",
                                                                  (", starting at channel %d" % start) if start else ""), "", 5)
         if not a or a.upper() != "YES":

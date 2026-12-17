@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.7
+
+- **Bluetooth Radio Programmer: pick the starting channel from a list.** Pushing now shows the group's channels as a list, like the phone app. Move to the channel to start at and press Enter. Empty channels show as (empty), and the repeaters go into empty channels from the one you pick, so nothing already in the radio is overwritten. Press A to start after the last used channel. Picking a different group switches the radio to it first, so the list is that group's channels.
+
 ## New in 5.73.6
 
 - **Bluetooth Radio Programmer: link to the Repeater Trip Planner.** The menu now opens the same Repeater Trip Planner that is under PLANNING. Plan a route there, then press W to write its repeaters to your radio over Bluetooth.
