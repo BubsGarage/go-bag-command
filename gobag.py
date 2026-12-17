@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.20"
+VERSION = "5.73.22"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,6 +966,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.22", [
+        "Same changes as 5.73.21 (the programmer repairs a refused Bluetooth connection by itself and shows the reason when it can't), re-released under a fresh version number so it publishes cleanly."]),
+    ("5.73.21", [
+        "The Bluetooth Radio Programmer now repairs a refused Bluetooth connection by itself (BleakDBusError, for example after the computer was restarted and its Bluetooth still held an old half-open link to the radio). It disconnects the radio, switches the computer's Bluetooth off and on, looks for the radio again and connects. When Bluetooth still refuses, the screen now shows the reason Bluetooth gave and what to try, instead of only the error's name."]),
     ("5.73.20", [
         "Packet Mode / APRS Mode and the Bluetooth Radio Programmer now take turns with the radio instead of blocking each other. Starting Packet or APRS Mode while the programmer is holding the radio asks the programmer to let go, and it does within a second or two. Using the programmer while Packet or APRS Mode is running asks you first ('Pause it while I program the radio'), then pauses that mode, connects, and Packet / APRS resumes by itself about a minute after you stop programming. While paused it can't hear or send, so an APRS digipeater or iGate goes quiet. The Packet / APRS tab shows PAUSED while it waits. If the programmer program is closed, Packet / APRS resumes by itself."]),
     ("5.73.19", [
@@ -19731,6 +19735,35 @@ def rp_not_found(ex):
     return ex.__class__.__name__ == "BleakDeviceNotFoundError" or "was not found" in str(ex)
 
 
+def rp_dbus(ex):
+    """BlueZ (Linux Bluetooth) refused or aborted the connection."""
+    return "DBus" in ex.__class__.__name__ or "org.bluez" in str(ex)
+
+
+def rp_reason(ex):
+    """The reason Bluetooth gave, short enough for the screen: 'org.bluez.Error.Failed: le-connection-abort-by-local' -> that."""
+    m = re.sub(r"\s+", " ", str(ex)).strip()
+    m = re.sub(r"^\[([^\]]*)\]\s*", r"\1: ", m)               # "[org.bluez.Error.Failed] why" -> "org.bluez.Error.Failed: why"
+    return (m or ex.__class__.__name__)[:110]
+
+
+def rp_bt_recover(addr, progress):
+    """The usual cure for a stuck Bluetooth link to the radio, with no password and nothing deleted: disconnect it, switch the adapter off and on."""
+    bt = shutil.which("bluetoothctl")
+    if not bt:
+        return False
+    progress("Bluetooth refused the connection. Resetting its link to the radio...")
+    for args in (["disconnect", addr], ["power", "off"], ["power", "on"]):
+        try:
+            r = subprocess.run([bt] + args, capture_output=True, text=True, timeout=10)
+            rp_log("bluetoothctl %s -> %s" % (" ".join(args), (r.stdout + r.stderr).strip().replace("\n", " | ")[:200]))
+        except (OSError, subprocess.SubprocessError) as ex:
+            rp_log("bluetoothctl %s failed: %s" % (" ".join(args), ex))
+        threading.Event().wait(1.5 if args[0] == "power" else 0.5)
+    threading.Event().wait(1.5)
+    return True
+
+
 def rp_range_text(nums):
     """[12, 13, 14, 20] -> '12-14, 20'"""
     out, i = [], 0
@@ -19985,10 +20018,14 @@ def _rp_connect(rb, addr, name, progress):
         return link, link.connect(addr, name)
     except Exception as ex:
         _rp_hangup(link)
-        if not rp_not_found(ex):
+        first = ex
+        if not (rp_not_found(ex) or rp_dbus(ex)):
             raise
+    rp_log("first connect failed: %s" % rp_why(first))
+    if rp_dbus(first):
+        rp_bt_recover(addr, progress)
     # Linux forgets a radio a few minutes after it was last seen: look for it again, then connect
-    progress("The computer lost track of the radio. Looking for it again (about 6 seconds)...")
+    progress("Looking for the radio again (about 6 seconds)...")
     try:
         rb.scan(6.0)
     except Exception as ex:
@@ -19998,6 +20035,9 @@ def _rp_connect(rb, addr, name, progress):
         return link, link.connect(addr, name)
     except Exception as ex2:
         _rp_hangup(link)
+        if rp_dbus(ex2):
+            raise rb.RadioError("Bluetooth on this computer refused the connection (%s). Things to try: turn the radio off and on; make sure the phone app and any "
+                                "Packet / APRS tab aren't connected to it; run  sudo systemctl restart bluetooth  and try again." % rp_reason(ex2))
         if rp_not_found(ex2):
             raise rb.RadioError("the radio isn't showing up. Check that its Bluetooth is on, that the phone app (or anything else) isn't connected to it, "
                                 "and that it's awake and close by. Then try again.")
@@ -20187,7 +20227,7 @@ class RadioProgScreens:
                     rp_drop()                    # the next try (or action) connects fresh
                     S["err"] = rp_why(ex)[:200] + rp_bridge_hint()
                     if attempt < 3 and rp_retryable(ex) and not S["cancel"]:
-                        S["msg"] = "The radio dropped the connection (%s). Trying again (%d of 3)..." % (ex.__class__.__name__, attempt + 1)
+                        S["msg"] = "The radio dropped the connection (%s). Trying again (%d of 3)..." % (rp_reason(ex) if rp_dbus(ex) else ex.__class__.__name__, attempt + 1)
                         time.sleep(2.5)
                         continue
                     break

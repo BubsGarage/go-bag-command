@@ -8,6 +8,14 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.22
+
+- **Same changes as 5.73.21, re-released under a fresh version number.** The Bluetooth Radio Programmer repairs a refused Bluetooth connection by itself (BleakDBusError, for example after a restart left an old half-open link to the radio) and shows the reason Bluetooth gave when it still can't connect.
+
+## New in 5.73.21
+
+- **The programmer repairs a refused Bluetooth connection by itself.** When Bluetooth refuses the connection (BleakDBusError, for example after a restart left an old half-open link to the radio), it disconnects the radio, switches the computer's Bluetooth off and on, looks for the radio again and connects. If Bluetooth still refuses, the screen shows the reason Bluetooth gave and what to try, instead of only the error's name.
+
 ## New in 5.73.20
 
 - **Packet / APRS Mode and the Bluetooth Radio Programmer take turns with the radio** instead of blocking each other. Starting Packet or APRS Mode while the programmer is holding the radio asks the programmer to let go (a second or two). Using the programmer while Packet or APRS Mode is running asks you first ("Pause it while I program the radio"), pauses that mode, connects, and Packet / APRS resumes by itself about a minute after you stop programming. While paused it can't hear or send, so an APRS digipeater or iGate goes quiet. The Packet / APRS tab shows PAUSED while it waits, and resumes by itself if the programmer is closed.
