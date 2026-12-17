@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.15 - installer (public edition)
+# Go Bag Command 5.73.18 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.15"; exit 0;;
+    --version) echo "Go Bag Command 5.73.18"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.15 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.18 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.15"
+VERSION = "5.73.18"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,12 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.18", [
+        "Backup and restore > 'Read the radio and save a backup now' now backs up EVERY group when the radio has groups (the UV-Pro has 6), one backup file per group, named with your name plus the group (like UV-PRO 2026-12-17 0937 G2 Repeaters). It shows all the groups' channels in one scrolling list and puts the radio back on the group it was on."]),
+    ("5.73.17", [
+        "Backup and restore > 'Read the radio and save a backup now' now asks what to call the backup. The suggested name is the radio's name with the date and time (like UV-PRO 2026-12-17 0937); press Enter to keep it, or type your own. The name becomes the file name, so it is easy to spot in the restore list. Backups the program makes by itself (before a push, before a restore) are still named automatically."]),
+    ("5.73.16", [
+        "You can cancel the Bluetooth 'please wait' screens: press Esc while it is connecting, looking for the radio, reading or writing. It stops at once, lets go of the radio and takes you back. If you cancel in the middle of writing channels to the radio, use Backup and restore to put it back."]),
     ("5.73.15", [
         "Bluetooth Radio Programmer menu cleaned up: items are grouped under headings in the order you use them (radio, get repeaters, send, edit the radio, safety), numbered 1-8 so a number key jumps straight there, and the radio shows as a status line at the top. 'Push list' and 'Push the list to the radio' became one item, 'Review and send to radio' (press P in it to send). 'Groups' is now inside 'Channels and groups'.",
         "The radio stays connected between actions: after the first connection, reading, pushing, switching groups, backups and restores reuse the open link instead of reconnecting each time. It closes by itself after 10 minutes of not being used, when you pick 'Disconnect' in item 1, or when you quit. If the radio turns off or goes out of range, the next action reconnects by itself."]),
@@ -20318,6 +20324,21 @@ def rp_backup(sess, tag=""):
     return path
 
 
+def rp_rename_backup(path, label):
+    """Gives a saved backup file the name the person typed (letters, numbers, spaces, - and _). -> the new path (the old one if nothing to do)."""
+    slug = re.sub(r"[^A-Za-z0-9_-]+", "-", (label or "").strip()).strip("-")[:60]
+    if not slug:
+        return path
+    new, n = "%s/%s.json" % (os.path.dirname(path), slug), 1
+    if new == path:
+        return path
+    while os.path.exists(new):                   # never overwrite another backup
+        n += 1
+        new = "%s/%s-%d.json" % (os.path.dirname(path), slug, n)
+    os.rename(path, new)
+    return new
+
+
 def rp_ch_line(rb, c):
     if c.is_empty():
         return "%4d  (empty)" % (c.id + 1)
@@ -20449,10 +20470,14 @@ class RadioProgScreens:
         """Runs fn(progress) off the screen thread and shows what it reports. A radio that hangs up right after connecting is tried
         again (up to 3 times). -> (result, error text)"""
         scr = self.scr
-        S = {"msg": "Starting...", "done": False, "res": None, "err": ""}
+        S = {"msg": "Starting...", "done": False, "res": None, "err": "", "cancel": False}
+        self._rp_gen = getattr(self, "_rp_gen", 0) + 1
+        gen = self._rp_gen
 
         def run():
             for attempt in (1, 2, 3):
+                if S["cancel"]:
+                    break
                 try:
                     S["res"] = fn(lambda m: S.__setitem__("msg", str(m)))
                     S["err"] = ""
@@ -20465,12 +20490,14 @@ class RadioProgScreens:
                     rp_log("%s (try %d): %s\n%s" % (title, attempt, rp_why(ex), traceback.format_exc()))
                     rp_drop()                    # the next try (or action) connects fresh
                     S["err"] = rp_why(ex)[:200] + rp_bridge_hint()
-                    if attempt < 3 and rp_retryable(ex):
+                    if attempt < 3 and rp_retryable(ex) and not S["cancel"]:
                         S["msg"] = "The radio dropped the connection (%s). Trying again (%d of 3)..." % (ex.__class__.__name__, attempt + 1)
                         time.sleep(2.5)
                         continue
                     break
             S["done"] = True
+            if S["cancel"] and getattr(self, "_rp_gen", 0) == gen:
+                rp_drop()                        # it finished after being cancelled: don't leave a connection open
         threading.Thread(target=run, daemon=True).start()
         t0 = time.time()
         scr.timeout(300)
@@ -20482,8 +20509,16 @@ class RadioProgScreens:
             self.put(1, max(1, (w - len(t)) // 2), t[: w - 2], self.cp(13) | curses.A_BOLD)
             self.put(4, 4, S["msg"][: w - 8], self.cp(9) | curses.A_BOLD)
             self.put(6, 4, ("Please wait (%d s). Don't turn the radio off or move out of range." % (time.time() - t0))[: w - 8], self.cp(11))
+            f = "Esc = cancel"
+            self.put(h - 2, (w - len(f)) // 2, f, self.cp(10) | curses.A_BOLD)
             scr.refresh()
-            scr.getch()
+            if scr.getch() == 27 and not S["done"]:
+                S["cancel"] = True
+                rp_log("%s: cancelled from the keyboard" % title)
+                rp_drop()                        # closing the link ends whatever the radio was doing
+                scr.timeout(-1)
+                self.repaint = True
+                return None, "Cancelled."
         scr.timeout(-1)
         self.repaint = True
         return S["res"], S["err"]
@@ -21307,12 +21342,72 @@ class RadioProgScreens:
                 self._rp_img = dict(getattr(self, "_rp_img", None) or d, res=new)
 
     # ---------------------------------------------------------------- 7. backups
+    def _rp_backup_now(self, rb):
+        """Reads the radio (every group, if it has groups), saves one backup per group, asks for a name, and shows what was saved."""
+        r = self._rp_need_radio()
+        if not r:
+            return
+        addr, name = r
+
+        def job(p):
+            link, sess = rp_open(rb, addr, name, p)
+            try:
+                res = sess.read_all(p)
+                start, n = res.group, res.info.region_count
+                reads, paths = {start: res}, {start: rp_backup(sess, ("g%d" % (start + 1)) if n > 1 else "")}
+                if n > 1:
+                    try:
+                        for g in range(n):
+                            if g == start:
+                                continue
+                            p("Reading group %d of %d..." % (g + 1, n))
+                            if not sess.switch_group(g):
+                                raise rb.RadioError("the radio didn't switch to group %d" % (g + 1))
+                            reads[g] = sess.read_all(p)
+                            paths[g] = rp_backup(sess, "g%d" % (g + 1))
+                    finally:
+                        if sess.last is not None and getattr(sess.last, "group", start) != start:
+                            p("Putting the radio back on group %d..." % (start + 1))
+                            try:
+                                sess.switch_group(start)
+                            except Exception as ex:
+                                rp_log("could not switch back to the first group: %s" % rp_why(ex))
+                return dict(model=sess.model, reads=reads, start=start, paths=paths)
+            finally:
+                rp_close(link)
+        out, err = self._rp_run("BACKING UP THE RADIO", job)
+        if err:
+            self._view_text("COULDN'T READ THE RADIO", err)
+            return
+        reads, start, paths = out["reads"], out["start"], out["paths"]
+        res0 = reads[start]
+        n = res0.info.region_count
+        self._rp_img = dict(model=out["model"], res=res0, path=paths[start], addr=addr)
+        nm = self._ask("Name this backup (Enter = keep the suggested name)", "%s %s" % (out["model"], time.strftime("%Y-%m-%d %H%M")), 60)
+        if nm is not None and nm.strip():
+            for g in sorted(paths):
+                gname = (res0.group_names[g] if g < len(res0.group_names) and res0.group_names[g] else "") if n > 1 else ""
+                try:
+                    paths[g] = rp_rename_backup(paths[g], ("%s G%d %s" % (nm.strip(), g + 1, gname) if n > 1 else nm).strip())
+                except OSError as ex:
+                    rp_log("couldn't rename the backup: %s" % ex)
+        if n <= 1:
+            self._view_text("BACKUP SAVED", "Radio: %s\nBackup: %s\n\n%s" % (out["model"], paths[start].replace(HOME, "~"), "\n".join(rp_channel_lines(rb, res0))))
+            return
+        lines = []
+        for g in range(n):
+            gname = (res0.group_names[g] if g < len(res0.group_names) and res0.group_names[g] else "Group %d" % (g + 1))
+            lines.append("GROUP %d: %s%s" % (g + 1, gname, "   (the radio is on this one)" if g == start else ""))
+            lines.append("    saved as %s" % os.path.basename(paths[g]))
+            lines += ["  " + x for x in rp_channel_lines(rb, reads[g])]
+            lines.append("")
+        self._rp_listview("BACKUP SAVED  (%d groups)" % n, lambda: (lines, "%s: all %d groups saved in %s   (Up/Down to scroll)" % (out["model"], n, RADIO_BACKUPS.replace(HOME, "~"))),
+                          "[Esc] back", lambda ch, sel, st: None, 0)
+
     def _rp_backups(self, rb):
         i = self._menu("BACKUP AND RESTORE", ["Read the radio and save a backup now", "Restore a backup into the radio", "Where the backups are kept"], 0)
         if i == 0:
-            d = self._rp_load(rb, force=True)
-            if d:
-                self._view_text("BACKUP SAVED", "Radio: %s\nBackup: %s\n\n%s" % (d["model"], d["path"].replace(HOME, "~"), "\n".join(rp_channel_lines(rb, d["res"]))))
+            self._rp_backup_now(rb)
         elif i == 1:
             self._rp_restore(rb)
         elif i == 2:

@@ -8,6 +8,18 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.18
+
+- **Backups cover every group.** Backup and restore > "Read the radio and save a backup now" now backs up every group when the radio has groups (the UV-Pro has 6), one backup file per group, named with your name plus the group (like `UV-PRO 2026-12-17 0937 G2 Repeaters`). It shows all the groups' channels in one scrolling list and puts the radio back on the group it was on.
+
+## New in 5.73.17
+
+- **Name your backups.** Backup and restore > "Read the radio and save a backup now" asks what to call the backup. The suggested name is the radio's name with the date and time (like `UV-PRO 2026-12-17 0937`); press Enter to keep it or type your own. The name becomes the file name, so it is easy to find in the restore list. Backups the program makes by itself (before a push or a restore) are still named automatically.
+
+## New in 5.73.16
+
+- **You can cancel the Bluetooth "please wait" screens.** Press Esc while it is connecting, looking for the radio, reading or writing. It stops at once, lets go of the radio and takes you back. If you cancel in the middle of writing channels, use Backup and restore to put the radio back.
+
 ## New in 5.73.15
 
 - **Cleaner Bluetooth Radio Programmer menu.** Items are grouped under headings in the order you use them (radio, get repeaters, send, edit the radio, safety), numbered 1-8 so a number key jumps straight there, and the radio shows as a status line at the top. "Push list" and "Push the list to the radio" became one item, **Review and send to radio** (press P in it to send). **Groups** moved inside **Channels and groups**.
