@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.11 - installer (public edition)
+# Go Bag Command 5.73.12 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.11"; exit 0;;
+    --version) echo "Go Bag Command 5.73.12"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.11 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.12 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.11"
+VERSION = "5.73.12"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.12", [
+        "Fixed: restoring a backup could still stop at an unused channel that had leftover junk in it (for example 'CH 4: tx 4.7186 -> 0.0000'). The radio saves every empty channel as all zeros, so restore now writes every empty channel as all zeros, whatever was left in the backup. Run the restore again: it continues where it stopped."]),
     ("5.73.11", [
         "Fixed: restoring a backup could stop at an unused channel with 'rx 1073.7418 -> 0.0000'. A never-used channel is stored in a backup as erased flash, but the radio saves a written one as plain empty, so the check after the write failed. Restore now writes empty channels as empty and skips channels that already match, which also makes a restore much faster. If a restore stopped part-way, run it again: it continues where it stopped."]),
     ("5.73.10", [
@@ -24330,8 +24332,8 @@ class Session:
         cur = {c.id: c for c in self.read_all(progress).channels}
         todo = []
         for c in chans:
-            if c.blank:
-                c.clear()                 # a never-used slot is erased flash in a backup, but the radio stores a written one as plain empty
+            if c.is_empty():
+                c.clear()                 # an unused slot can hold leftovers (erased flash, stray bits) in a backup, but the radio stores every empty channel as all zeros
             o = cur.get(c.id)
             if o is not None and ((o.is_empty() and c.is_empty()) or c.same_settings(o)):
                 continue                  # already the way the backup has it

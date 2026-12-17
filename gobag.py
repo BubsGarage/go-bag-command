@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.11"
+VERSION = "5.73.12"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,6 +966,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.12", [
+        "Fixed: restoring a backup could still stop at an unused channel that had leftover junk in it (for example 'CH 4: tx 4.7186 -> 0.0000'). The radio saves every empty channel as all zeros, so restore now writes every empty channel as all zeros, whatever was left in the backup. Run the restore again: it continues where it stopped."]),
     ("5.73.11", [
         "Fixed: restoring a backup could stop at an unused channel with 'rx 1073.7418 -> 0.0000'. A never-used channel is stored in a backup as erased flash, but the radio saves a written one as plain empty, so the check after the write failed. Restore now writes empty channels as empty and skips channels that already match, which also makes a restore much faster. If a restore stopped part-way, run it again: it continues where it stopped."]),
     ("5.73.10", [

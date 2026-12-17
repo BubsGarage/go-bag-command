@@ -1100,8 +1100,8 @@ class Session:
         cur = {c.id: c for c in self.read_all(progress).channels}
         todo = []
         for c in chans:
-            if c.blank:
-                c.clear()                 # a never-used slot is erased flash in a backup, but the radio stores a written one as plain empty
+            if c.is_empty():
+                c.clear()                 # an unused slot can hold leftovers (erased flash, stray bits) in a backup, but the radio stores every empty channel as all zeros
             o = cur.get(c.id)
             if o is not None and ((o.is_empty() and c.is_empty()) or c.same_settings(o)):
                 continue                  # already the way the backup has it
