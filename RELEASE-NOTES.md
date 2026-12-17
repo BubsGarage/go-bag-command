@@ -8,6 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.15
+
+- **Cleaner Bluetooth Radio Programmer menu.** Items are grouped under headings in the order you use them (radio, get repeaters, send, edit the radio, safety), numbered 1-8 so a number key jumps straight there, and the radio shows as a status line at the top. "Push list" and "Push the list to the radio" became one item, **Review and send to radio** (press P in it to send). **Groups** moved inside **Channels and groups**.
+- **The radio stays connected between actions.** After the first connection, reads, pushes, group switches, backups and restores reuse the open link instead of reconnecting every time. It closes by itself after 10 minutes unused, when you pick Disconnect in item 1, or when you quit. If the radio turns off or goes out of range, the next action reconnects by itself. (The Baofeng Mini restarts after an upload, so it still connects fresh each time.)
+
 ## New in 5.73.14
 
 - **Fixed for good: restoring a backup stopped one unused channel at a time** on junk left in the radio's unused slots (stray values like `rx 2.2938 -> 0.0000`). Restore now uses the radio's own rule: a channel whose receive frequency is not inside one of the radio's bands is not a real channel, so it is written as empty, and the radio saving such a slot as empty is accepted. Run the restore again: it continues where it stopped.
