@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.19
+
+- **One Esc hint, not two.** The Bluetooth Radio Programmer lists (backup saved, channels, push list, my repeaters) showed both "[Esc] back" and "[Esc] menu". Esc goes back one step there, so that is now the only Esc hint shown.
+
 ## New in 5.73.18
 
 - **Backups cover every group.** Backup and restore > "Read the radio and save a backup now" now backs up every group when the radio has groups (the UV-Pro has 6), one backup file per group, named with your name plus the group (like `UV-PRO 2026-12-17 0937 G2 Repeaters`). It shows all the groups' channels in one scrolling list and puts the radio back on the group it was on.

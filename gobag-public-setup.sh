@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.18 - installer (public edition)
+# Go Bag Command 5.73.19 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.18"; exit 0;;
+    --version) echo "Go Bag Command 5.73.19"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.18 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.19 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.18"
+VERSION = "5.73.19"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.19", [
+        "Fixed the confusing footer on the Bluetooth Radio Programmer lists (backup saved, channels, push list, my repeaters): it showed two Esc hints, '[Esc] back' and '[Esc] menu'. Esc goes back one step there, so that is now the only Esc hint shown."]),
     ("5.73.18", [
         "Backup and restore > 'Read the radio and save a backup now' now backs up EVERY group when the radio has groups (the UV-Pro has 6), one backup file per group, named with your name plus the group (like UV-PRO 2026-12-17 0937 G2 Repeaters). It shows all the groups' channels in one scrolling list and puts the radio back on the group it was on."]),
     ("5.73.17", [
@@ -20554,7 +20556,10 @@ class RadioProgScreens:
                 self.put(5, 5, st.get("empty") or "Nothing here yet.", self.cp(10))
             if st["note"]:
                 self.put(h - 4, 3, st["note"][: w - 6], self.cp(17) | curses.A_BOLD)
-            self.screen_footer(footer)
+            f = footer if "[Esc]" in footer else footer + "   [Esc] back"     # Esc goes back one step here, so don't add the tab bar's "[Esc] menu"
+            if len(f) > w - 2:
+                f = footer
+            self.put(h - 2, max(1, (w - len(f)) // 2), f[: w - 2], self.cp(10) | curses.A_BOLD)
             scr.refresh()
             ch = scr.getch()
             st["note"] = ""
@@ -21402,7 +21407,7 @@ class RadioProgScreens:
             lines += ["  " + x for x in rp_channel_lines(rb, reads[g])]
             lines.append("")
         self._rp_listview("BACKUP SAVED  (%d groups)" % n, lambda: (lines, "%s: all %d groups saved in %s   (Up/Down to scroll)" % (out["model"], n, RADIO_BACKUPS.replace(HOME, "~"))),
-                          "[Esc] back", lambda ch, sel, st: None, 0)
+                          "Up/Down/PgUp/PgDn scroll   [Esc] back", lambda ch, sel, st: None, 0)
 
     def _rp_backups(self, rb):
         i = self._menu("BACKUP AND RESTORE", ["Read the radio and save a backup now", "Restore a backup into the radio", "Where the backups are kept"], 0)
