@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.11
+
+- **Fixed: restoring a backup could stop at an unused channel** with `rx 1073.7418 -> 0.0000`. A never-used channel is stored in a backup as erased flash, but the radio saves a written one as plain empty, so the check after the write failed. Restore now writes empty channels as empty and skips channels that already match, which also makes it much faster. If a restore stopped part-way, run it again: it continues where it stopped.
+
 ## New in 5.73.10
 
 - **Repeater Trip Planner: put the radio back when a trip is done.** When you mark a trip done (C), a menu offers to restore the radio to how it was before the trip, over Bluetooth (from the backup made just before the trip was written) or by opening the original file in CHIRP. "Not now" leaves the radio as it is.

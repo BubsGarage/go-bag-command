@@ -1097,8 +1097,18 @@ class Session:
         """Puts back every channel from a backup (this app's or PocketRepeater's)."""
         data = json.loads(backup_text)
         chans = [Channel.decode(bytes.fromhex(c["raw"])) for c in data["channels"]]
-        self.read_all(progress)
-        return self.write_channels(chans, progress)
+        cur = {c.id: c for c in self.read_all(progress).channels}
+        todo = []
+        for c in chans:
+            if c.blank:
+                c.clear()                 # a never-used slot is erased flash in a backup, but the radio stores a written one as plain empty
+            o = cur.get(c.id)
+            if o is not None and ((o.is_empty() and c.is_empty()) or c.same_settings(o)):
+                continue                  # already the way the backup has it
+            todo.append(c)
+        if not todo:
+            return "Nothing to restore: the radio already matches this backup"
+        return self.write_channels(todo, progress)
 
 
 def repeater_channel(cid: int, out_mhz: float, offset_mhz: float, tone=None, name: str = "",
