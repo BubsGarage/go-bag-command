@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.8
+
+- **Repeater Trip Planner: read a radio over Bluetooth.** The CHIRP file menu has a new choice, "Read it from the radio over Bluetooth (channels and groups)". It connects to your radio (UV-Pro, Baofeng Mini), reads the channels and, for radios with groups, every group, and builds the trip around what is already in the radio. A radio you haven't used before is backed up in full the first time (every group) under `~/gobag/radio-backups`, and a CHIRP CSV of what was read is saved under `~/gobag/radio-reads`. For a radio with groups you pick which group the trip is for. Experimental.
+
 ## New in 5.73.7
 
 - **Bluetooth Radio Programmer: pick the starting channel from a list.** Pushing now shows the group's channels as a list, like the phone app. Move to the channel to start at and press Enter. Empty channels show as (empty), and the repeaters go into empty channels from the one you pick, so nothing already in the radio is overwritten. Press A to start after the last used channel. Picking a different group switches the radio to it first, so the list is that group's channels.

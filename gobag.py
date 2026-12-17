@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.7"
+VERSION = "5.73.8"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,6 +966,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.8", [
+        "Repeater Trip Planner: the 'CHIRP file for your radio' menu has a new choice, 'Read it from the radio over Bluetooth'. It finds and connects to your radio (UV-Pro, Baofeng Mini), reads the channels and, for radios with groups, every group, and builds the trip around what is already in the radio. A radio you haven't used before is backed up in full the first time (every group), saved under ~/gobag/radio-backups, and a CHIRP CSV of what was read is saved under ~/gobag/radio-reads. For a radio with groups you pick which group the trip is for. Experimental."]),
     ("5.73.7", [
         "Bluetooth Radio Programmer: pushing now shows the group's channels as a list (like the phone app) and you move to the channel to start at and press Enter, instead of typing a number. Empty channels show as (empty); the repeaters go into empty channels from the one you pick, and nothing already in the radio is overwritten. Press A in the list to start after the last used channel. Picking a different group switches the radio to it first, so the list is that group's channels."]),
     ("5.73.6", [
@@ -12302,16 +12304,116 @@ class TripScreens:
             cur = settings().get("trip_profile")
             profiles_save(ps, p["name"] if cur == old else cur)
 
+    def _trip_read_radio(self, prof):
+        """Trip planner: connect to a Bluetooth radio, back it up (every group the first time), read its channels and groups, and use them as this radio's file.
+        -> a one-line note, or '' if cancelled or it failed."""
+        rb, why = rp_module()
+        if rb is None:
+            self._view_text("READ THE RADIO", why)
+            return ""
+        st = settings()
+        if st.get("prog_addr"):
+            k = self._menu("WHICH RADIO?", ["Use %s (%s)" % (st.get("prog_name") or "my radio", st.get("prog_addr")), "Find or add a different radio"], 0,
+                           "Turn the radio's Bluetooth on first. The Baofeng Mini needs MENU > Wireless CPS.")
+            if k is None:
+                return ""
+            if k == 1:
+                self._rp_find(rb)
+        else:
+            self._rp_find(rb)
+        r = self._rp_need_radio()
+        if not r:
+            return ""
+        addr, name = r
+        seen = settings().get("prog_seen")
+        seen = seen if isinstance(seen, list) else []
+        first = addr not in seen
+        os.makedirs(RADIO_BACKUPS, exist_ok=True)
+
+        def job(p):
+            link, sess = rp_open(rb, addr, name, p)
+            try:
+                res = sess.read_all(p)
+                start = res.group
+                reads = {res.group: res}
+                paths = [rp_backup(sess, ("first" if first else "") + (("-g%d" % (res.group + 1)) if res.info.region_count > 1 else ""))]
+                if res.info.region_count > 1:
+                    try:
+                        for g in range(res.info.region_count):
+                            if g == start:
+                                continue
+                            p("Reading group %d of %d..." % (g + 1, res.info.region_count))
+                            if not sess.switch_group(g):
+                                raise rb.RadioError("the radio didn't switch to group %d" % (g + 1))
+                            reads[g] = sess.read_all(p)
+                            paths.append(rp_backup(sess, ("first-" if first else "") + "g%d" % (g + 1)))
+                    finally:
+                        if sess.last is not None and getattr(sess.last, "group", start) != start:
+                            p("Putting the radio back on group %d..." % (start + 1))
+                            try:
+                                sess.switch_group(start)
+                            except Exception as ex:
+                                rp_log("could not switch back to the first group: %s" % rp_why(ex))
+                return dict(model=sess.model, reads=reads, start=start, paths=paths)
+            finally:
+                rp_close(link)
+        out, err = self._rp_run("READING THE RADIO", job)
+        if err:
+            self._view_text("COULDN'T READ THE RADIO", err)
+            return ""
+        reads, start = out["reads"], out["start"]
+        grp = start
+        res0 = reads[start]
+        n = res0.info.region_count
+        if n > 1:
+            names = [(res0.group_names[g] if g < len(res0.group_names) and res0.group_names[g] else "Group %d" % (g + 1)) for g in range(n)]
+            opts = ["%d  %-10s %3d channels in use%s" % (g + 1, names[g], sum(1 for c in reads[g].channels if not c.is_empty()) if g in reads else 0,
+                                                       "   (radio was on this one)" if g == start else "") for g in range(n)]
+            k = self._menu("WHICH GROUP IS THIS TRIP FOR?", opts, start, "All %d groups were read and backed up. New repeaters go into the group you pick." % n)
+            if k is None:
+                return ""
+            grp = k
+            if grp != start:
+                def sw(p):
+                    link, sess = rp_open(rb, addr, name, p)
+                    try:
+                        p("Switching the radio to group %d..." % (grp + 1))
+                        if not sess.switch_group(grp):
+                            raise rb.RadioError("the radio didn't switch to group %d" % (grp + 1))
+                        return True
+                    finally:
+                        rp_close(link)
+                _, err = self._rp_run("SWITCHING GROUP", sw)
+                if err:
+                    self._view_text("THAT DIDN'T WORK", err + "\n\nThe trip is not set up. Try again.")
+                    return ""
+        res = reads[grp]
+        slug = re.sub(r"[^a-z0-9]+", "-", out["model"].lower()).strip("-") or "radio"
+        path = "%s/%s%s-%s.csv" % (RADIO_READS, slug, ("-g%d" % (grp + 1)) if n > 1 else "", time.strftime("%Y%m%d-%H%M%S"))
+        used = rp_channels_csv(rb, res, path)
+        prof.update(kind="csv", file=path, slots=max(len(res.channels), int(prof.get("slots") or 0)))
+        self._rp_img = None
+        if first:
+            save_settings(prog_seen=seen + [addr])
+        free = sum(1 for c in res.channels if c.is_empty() and not c.fixed_freq)
+        return "%s%s: %d channels in use, %d free%s. %sBackup%s saved in %s." % (
+            out["model"], (" group %d" % (grp + 1)) if n > 1 else "", used, free, (", %d groups read" % n) if n > 1 else "",
+            "First connection to this radio: " if first else "", "s" if len(out["paths"]) > 1 else "", RADIO_BACKUPS.replace(HOME, "~"))
+
     def _trip_pickfile(self, prof, save=True):
         """Choose what this radio's trip file is built on: a CHIRP file you already have (new repeaters are added to a copy), or a fresh one."""
         pick = self._menu("CHIRP FILE FOR %s" % prof["name"].upper(),
-                          ["Add to a CHIRP file I already have", "Make a fresh CHIRP file (nothing in it yet)"],
+                          ["Add to a CHIRP file I already have", "Make a fresh CHIRP file (nothing in it yet)", "Read it from the radio over Bluetooth (channels and groups)"],
                           0 if prof["kind"] != "fresh" else 1,
-                          "Your original file is never changed. The new repeaters go into a copy.")
+                          "Your original file is never changed. The new repeaters go into a copy. Bluetooth: UV-Pro, Baofeng Mini (experimental).")
         note = ""
         if pick is None:
             return ""
-        if pick == 1:
+        if pick == 2:
+            note = self._trip_read_radio(prof)
+            if not note:
+                return ""
+        elif pick == 1:
             prof.update(kind="fresh", file="")
             note = "Fresh file: memories will start at 1."
         else:
@@ -19524,6 +19626,39 @@ def rp_push_plan(rb, sess, res, entries, start, power, progress):
     if skipped:
         msg += "\n%d the radio can't tune were left out." % skipped
     return msg
+
+
+RADIO_READS = GB + "/radio-reads"
+CHIRP_COLS = ["Location", "Name", "Frequency", "Duplex", "Offset", "Tone", "rToneFreq", "cToneFreq", "DtcsCode", "DtcsPolarity", "Mode", "TStep", "Skip", "Comment"]
+
+
+def rp_channels_csv(rb, res, path):
+    """Writes the channels in use as a CHIRP CSV (the trip planner reads these). Empty channels are left out. -> number of rows."""
+    import csv
+    rows = 0
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(CHIRP_COLS)
+        for c in res.channels:
+            if c.is_empty():
+                continue
+            rx = c.rx_hz / 1e6
+            tx = rx if c.tx_disable else c.tx_hz / 1e6
+            d = round(tx - rx, 5)
+            dup = "" if c.tx_disable or d == 0 else ("+" if d > 0 else "-")
+            if c.tx_disable:
+                dup = "off"
+            sub_t, sub_r = rb.sub_audio(c.tx_sub), rb.sub_audio(c.rx_sub)
+            sub = sub_t or sub_r
+            tone, rt, dc = "", "88.5", "23"
+            if sub.startswith("D"):
+                tone, dc = "DTCS", str(int(re.sub(r"\D", "", sub) or 23))
+            elif sub:
+                tone, rt = ("TSQL" if sub_r else "Tone"), sub
+            w.writerow([c.id + 1, c.name(), "%.6f" % rx, dup, "%.6f" % abs(d), tone, rt, rt, dc, "NN", "FM", "5.00", "", ""])
+            rows += 1
+    return rows
 
 
 def rp_open(rb, addr, name, progress):
