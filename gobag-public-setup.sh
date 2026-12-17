@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.0 - installer (public edition)
+# Go Bag Command 5.73.1 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.0"; exit 0;;
+    --version) echo "Go Bag Command 5.73.1"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.0 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.1 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.0"
+VERSION = "5.73.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1377,7 +1377,7 @@ MENU = [
         dict(n="Battery & Solar Calc", k="screen", a="power", tab="POWER", run=r"gobag\.py --screen power"),
         dict(n="Repeaters Near Me", k="screen", a="rptr", tab="RPTR", run=r"gobag\.py --screen rptr"),
         dict(n="Repeater Trip Planner", k="screen", a="trip", tab="TRIP", run=r"gobag\.py --screen trip"),
-        dict(n="Program Radio (Bluetooth)", k="screen", a="radioprog", tab="RADIOPROG", run=r"gobag\.py --screen radioprog"),
+        dict(n="Bluetooth Radio Programmer", k="screen", a="radioprog", tab="RADIOPROG", run=r"gobag\.py --screen radioprog"),
         dict(n="Battery Monitor", k="screen", a="battery", tab="BATTERY", run=r"gobag\.py --screen battery"),
     ]),
     ("NETWORK", [
@@ -1441,12 +1441,14 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.1", [
+        "Bluetooth Radio Programmer: Find repeaters now asks where to look first (a ZIP code, town or grid square, your position, or the place you used last). Press Enter on any channel in 'Channels in the radio' and a small menu pops up: use one of my saved repeaters, type one in by hand, edit, rename or clear the channel. 'Add my own repeater' is now 'My own repeaters': a list of the repeaters you have saved (add, edit, rename, remove; Enter puts one on the push list). The push list's [A] key also offers your saved repeaters."]),
     ("5.73.0", [
-        "TEST VERSION, EXPERIMENTAL: Program Radio (Bluetooth) now works like the PocketRepeater phone app. Pick a place (your position, a town, a ZIP or a grid square) and a distance, tick the repeaters you want with Space, name them, and push them to the radio. A push list keeps your ticks between visits and lets you rename, reorder and add your own. The UV-Pro's 6 channel groups can be picked, switched and renamed. A channel editor shows what is in the radio and lets you move channels up and down, rename, empty or edit them, then write the changes. A radio that hangs up right after connecting is now retried automatically (up to 3 times), and errors say what failed and where. Repeaters come from HearHam (analog FM, ham bands); GMRS search is not in yet. Also new: a hot pink color theme (SYSTEM > Change Colors), matching the PocketRepeater app."]),
+        "TEST VERSION, EXPERIMENTAL: Bluetooth Radio Programmer now works like the PocketRepeater phone app. Pick a place (your position, a town, a ZIP or a grid square) and a distance, tick the repeaters you want with Space, name them, and push them to the radio. A push list keeps your ticks between visits and lets you rename, reorder and add your own. The UV-Pro's 6 channel groups can be picked, switched and renamed. A channel editor shows what is in the radio and lets you move channels up and down, rename, empty or edit them, then write the changes. A radio that hangs up right after connecting is now retried automatically (up to 3 times), and errors say what failed and where. Repeaters come from HearHam (analog FM, ham bands); GMRS search is not in yet. Also new: a hot pink color theme (SYSTEM > Change Colors), matching the PocketRepeater app."]),
     ("5.72.1", [
         "Installer: it no longer reinstalls CHIRP (a few minutes) every time you update. If CHIRP is already installed it just says so. To update CHIRP on purpose, run the installer with GBC_UPDATE_CHIRP=1 in front (for example: GBC_UPDATE_CHIRP=1 bash ~/Downloads/gobag-setup.sh), or save a newer .whl from archive.chirpmyradio.com into Downloads."]),
     ("5.72.0", [
-        "TEST VERSION, EXPERIMENTAL: program a Bluetooth radio from Go Bag Command. PLANNING > Program Radio (Bluetooth) finds your radio, reads it, saves a backup, shows the channels, writes a channel, and restores a backup. In the Repeater Trip Planner, open a trip and press W to write its new repeaters straight into the radio. Works with the BTECH UV-Pro family (UV-Pro tried in the Android app, this computer version not yet on a real radio) and the Baofeng UV-5G Mini and UV-5R Mini. The Baofeng Mini is uploaded in one go and then restarts by itself. Needs the python3-bleak package. Tell me what happens."]),
+        "TEST VERSION, EXPERIMENTAL: program a Bluetooth radio from Go Bag Command. PLANNING > Bluetooth Radio Programmer finds your radio, reads it, saves a backup, shows the channels, writes a channel, and restores a backup. In the Repeater Trip Planner, open a trip and press W to write its new repeaters straight into the radio. Works with the BTECH UV-Pro family (UV-Pro tried in the Android app, this computer version not yet on a real radio) and the Baofeng UV-5G Mini and UV-5R Mini. The Baofeng Mini is uploaded in one go and then restarts by itself. Needs the python3-bleak package. Tell me what happens."]),
     ("5.71.10", [
         "About screen: reworded the closing line of the THANKS section."]),
     ("5.71.9", [
@@ -19836,7 +19838,7 @@ class SetupScreens:
 RADIO_BACKUPS = GB + "/radio-backups"
 RP_PUSH = GB + "/radio-push.json"
 
-RP_HELP = """PROGRAM A RADIO OVER BLUETOOTH - EXPERIMENTAL
+RP_HELP = """BLUETOOTH RADIO PROGRAMMER - EXPERIMENTAL
 
 Works like the PocketRepeater phone app: find repeaters near a place, tick the ones you want, name them,
 and push them to the radio. Also reads, edits, rearranges and backs up the radio's channels.
@@ -19984,6 +19986,32 @@ def rp_push_save(lst):
         rp_log("could not save the push list: %s" % ex)
 
 
+RP_MINE = GB + "/my-repeaters.json"
+
+
+def rp_mine_load():
+    j = read_json(RP_MINE)
+    return [e for e in (j if isinstance(j, list) else []) if isinstance(e, dict) and "out" in e and "inp" in e]
+
+
+def rp_mine_save(lst):
+    try:
+        os.makedirs(GB, exist_ok=True)
+        _atomic_write(RP_MINE, json.dumps(lst, indent=1))
+    except OSError as ex:
+        rp_log("could not save my repeaters: %s" % ex)
+
+
+def rp_tone_str(e):
+    """The tone of a saved repeater as the radio code wants it: '107.2', 'D023' or ''."""
+    t = e.get("tone") or {}
+    if t.get("mode") in ("Tone", "TSQL"):
+        return "%g" % t.get("r", 0)
+    if t.get("mode") == "DTCS":
+        return "D%03d" % t.get("dcs", 0)
+    return ""
+
+
 def rp_key(r):
     return (round(r["out"], 4), round(r["inp"], 4), r["tone"]["mode"], r["tone"]["r"], r["tone"]["dcs"])
 
@@ -20091,7 +20119,7 @@ class RadioProgScreens:
     def _rp_need_radio(self):
         st = settings()
         if not st.get("prog_addr"):
-            self._view_text("PROGRAM A RADIO", "No radio chosen yet.\n\nPress Esc, then pick \"Radio\" and Find my radio first.")
+            self._view_text("BLUETOOTH RADIO PROGRAMMER", "No radio chosen yet.\n\nPress Esc, then pick \"Radio\" and Find my radio first.")
             return None
         return st["prog_addr"], st.get("prog_name") or ""
 
@@ -20175,7 +20203,7 @@ class RadioProgScreens:
         scr.timeout(-1)
         rb, why = rp_module()
         if rb is None:
-            self._view_text("PROGRAM A RADIO", why)
+            self._view_text("BLUETOOTH RADIO PROGRAMMER", why)
             return
         self._rp_img = getattr(self, "_rp_img", None)
         sel = 0
@@ -20186,9 +20214,9 @@ class RadioProgScreens:
             radio = ("%s (%s)" % (st.get("prog_name") or "radio", st.get("prog_addr"))) if st.get("prog_addr") else "none chosen yet"
             note = "Radio: %s   Place: %s   To push: %d" % (radio, lbl if lat is not None else "not set", len(push))
             opts = ["Radio: find or choose my radio", "Find repeaters near a place", "Push list (%d ticked)" % len(push), "Push the list to the radio",
-                    "Channels in the radio: move, rename, delete", "Add my own repeater", "Groups (UV-Pro: switch and rename)",
+                    "Channels in the radio: move, rename, delete", "My own repeaters (saved list)", "Groups (UV-Pro: switch and rename)",
                     "Backup and restore", "Help: what to expect"]
-            k = self._menu("PROGRAM A RADIO OVER BLUETOOTH  (EXPERIMENTAL)", opts, sel, note)
+            k = self._menu("BLUETOOTH RADIO PROGRAMMER  (EXPERIMENTAL)", opts, sel, note)
             if k is None:
                 return
             sel = k
@@ -20203,18 +20231,13 @@ class RadioProgScreens:
             elif k == 4:
                 self._rp_channels(rb)
             elif k == 5:
-                f = self._rp_fields(rb, {})
-                if f:
-                    lst = rp_push_load()
-                    lst.append(self._rp_entry_from_fields(f))
-                    rp_push_save(lst)
-                    self._view_text("ADDED", "Added %s to your push list. Push it from the main menu." % (f["name"] or "it"))
+                self._rp_mine(rb)
             elif k == 6:
                 self._rp_groups(rb)
             elif k == 7:
                 self._rp_backups(rb)
             elif k == 8:
-                self._view_text("PROGRAM A RADIO", RP_HELP % dict(dir=RADIO_BACKUPS.replace(HOME, "~"), log="~/.cache/gobag.log"))
+                self._view_text("BLUETOOTH RADIO PROGRAMMER", RP_HELP % dict(dir=RADIO_BACKUPS.replace(HOME, "~"), log="~/.cache/gobag.log"))
 
     # ---------------------------------------------------------------- 1. the radio
     def _rp_find(self, rb):
@@ -20260,15 +20283,23 @@ class RadioProgScreens:
         return d
 
     # ---------------------------------------------------------------- 2. find repeaters
-    def _rp_set_location(self):
-        i = self._menu("WHERE?", ["My position (GPS or the home position)", "Type a town, address, ZIP or grid square"], 0,
-                       "Repeaters are listed nearest first from here.")
+    def _rp_set_location(self, ask_first=False):
+        lat0, lon0, lbl0 = rp_location()
+        if lat0 is not None:
+            opts = ["Type a ZIP code, town or grid square", "Keep: %s" % lbl0, "My position (GPS or the home position)"]
+        else:
+            opts = ["Type a ZIP code, town or grid square", None, "My position (GPS or the home position)"]
+        shown = [o for o in opts if o]
+        i = self._menu("WHERE DO YOU WANT TO LOOK?", shown, 0, "Repeaters are listed nearest first from the place you pick.")
         if i is None:
             return False
-        if i == 0:
+        pick = shown[i]
+        if pick.startswith("Keep"):
+            return True
+        if pick.startswith("My position"):
             save_settings(prog_loc=None)
             return True
-        q = self._ask("Town, address, ZIP or grid square (like Fallbrook CA, 92028, DM13)", "", 60)
+        q = self._ask("ZIP code, town and state, address or grid square (like 92028, Fallbrook CA, DM13)", "", 60)
         if not q:
             return False
         res, err = self._rp_run("LOOKING UP THE PLACE", lambda p: geocode(q))
@@ -20284,7 +20315,7 @@ class RadioProgScreens:
             if err and not load_repeaters():
                 self._view_text("NO REPEATER LIST", err + "\n\nConnect to the internet and try again, or put a RepeaterBook CSV in Downloads (Repeaters Near Me imports it).")
                 return
-        if rp_location()[0] is None and not self._rp_set_location():
+        if not self._rp_set_location():
             return
         S = {"bands": settings().get("prog_bands") or ["2m", "70cm"], "radius": int(settings().get("prog_radius") or 25), "key": None, "rows": []}
         names = {}
@@ -20397,9 +20428,9 @@ class RadioProgScreens:
                 rp_push_save(lst)
                 return sel + 1
             elif k == "a":
-                f = self._rp_fields(rb, {})
-                if f:
-                    lst.append(self._rp_entry_from_fields(f))
+                e = self._rp_pick_mine(rb, "ADD TO THE PUSH LIST")
+                if e:
+                    lst.append(dict(e, in_radio=False, keep=True))
                     rp_push_save(lst)
                     return len(lst) - 1
             elif k == "c":
@@ -20410,8 +20441,95 @@ class RadioProgScreens:
             elif k == "p":
                 self._rp_push_now(rb)
             return None
-        self._rp_listview("PUSH LIST", get_rows, "[R] rename  [U/J or [ ]] move up/down  [X] remove  [A] add my own  [C] clear  [P] push to the radio",
+        self._rp_listview("PUSH LIST", get_rows, "[R] rename  [U/J or [ ]] move up/down  [X] remove  [A] add (mine or new)  [C] clear  [P] push to the radio",
                           on_key, 0, "     NAME       OUTPUT   OFFSET  TONE      CALL     PLACE")
+
+    # ---------------------------------------------------------------- my own repeaters (saved list)
+    def _rp_pick_mine(self, rb, title="PICK ONE OF MY REPEATERS", allow_type=True):
+        """Menu of my saved repeaters (plus 'type one in by hand'). -> a repeater entry dict, or None."""
+        mine = rp_mine_load()
+        opts = [rp_push_line(e) for e in mine]
+        if allow_type:
+            opts.append("+  Type in a new one by hand")
+        if not opts:
+            self._view_text("MY OWN REPEATERS", "You haven't saved any repeaters yet. Use 'My own repeaters' in the Bluetooth Radio Programmer menu to add some.")
+            return None
+        note = "These are the repeaters you saved." if mine else "Nothing saved yet - type one in."
+        i = self._menu(title, opts, 0, note)
+        if i is None:
+            return None
+        if i < len(mine):
+            return dict(mine[i])
+        f = self._rp_fields(rb, {})
+        return self._rp_entry_from_fields(f) if f else None
+
+    def _rp_mine(self, rb):
+        def get_rows():
+            lst = rp_mine_load()
+            return [rp_push_line(e, i + 1) for i, e in enumerate(lst)], "%d saved repeaters  (Enter = menu, A = add a new one)" % len(lst)
+
+        def to_push(e):
+            pl = rp_push_load()
+            pl.append(dict(e, in_radio=False, keep=True))
+            rp_push_save(pl)
+
+        def on_key(ch, sel, st):
+            lst = rp_mine_load()
+            k = chr(ch).lower() if 0 < ch < 256 else ""
+            if k == "a" or (not lst and ch in (10, 13)):
+                f = self._rp_fields(rb, {})
+                if f:
+                    lst.append(self._rp_entry_from_fields(f))
+                    rp_mine_save(lst)
+                    st["note"] = "Saved %s." % (f["name"] or "it")
+                    return len(lst) - 1
+                return None
+            if not lst:
+                return None
+            e = lst[sel]
+            if ch in (10, 13):
+                i = self._menu("%s  %.4f" % (e["name"], e["out"]), ["Put it on the push list", "Edit the details", "Rename", "Remove it from my list"], 0)
+                if i == 0:
+                    to_push(e)
+                    st["note"] = "%s is on the push list." % e["name"]
+                elif i == 1:
+                    k = "e"
+                elif i == 2:
+                    k = "r"
+                elif i == 3:
+                    k = "x"
+                else:
+                    return None
+            if k == "p":
+                to_push(e)
+                st["note"] = "%s is on the push list." % e["name"]
+            elif k == "e":
+                off = round(e["inp"] - e["out"], 5)
+                f = self._rp_fields(rb, dict(out="%.4f" % e["out"], off="%g" % off, tone=rp_tone_str(e), name=e["name"]))
+                if f:
+                    lst[sel] = self._rp_entry_from_fields(f)
+                    rp_mine_save(lst)
+            elif k == "r":
+                nn = self._ask("New name (up to 10 letters)", e["name"], 10)
+                if nn and nn.strip():
+                    lst[sel]["name"] = nn.strip()[:10]
+                    rp_mine_save(lst)
+            elif k in ("x", "d") or ch == curses.KEY_DC:
+                lst.pop(sel)
+                rp_mine_save(lst)
+                return max(0, sel - 1)
+            elif k in ("u", "[") and sel > 0:
+                lst[sel - 1], lst[sel] = lst[sel], lst[sel - 1]
+                rp_mine_save(lst)
+                return sel - 1
+            elif k in ("j", "]") and sel < len(lst) - 1:
+                lst[sel + 1], lst[sel] = lst[sel], lst[sel + 1]
+                rp_mine_save(lst)
+                return sel + 1
+            return None
+        self._rp_listview("MY OWN REPEATERS", get_rows,
+                          "[Enter] menu  [A] add new  [E] edit  [R] rename  [P] to push list  [U/J] move  [X] remove", on_key, 0,
+                          "     NAME       OUTPUT   OFFSET  TONE      CALL     PLACE")
 
     # ---------------------------------------------------------------- 4. push to the radio
     def _rp_push_now(self, rb):
@@ -20486,6 +20604,40 @@ class RadioProgScreens:
             if not work:
                 return None
             c = work[sel]
+            hand = False
+            if ch in (10, 13):
+                if locked(c):
+                    st["note"] = "A locked channel can't be changed."
+                    return None
+                opts = ["Use one of my saved repeaters", "Type in a repeater by hand"]
+                if not c.is_empty():
+                    opts += ["Edit this repeater's details", "Rename", "Clear this channel"]
+                i = self._menu("CHANNEL %d: %s" % (sel + 1, "(empty)" if c.is_empty() else c.name()), opts, 0,
+                               "Changes are only written to the radio when you press W.")
+                if i is None:
+                    return None
+                if i == 0:
+                    e = self._rp_pick_mine(rb, "WHICH ONE GOES ON CHANNEL %d?" % (sel + 1), allow_type=False)
+                    if e:
+                        off = round(e["inp"] - e["out"], 5)
+                        tx = int(round(e["inp"] * 1e6))
+                        bands = res.bands or []
+                        can_tx = not bands or any(b.cap == 2 and b.has(tx) for b in bands)
+                        work[sel] = rb.repeater_channel(sel, e["out"], off, rp_tone_str(e) or None, e["name"] or "CH%d" % (sel + 1),
+                                                        "H" if not c.is_empty() and c.max_power else "L", rx_only=not can_tx)
+                        st["note"] = "Channel %d set to %s. Press W to write." % (sel + 1, e["name"])
+                    return None
+                if i == 3:
+                    nn = self._ask("New name (up to 10 letters)", c.name(), 10)
+                    if nn is not None and nn.strip():
+                        c.set_name(nn.strip()[:10])
+                    return None
+                if i == 4:
+                    c.clear()
+                    st["note"] = "Channel %d will be emptied when you press W." % (sel + 1)
+                    return None
+                k = "e"
+                hand = (i == 1)
             if k in ("u", "[") and sel > 0:
                 o = work[sel - 1]
                 if locked(c) or locked(o):
@@ -20515,12 +20667,12 @@ class RadioProgScreens:
                 elif not c.is_empty():
                     c.clear()
                     st["note"] = "Channel %d will be emptied when you press W." % (sel + 1)
-            elif k in ("e", "a") or ch in (10, 13):
+            elif k in ("e", "a"):
                 if locked(c):
                     st["note"] = "A locked channel can't be changed."
                     return None
                 dflt = {}
-                if not c.is_empty():
+                if not c.is_empty() and not hand:
                     dflt = dict(out="%.4f" % (c.rx_hz / 1e6), off="%g" % round(((c.rx_hz if c.tx_disable else c.tx_hz) - c.rx_hz) / 1e6, 4),
                                 tone=rb.sub_audio(c.tx_sub) or rb.sub_audio(c.rx_sub), name=c.name())
                 f = self._rp_fields(rb, dflt)
@@ -20562,7 +20714,7 @@ class RadioProgScreens:
                     return "exit"
             return None
         self._rp_listview("CHANNELS IN THE RADIO", get_rows,
-                          "[Enter/E] edit  [R] rename  [U/J or [ ]] move  [X] empty  [Z] undo  [W] write changes", on_key, 0,
+                          "[Enter] menu  [E] edit  [R] rename  [U/J or [ ]] move  [X] empty  [Z] undo  [W] write changes", on_key, 0,
                           "  CH  name        receive   offset  tone")
 
     # ---------------------------------------------------------------- 6. groups
@@ -20678,7 +20830,7 @@ class RadioProgScreens:
                 sess.read_all(p)
                 path = rp_backup(sess)
                 msg = rb.gbc_push_plan(_CachedRead(sess), trip["entries"], power="H", progress=p)
-                return msg + "\n\nBackup of the radio before this: %s\n(Restore it from PLANNING > Program Radio > Backup and restore.)" % path.replace(HOME, "~")
+                return msg + "\n\nBackup of the radio before this: %s\n(Restore it from PLANNING > Bluetooth Radio Programmer > Backup and restore.)" % path.replace(HOME, "~")
             finally:
                 rp_close(link)
         msg, err = self._rp_run("WRITING THE TRIP TO THE RADIO", job)
@@ -22576,7 +22728,7 @@ def _title_screens():
               "contact_map": "Contact Map", "winlink_screen": "Winlink Mail", "scan_screen": "SDR Receiver",
               "family_screen": "Family Emergency Plan", "power_screen": "Battery & Solar Calc",
               "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection",
-              "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner", "radioprog_screen": "Program Radio",
+              "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner", "radioprog_screen": "Bluetooth Radio Programmer",
               "battery_screen": "Battery Monitor", "remote_screen": "Remote Access", "ft8_screen": "FT8 / FT4 Station", "kb_screen": "PSK31 / RTTY Station", "wspr_screen": "WSPR Receiver",
               "aprsmsg_screen": "APRS Messages", "fieldday_screen": "Field Day Info", "sats_screen": "Satellite Passes",
               "emergency": "Emergency Mode",

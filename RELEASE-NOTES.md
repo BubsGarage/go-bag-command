@@ -8,6 +8,13 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.1
+
+- **"Program Radio (Bluetooth)" is now called "Bluetooth Radio Programmer".**
+- **Bluetooth Radio Programmer: Enter on a channel opens a menu.** In "Channels in the radio", press Enter on any line to use one of your saved repeaters, type one in by hand, edit it, rename it, or clear it.
+- **"My own repeaters"** replaces "Add my own repeater": a saved list you can add to, edit, rename, reorder and remove, and put on the push list. The push list's [A] key offers your saved ones too.
+- **Find repeaters asks where to look** each time you open it: a ZIP code, town or grid square, your position, or the place you used last.
+
 ## New in 5.73.0 (test version, experimental)
 
 - **Program Radio now works like the PocketRepeater phone app.** Pick a place (your position, a town, ZIP or grid square) and a distance, tick repeaters with Space, name them, and push them to the radio. A push list keeps your ticks, and lets you rename, reorder and add your own. Channel groups (UV-Pro) can be picked, switched and renamed, and a channel editor lets you move, rename, empty and edit channels, then write the changes.
