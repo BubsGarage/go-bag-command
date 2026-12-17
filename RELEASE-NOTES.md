@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.13
+
+- **Fixed: restoring a backup could still stop at an unused channel holding a stray tiny frequency** (for example `CH 5: rx 0.0003 -> 0.0000`). Any receive frequency under 1 MHz is now treated as an empty channel (no radio uses one), and if the radio saves a channel as empty when the backup had only junk in it, that is accepted instead of stopping. Run the restore again: it continues where it stopped.
+
 ## New in 5.73.12
 
 - **Fixed: restoring a backup could still stop at an unused channel that had leftover junk in it** (for example `CH 4: tx 4.7186 -> 0.0000`). The radio saves every empty channel as all zeros, so restore now writes every empty channel as all zeros, whatever was left in the backup. Run the restore again: it continues where it stopped.

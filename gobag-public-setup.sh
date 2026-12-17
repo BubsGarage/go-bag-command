@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.12 - installer (public edition)
+# Go Bag Command 5.73.13 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.12"; exit 0;;
+    --version) echo "Go Bag Command 5.73.13"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.12 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.13 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.12"
+VERSION = "5.73.13"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.13", [
+        "Fixed: restoring a backup could still stop at an unused channel holding a stray tiny frequency (for example 'CH 5: rx 0.0003 -> 0.0000'). Any receive frequency under 1 MHz is now treated as an empty channel (no radio uses one), and if the radio saves a channel as empty when the backup had only junk in it, that is accepted instead of stopping. Run the restore again: it continues where it stopped."]),
     ("5.73.12", [
         "Fixed: restoring a backup could still stop at an unused channel that had leftover junk in it (for example 'CH 4: tx 4.7186 -> 0.0000'). The radio saves every empty channel as all zeros, so restore now writes every empty channel as all zeros, whatever was left in the backup. Run the restore again: it continues where it stopped."]),
     ("5.73.11", [
@@ -23629,7 +23631,8 @@ class Channel:
         return self.rx_hz == 0x3FFFFFFF
 
     def is_empty(self) -> bool:
-        return self.rx_hz == 0 or self.blank
+        """Unused: no receive frequency, erased flash, or a stray value under 1 MHz (no radio can tune that; it is junk left in an unused slot)."""
+        return self.rx_hz < 1_000_000 or self.blank
 
     def power(self) -> str:
         return "H" if self.max_power else "M" if self.med_power else "L"
@@ -24259,7 +24262,9 @@ class Session:
         back = Channel.decode(m.body, 1)
         if back.raw != raw:
             sent = Channel.decode(raw)
-            if not sent.same_settings(back):     # the UV-Pro fills in spare bits itself; only real settings count
+            if sent.is_empty() and back.is_empty():
+                pass                              # the radio stores every unused slot as all zeros, whatever junk we sent into it
+            elif not sent.same_settings(back):    # the UV-Pro fills in spare bits itself; only real settings count
                 return "CH %d: %s" % (cid + 1, sent.differences(back))
         if self.last:
             self.last.channels = [back if c.id == cid else c for c in self.last.channels]

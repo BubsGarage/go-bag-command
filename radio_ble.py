@@ -397,7 +397,8 @@ class Channel:
         return self.rx_hz == 0x3FFFFFFF
 
     def is_empty(self) -> bool:
-        return self.rx_hz == 0 or self.blank
+        """Unused: no receive frequency, erased flash, or a stray value under 1 MHz (no radio can tune that; it is junk left in an unused slot)."""
+        return self.rx_hz < 1_000_000 or self.blank
 
     def power(self) -> str:
         return "H" if self.max_power else "M" if self.med_power else "L"
@@ -1027,7 +1028,9 @@ class Session:
         back = Channel.decode(m.body, 1)
         if back.raw != raw:
             sent = Channel.decode(raw)
-            if not sent.same_settings(back):     # the UV-Pro fills in spare bits itself; only real settings count
+            if sent.is_empty() and back.is_empty():
+                pass                              # the radio stores every unused slot as all zeros, whatever junk we sent into it
+            elif not sent.same_settings(back):    # the UV-Pro fills in spare bits itself; only real settings count
                 return "CH %d: %s" % (cid + 1, sent.differences(back))
         if self.last:
             self.last.channels = [back if c.id == cid else c for c in self.last.channels]
