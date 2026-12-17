@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.1 - installer (public edition)
+# Go Bag Command 5.73.2 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.1"; exit 0;;
+    --version) echo "Go Bag Command 5.73.2"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.1 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.2 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.1"
+VERSION = "5.73.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.2", [
+        "Update check: fixed 'Couldn't check for updates: the server refused (error 403)'. GitHub limits how many anonymous checks one internet address can make per hour. When that happens the check now reads the newest version from the normal releases page instead, which has no such limit."]),
     ("5.73.1", [
         "Bluetooth Radio Programmer: Find repeaters now asks where to look first (a ZIP code, town or grid square, your position, or the place you used last). Press Enter on any channel in 'Channels in the radio' and a small menu pops up: use one of my saved repeaters, type one in by hand, edit, rename or clear the channel. 'Add my own repeater' is now 'My own repeaters': a list of the repeaters you have saved (add, edit, rename, remove; Enter puts one on the push list). The push list's [A] key also offers your saved repeaters."]),
     ("5.73.0", [
@@ -2201,13 +2203,38 @@ def newer_version(a, b):
     return x + [0] * (n - len(x)) > y + [0] * (n - len(y))
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def _latest_tag_from_page():
+    """Newest release tag from github.com/<repo>/releases/latest (it redirects to .../tag/<tag>). Not rate limited like the API."""
+    import urllib.error
+    req = urllib.request.Request("https://github.com/%s/releases/latest" % UPD_REPO, headers={"User-Agent": "GoBagCommand/%s (%s)" % (VERSION, CONTACT_EMAIL)})
+    try:
+        urllib.request.build_opener(_NoRedirect).open(req, timeout=12)
+    except urllib.error.HTTPError as ex:
+        m = re.search(r"/releases/tag/([^/?#]+)", ex.headers.get("Location") or "")
+        if ex.code in (301, 302, 303, 307, 308) and m:
+            return urllib.parse.unquote(m.group(1))
+        raise
+    raise ValueError("couldn't read the newest release")
+
+
 def latest_release():
     """Ask GitHub for the newest published release (drafts and pre-releases are left out).
     Returns dict(version, tag, notes, page, assets={name: url}). Only reads; sends nothing about you."""
     req = urllib.request.Request("https://api.github.com/repos/%s/releases/latest" % UPD_REPO,
                                  headers={"User-Agent": "GoBagCommand/%s (%s)" % (VERSION, CONTACT_EMAIL),
                                           "Accept": "application/vnd.github+json"})
-    d = json.loads(urllib.request.urlopen(req, timeout=12).read(1 << 20))
+    from urllib.error import HTTPError as _HE
+    try:
+        d = json.loads(urllib.request.urlopen(req, timeout=12).read(1 << 20))
+    except _HE as ex:
+        if ex.code not in (403, 429):
+            raise
+        d = {"tag_name": _latest_tag_from_page()}        # GitHub's API limit for anonymous checks: use the releases page instead
     tag = d.get("tag_name") or ""
     if not version_tuple(tag):
         raise ValueError("the newest release has no version number")
