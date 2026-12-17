@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.2"
+VERSION = "5.73.3"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,6 +966,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.3", [
+        "Bluetooth Radio Programmer: fixed 'BleakDeviceNotFoundError: Device with address ... was not found'. Linux forgets a radio a few minutes after it was last seen, so a write after a pause failed. It now looks for the radio again (about 6 seconds) and reconnects by itself."]),
     ("5.73.2", [
         "Update check: fixed 'Couldn't check for updates: the server refused (error 403)'. GitHub limits how many anonymous checks one internet address can make per hour. When that happens the check now reads the newest version from the normal releases page instead, which has no such limit."]),
     ("5.73.1", [
@@ -19461,7 +19463,7 @@ def rp_retryable(ex):
     """A radio that hangs up right after connecting (EOFError, dropped link, no answer) is worth another try."""
     s = str(ex).lower()
     return (isinstance(ex, (EOFError, ConnectionError, TimeoutError, OSError)) or ex.__class__.__name__ in ("BleakError", "BleakDBusError", "CancelledError")
-            or "didn't answer" in s or "stopped answering" in s or "br-connection" in s or "le-connection" in s)
+            or "was not found" in s or "didn't answer" in s or "stopped answering" in s or "br-connection" in s or "le-connection" in s)
 
 
 def rp_why(ex):
@@ -19470,8 +19472,26 @@ def rp_why(ex):
     return "%s%s" % (ex.__class__.__name__, (": " + m) if m else "")
 
 
+def rp_not_found(ex):
+    """Bleak could not find the radio in BlueZ's list (it was not seen lately)."""
+    return ex.__class__.__name__ == "BleakDeviceNotFoundError" or "was not found" in str(ex)
+
+
 def rp_open(rb, addr, name, progress):
     progress("Connecting to %s ..." % (name or addr))
+    link = rb.BleLink(log=rp_log)
+    try:
+        return link, link.connect(addr, name)
+    except Exception as ex:
+        rp_close(link)
+        if not rp_not_found(ex):
+            raise
+    # Linux forgets a radio a few minutes after it was last seen: look for it again, then connect
+    progress("The computer lost track of the radio. Looking for it again (about 6 seconds)...")
+    try:
+        rb.scan(6.0)
+    except Exception as ex:
+        rp_log("rescan before connecting failed: %s" % rp_why(ex))
     link = rb.BleLink(log=rp_log)
     try:
         return link, link.connect(addr, name)

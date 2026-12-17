@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.3
+
+- **Bluetooth Radio Programmer: fixed "BleakDeviceNotFoundError: Device with address ... was not found".** Linux forgets a radio a few minutes after it was last seen, so writing after a pause failed. It now looks for the radio again (about 6 seconds) and reconnects by itself.
+
 ## New in 5.73.2
 
 - **Update check: fixed "the server refused (error 403)".** GitHub limits how many anonymous checks one internet address can make per hour. When that happens, the check now reads the newest version from the normal releases page instead.
