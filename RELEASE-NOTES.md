@@ -8,6 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.4
+
+- **Bluetooth Radio Programmer: pick the group to work in.** "Channels in the radio" now asks which group you want (for radios with groups, like the UV-Pro), switches the radio to it, and shows that group's channels, like the phone app.
+- **Clearer message when the radio can't be found.** After a second look it says so in plain words (Bluetooth on, phone app closed, radio awake) instead of retrying for a minute.
+
 ## New in 5.73.3
 
 - **Bluetooth Radio Programmer: fixed "BleakDeviceNotFoundError: Device with address ... was not found".** Linux forgets a radio a few minutes after it was last seen, so writing after a pause failed. It now looks for the radio again (about 6 seconds) and reconnects by itself.

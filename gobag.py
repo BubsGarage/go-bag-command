@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.3"
+VERSION = "5.73.4"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,6 +966,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.4", [
+        "Bluetooth Radio Programmer: 'Channels in the radio' now asks which group you want to work in (for radios with groups, like the UV-Pro), switches the radio to it, and shows that group's channels, the way the phone app does. If the radio can't be found after a second look, it now says so in plain words (Bluetooth on, phone app closed, radio awake) instead of retrying for a minute."]),
     ("5.73.3", [
         "Bluetooth Radio Programmer: fixed 'BleakDeviceNotFoundError: Device with address ... was not found'. Linux forgets a radio a few minutes after it was last seen, so a write after a pause failed. It now looks for the radio again (about 6 seconds) and reconnects by itself."]),
     ("5.73.2", [
@@ -19495,8 +19497,11 @@ def rp_open(rb, addr, name, progress):
     link = rb.BleLink(log=rp_log)
     try:
         return link, link.connect(addr, name)
-    except Exception:
+    except Exception as ex2:
         rp_close(link)
+        if rp_not_found(ex2):
+            raise rb.RadioError("the radio isn't showing up. Check that its Bluetooth is on, that the phone app (or anything else) isn't connected to it, "
+                                "and that it's awake and close by. Then try again.")
         raise
 
 
@@ -19786,7 +19791,7 @@ class RadioProgScreens:
             radio = ("%s (%s)" % (st.get("prog_name") or "radio", st.get("prog_addr"))) if st.get("prog_addr") else "none chosen yet"
             note = "Radio: %s   Place: %s   To push: %d" % (radio, lbl if lat is not None else "not set", len(push))
             opts = ["Radio: find or choose my radio", "Find repeaters near a place", "Push list (%d ticked)" % len(push), "Push the list to the radio",
-                    "Channels in the radio: move, rename, delete", "My own repeaters (saved list)", "Groups (UV-Pro: switch and rename)",
+                    "Channels in the radio (pick a group, move, rename)", "My own repeaters (saved list)", "Groups (UV-Pro: switch and rename)",
                     "Backup and restore", "Help: what to expect"]
             k = self._menu("BLUETOOTH RADIO PROGRAMMER  (EXPERIMENTAL)", opts, sel, note)
             if k is None:
@@ -20153,8 +20158,43 @@ class RadioProgScreens:
             self._view_text("DONE", msg)
 
     # ---------------------------------------------------------------- 5. channels in the radio
+    def _rp_pick_group(self, rb, d, title):
+        """For radios with channel groups: asks which one to work in and switches the radio to it. -> d (re-read if it changed) or None."""
+        res = d["res"]
+        n = res.info.region_count
+        if n <= 1:
+            return d
+        names = [(res.group_names[g] if g < len(res.group_names) and res.group_names[g] else "Group %d" % (g + 1)) for g in range(n)]
+        opts = ["%d  %s%s" % (g + 1, names[g], "   (radio is on this one)" if g == res.group else "") for g in range(n)]
+        i = self._menu(title, opts, max(0, res.group), "Pick the group to work in. The radio is switched to it.")
+        if i is None:
+            return None
+        if i == res.group:
+            return d
+        addr, name = self._rp_need_radio()
+
+        def job(p):
+            link, sess = rp_open(rb, addr, name, p)
+            try:
+                p("Switching to group %d..." % (i + 1))
+                if not sess.switch_group(i):
+                    raise rb.RadioError("the radio didn't switch to group %d" % (i + 1))
+                return sess.read_all(p)
+            finally:
+                rp_close(link)
+        new, err = self._rp_run("SWITCHING GROUP", job)
+        if err:
+            self._view_text("THAT DIDN'T WORK", err)
+            return None
+        d = dict(d, res=new)
+        self._rp_img = d
+        return d
+
     def _rp_channels(self, rb):
         d = self._rp_load(rb, force=True)
+        if not d:
+            return
+        d = self._rp_pick_group(rb, d, "WHICH GROUP DO YOU WANT TO WORK IN?")
         if not d:
             return
         res = d["res"]
