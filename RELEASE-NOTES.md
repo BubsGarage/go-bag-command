@@ -8,6 +8,23 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.0 (test version, experimental)
+
+- **Program Radio now works like the PocketRepeater phone app.** Pick a place (your position, a town, ZIP or grid square) and a distance, tick repeaters with Space, name them, and push them to the radio. A push list keeps your ticks, and lets you rename, reorder and add your own. Channel groups (UV-Pro) can be picked, switched and renamed, and a channel editor lets you move, rename, empty and edit channels, then write the changes.
+- A radio that hangs up right after connecting is retried automatically (up to 3 times), and errors say what failed.
+- Repeaters come from HearHam (analog FM, ham bands). GMRS search is not in this version.
+- **Hot pink color theme** (SYSTEM, Change Colors), matching the PocketRepeater app.
+
+## New in 5.72.1
+
+- **Installer: CHIRP is no longer reinstalled on every update.** If CHIRP is already installed it just says so. To update it on purpose, run `GBC_UPDATE_CHIRP=1 bash gobag-public-setup.sh`, or save a newer `.whl` from archive.chirpmyradio.com into Downloads.
+
+## New in 5.72.0 (test version, experimental)
+
+- **Program a Bluetooth radio from Go Bag Command.** PLANNING, then Program Radio (Bluetooth): find your radio, read it, save a backup, see its channels, write a channel, restore a backup. In the Repeater Trip Planner, open a trip and press `W` to write its new repeaters straight into the radio.
+- Works with the BTECH UV-Pro family and the Baofeng UV-5G Mini / UV-5R Mini. The code is ported from the PocketRepeater Android app, where the UV-Pro and UV-5G Mini were tested. **The computer version has not touched a real radio yet.** It backs up the radio before every write.
+- Needs the `python3-bleak` package (`sudo apt install python3-bleak`). The Baofeng Mini is uploaded in one go and then restarts by itself.
+
 ## New in 5.71.10
 
 - **About screen:** reworded the closing line of the THANKS section.

@@ -733,17 +733,18 @@ THEMES = {
     "miami vice": dict(logo=[87, 51, 44, 212, 206], sec=[44, 212, 87], hot=231, dim=30, sub=159, frame=206, stn=226, stn_old=136),
     "tron": dict(logo=[195, 159, 123, 87, 51], sec=[51, 214, 45], hot=231, dim=24, sub=123, frame=39, stn=214, stn_old=130),
     "game boy": dict(logo=[191, 148, 142, 106, 64], sec=[148, 106, 142], hot=191, dim=58, sub=150, frame=64, stn=231, stn_old=246),
+    "hot pink": dict(logo=[219, 213, 207, 198, 162], sec=[198, 198, 198], hot=219, dim=132, sub=213, frame=198, stn=51, stn_old=30),
     "vaporwave": dict(logo=[219, 213, 183, 147, 123], sec=[219, 123, 183], hot=231, dim=96, sub=189, frame=141, stn=122, stn_old=30),
     "commodore 64": dict(logo=[153, 117, 111, 105, 99], sec=[111, 147, 105], hot=231, dim=61, sub=153, frame=63, stn=226, stn_old=136),
 }   # stn = APRS station color on the map (picked to stand out from that theme's map colors), stn_old = quiet 30+ min
-ORDER = ["green", "blue", "purple", "mix", "amber", "dark orange", "red", "orange & green",
+ORDER = ["green", "blue", "purple", "hot pink", "mix", "amber", "dark orange", "red", "orange & green",
          "synthwave", "miami vice", "tron", "game boy", "vaporwave", "commodore 64"]
 THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", "tron": "1982 light-cycle glow",
                "game boy": "1989 handheld greens", "vaporwave": "90s pastel dream", "commodore 64": "1982 home computer",
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
-               "purple": "deep purple"}
-VERSION = "5.71.10"
+               "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
+VERSION = "5.73.0"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -753,7 +754,7 @@ BASIC = {}
 for _codes, _b in (((118, 82, 46, 40, 34, 28, 22, 112, 150, 106, 64, 58), 2),
                    ((87, 44, 159, 195, 123, 122, 153, 117), 6), ((111, 105, 99, 147, 63, 61, 60), 4),
                    ((205, 165, 93, 212, 206, 219, 213, 183, 141, 96), 5), ((191, 148, 142), 3), ((246, 189), 7), ((51, 45, 39, 30), 6), ((33, 27, 24), 4),
-                   ((213, 177, 171, 135, 99, 97), 5), ((226, 220, 214, 208, 202, 94, 136, 172, 130, 166), 3), ((231, 245), 7), ((196, 210, 203, 160, 124, 88), 1)):
+                   ((213, 177, 171, 135, 99, 97, 198, 207, 162, 132, 219), 5), ((226, 220, 214, 208, 202, 94, 136, 172, 130, 166), 3), ((231, 245), 7), ((196, 210, 203, 160, 124, 88), 1)):
     for _c in _codes:
         BASIC[_c] = _b
 
@@ -901,6 +902,7 @@ MENU = [
         dict(n="Battery & Solar Calc", k="screen", a="power", tab="POWER", run=r"gobag\.py --screen power"),
         dict(n="Repeaters Near Me", k="screen", a="rptr", tab="RPTR", run=r"gobag\.py --screen rptr"),
         dict(n="Repeater Trip Planner", k="screen", a="trip", tab="TRIP", run=r"gobag\.py --screen trip"),
+        dict(n="Program Radio (Bluetooth)", k="screen", a="radioprog", tab="RADIOPROG", run=r"gobag\.py --screen radioprog"),
         dict(n="Battery Monitor", k="screen", a="battery", tab="BATTERY", run=r"gobag\.py --screen battery"),
     ]),
     ("NETWORK", [
@@ -964,6 +966,12 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.0", [
+        "TEST VERSION, EXPERIMENTAL: Program Radio (Bluetooth) now works like the PocketRepeater phone app. Pick a place (your position, a town, a ZIP or a grid square) and a distance, tick the repeaters you want with Space, name them, and push them to the radio. A push list keeps your ticks between visits and lets you rename, reorder and add your own. The UV-Pro's 6 channel groups can be picked, switched and renamed. A channel editor shows what is in the radio and lets you move channels up and down, rename, empty or edit them, then write the changes. A radio that hangs up right after connecting is now retried automatically (up to 3 times), and errors say what failed and where. Repeaters come from HearHam (analog FM, ham bands); GMRS search is not in yet. Also new: a hot pink color theme (SYSTEM > Change Colors), matching the PocketRepeater app."]),
+    ("5.72.1", [
+        "Installer: it no longer reinstalls CHIRP (a few minutes) every time you update. If CHIRP is already installed it just says so. To update CHIRP on purpose, run the installer with GBC_UPDATE_CHIRP=1 in front (for example: GBC_UPDATE_CHIRP=1 bash ~/Downloads/gobag-setup.sh), or save a newer .whl from archive.chirpmyradio.com into Downloads."]),
+    ("5.72.0", [
+        "TEST VERSION, EXPERIMENTAL: program a Bluetooth radio from Go Bag Command. PLANNING > Program Radio (Bluetooth) finds your radio, reads it, saves a backup, shows the channels, writes a channel, and restores a backup. In the Repeater Trip Planner, open a trip and press W to write its new repeaters straight into the radio. Works with the BTECH UV-Pro family (UV-Pro tried in the Android app, this computer version not yet on a real radio) and the Baofeng UV-5G Mini and UV-5R Mini. The Baofeng Mini is uploaded in one go and then restarts by itself. Needs the python3-bleak package. Tell me what happens."]),
     ("5.71.10", [
         "About screen: reworded the closing line of the THANKS section."]),
     ("5.71.9", [
@@ -12439,7 +12447,7 @@ class TripScreens:
                 self.put(y0 + 1, 3, "No repeaters from your loaded list are near this route. Import more RepeaterBook data for the states you'll cross.", self.cp(17))
             if note:
                 self.put(h - 4, 3, note[: w - 6], self.cp(17) | curses.A_BOLD)
-            self.screen_footer("[↑↓] move  [Space] add/skip  [Enter] details  [E] save CHIRP file  [G] gaps/notes")
+            self.screen_footer("[↑↓] move  [Space] add/skip  [Enter] details  [E] save CHIRP file  [W] write to radio (Bluetooth)  [G] gaps/notes")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -12466,6 +12474,8 @@ class TripScreens:
                      "Closest to your route: %.1f miles away, around mile %.0f of the trip" % (e["dmin"], e["at"]),
                      "Radio name: %s   (%s)" % (e["name"], "already in your radio" if e["in_radio"] else "new"),
                      ("Same frequencies and tone: %s" % ", ".join(e["also"])) if e.get("also") else "", "", e["comment"]]))
+            elif ch in (ord("w"), ord("W")):
+                self._trip_to_radio(trip)
             elif ch in (ord("g"), ord("G")):
                 self._view_text("NOTES FOR THIS TRIP", "\n".join(trip_summary(trip) + ["", "Coverage is an estimate: straight-line distance from the road. "
                                                                                     "Hills and mountains will cut it short, so treat these as likely, not certain."]))
@@ -19347,7 +19357,861 @@ class SetupScreens:
         return True
 
 
-class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
+# ---------- Program a Bluetooth handheld from this computer (EXPERIMENTAL; the code is radio_ble.py next to this file) ----------
+RADIO_BACKUPS = GB + "/radio-backups"
+RP_PUSH = GB + "/radio-push.json"
+
+RP_HELP = """PROGRAM A RADIO OVER BLUETOOTH - EXPERIMENTAL
+
+Works like the PocketRepeater phone app: find repeaters near a place, tick the ones you want, name them,
+and push them to the radio. Also reads, edits, rearranges and backs up the radio's channels.
+  BTECH UV-Pro (and the same family: UV-50PRO, GMRS-Pro, Vero VR-N76 / N7500 / N7600, Radioddity GA-5WB)
+  Baofeng UV-5G Mini and UV-5R Mini
+
+THE FLOW
+  1. Radio: find your radio once. It is remembered.
+  2. Find repeaters: pick a place and a distance. Space ticks a repeater, N names it.
+  3. Push list: your ticked repeaters. Rename, reorder, remove, add your own.
+  4. Push to the radio: choose the group (UV-Pro), and it writes them into the free channels.
+  5. Channels in the radio: see what is in there, move, rename, delete, then write the changes.
+
+BEFORE YOU START
+  - Close the phone app for the radio (BTECH / OLA). The radio talks to one thing at a time.
+  - Stop Packet Mode and APRS Mode if they are using the radio's Bluetooth.
+  - Baofeng Mini: turn on MENU > Wireless CPS first. The radio shows up as "walkie-talkie".
+  - Needs the bleak package:  sudo apt install python3-bleak
+  - If the radio hangs up right after connecting, this tries again by itself (up to 3 times).
+
+SAFETY
+  - Every read or write saves a backup in %(dir)s first.
+  - It refuses to write if it cannot read the radio back exactly.
+  - Writing only puts memories in the radio. Nothing here makes the radio transmit.
+
+WHAT TO EXPECT
+  - The UV-Pro is written one channel at a time and checked after each one. Quick.
+  - The Baofeng Mini only keeps a complete upload: about 20 seconds reading and 40 seconds writing, then the
+    radio RESTARTS by itself (Bluetooth drops). That is normal.
+  - The Mini's fixed GMRS channels 1-30 are skipped, and it only transmits on 462-468 MHz, so ham repeaters
+    go in as receive-only.
+  - Repeater data comes from HearHam (analog FM, ham bands). GMRS search is not in this version.
+
+IF SOMETHING GOES WRONG
+  - Restore a backup from the main menu.
+  - Send me what the screen said, plus the end of %(log)s
+"""
+
+
+def rp_module():
+    """(radio_ble module, '') or (None, why). The module is a second file installed next to this program."""
+    try:
+        d = os.path.dirname(os.path.abspath(__file__))
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import radio_ble
+        return radio_ble, ""
+    except ImportError as ex:
+        return None, "The radio programming file (radio_ble.py) isn't installed next to Go Bag Command (%s). Run the installer again." % ex
+
+
+def rp_log(s):
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        open(LOG, "a").write(time.strftime("%Y-%m-%d %H:%M:%S ") + "radio: " + str(s) + "\n")
+    except OSError:
+        pass
+
+
+def rp_bridge_hint():
+    b = read_json(BT_STATUS) or {}
+    if b.get("state") == "connected" and time.time() - b.get("t", 0) <= 6:
+        return "  (Packet Mode or APRS Mode is connected to a radio's Bluetooth right now. Stop it first, then try again.)"
+    return ""
+
+
+def rp_retryable(ex):
+    """A radio that hangs up right after connecting (EOFError, dropped link, no answer) is worth another try."""
+    s = str(ex).lower()
+    return (isinstance(ex, (EOFError, ConnectionError, TimeoutError, OSError)) or ex.__class__.__name__ in ("BleakError", "BleakDBusError", "CancelledError")
+            or "didn't answer" in s or "stopped answering" in s or "br-connection" in s or "le-connection" in s)
+
+
+def rp_why(ex):
+    """The error's type and message, in one line."""
+    m = str(ex).strip()
+    return "%s%s" % (ex.__class__.__name__, (": " + m) if m else "")
+
+
+def rp_open(rb, addr, name, progress):
+    progress("Connecting to %s ..." % (name or addr))
+    link = rb.BleLink(log=rp_log)
+    try:
+        return link, link.connect(addr, name)
+    except Exception:
+        rp_close(link)
+        raise
+
+
+def rp_close(link):
+    try:
+        link.close()
+    except Exception:
+        pass
+
+
+def rp_backup(sess, tag=""):
+    os.makedirs(RADIO_BACKUPS, exist_ok=True)
+    slug = re.sub(r"[^a-z0-9]+", "-", sess.model.lower()).strip("-") or "radio"
+    base = "%s/%s%s-%s" % (RADIO_BACKUPS, slug, ("-" + tag) if tag else "", time.strftime("%Y%m%d-%H%M%S"))
+    path, n = base + ".json", 1
+    while os.path.exists(path):                  # never overwrite an earlier backup
+        n += 1
+        path = "%s-%d.json" % (base, n)
+    _atomic_write(path, sess.backup_json("Go Bag Command", VERSION))
+    return path
+
+
+def rp_ch_line(rb, c):
+    if c.is_empty():
+        return "%4d  (empty)" % (c.id + 1)
+    tone = rb.sub_audio(c.tx_sub) or rb.sub_audio(c.rx_sub)
+    return "%4d  %-10s %9.4f %+8.3f  %-6s %s" % (c.id + 1, c.name()[:10], c.rx_hz / 1e6, ((c.rx_hz if c.tx_disable else c.tx_hz) - c.rx_hz) / 1e6, tone,
+                                                 ("locked" if c.fixed_freq else "") + (" receive-only" if c.tx_disable and not c.fixed_freq else ""))
+
+
+def rp_channel_lines(rb, res):
+    return ["%4s  %-10s %9s %8s  %-6s" % ("CH", "name", "receive", "offset", "tone")] + [rp_ch_line(rb, c) for c in res.channels if not c.is_empty()]
+
+
+class _CachedRead:
+    """Lets gbc_push_plan reuse the read we already did (so the Baofeng Mini isn't read twice)."""
+
+    def __init__(self, sess):
+        self._s = sess
+
+    def read_all(self, progress=None):
+        return self._s.last
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
+# ----- the push list: repeaters you ticked, kept between visits -----
+def rp_push_load():
+    j = read_json(RP_PUSH)
+    return [e for e in (j if isinstance(j, list) else []) if isinstance(e, dict) and "out" in e and "inp" in e]
+
+
+def rp_push_save(lst):
+    try:
+        os.makedirs(GB, exist_ok=True)
+        _atomic_write(RP_PUSH, json.dumps(lst, indent=1))
+    except OSError as ex:
+        rp_log("could not save the push list: %s" % ex)
+
+
+def rp_key(r):
+    return (round(r["out"], 4), round(r["inp"], 4), r["tone"]["mode"], r["tone"]["r"], r["tone"]["dcs"])
+
+
+def rp_entry(r, name):
+    return dict(out=r["out"], inp=r["inp"], name=name[:10], tone=r["tone"], call=r.get("call", ""), city=r.get("city", ""),
+                band=r.get("band") or rpt_band(r["out"]), status=r.get("status", ""), in_radio=False, keep=True, tone_txt=r.get("tone_txt", ""))
+
+
+def rp_tone_text(e):
+    t = e.get("tone") or {"mode": ""}
+    return {"": "", "Tone": "PL %.1f" % t.get("r", 0), "TSQL": "PL %.1f" % t.get("r", 0), "DTCS": "DCS %03d" % t.get("dcs", 0)}.get(t.get("mode", ""), "")
+
+
+def rp_push_line(e, i=None):
+    off = e["inp"] - e["out"]
+    return "%s%-10s %9.4f %+8.3f  %-8s %-8s %s" % (("%2d  " % i) if i is not None else "", e["name"][:10], e["out"], off, rp_tone_text(e), (e.get("call") or "")[:8], e.get("city") or "")
+
+
+def rp_location():
+    """(lat, lon, label): the place you chose, else your GPS or home position."""
+    p = settings().get("prog_loc")
+    if isinstance(p, list) and len(p) == 3:
+        return p[0], p[1], p[2]
+    lat, lon, src = my_position()
+    return lat, lon, src
+
+
+def rp_find_rows(lat, lon, bands, radius):
+    """HearHam (and your RepeaterBook file) -> analog FM repeaters inside `radius` miles, nearest first. Same frequency+tone listed once."""
+    allr = rptr_merge(rptr_web_rows(), load_repeaters())
+    out, seen = [], set()
+    for r in allr:
+        if r.get("lat") is None:
+            continue
+        b = rpt_band(r["out"])
+        if b not in bands or not rpt_usable(r):
+            continue
+        if "FM" not in (r.get("mode") or "FM").upper():
+            continue
+        tone = chirp_tone(r.get("tone_txt"))
+        if tone is None:
+            continue
+        d = hav(lat, lon, r["lat"], r["lon"]) / 1.609
+        if d > radius:
+            continue
+        out.append(dict(r, dist=d, brg=bearing(lat, lon, r["lat"], r["lon"]), band=b, tone=tone))
+    out.sort(key=lambda r: (r["dist"], r["out"]))
+    res = []
+    for r in out:
+        k = rp_key(r)
+        if k not in seen:
+            seen.add(k)
+            res.append(r)
+    return res
+
+
+RP_BAND_CHOICES = [("2 m + 70 cm  (most radios)", ["2m", "70cm"]), ("2 m only", ["2m"]), ("70 cm only", ["70cm"]), ("2 m + 70 cm + 220", ["2m", "70cm", "1.25m"]), ("220 only", ["1.25m"])]
+
+
+class RadioProgScreens:
+    # ---------------------------------------------------------------- shared pieces
+    def _rp_run(self, title, fn):
+        """Runs fn(progress) off the screen thread and shows what it reports. A radio that hangs up right after connecting is tried
+        again (up to 3 times). -> (result, error text)"""
+        scr = self.scr
+        S = {"msg": "Starting...", "done": False, "res": None, "err": ""}
+
+        def run():
+            for attempt in (1, 2, 3):
+                try:
+                    S["res"] = fn(lambda m: S.__setitem__("msg", str(m)))
+                    S["err"] = ""
+                    break
+                except ImportError as ex:
+                    S["err"] = ("Bluetooth needs the bleak package:  sudo apt install python3-bleak" if "bleak" in str(ex) else rp_why(ex))
+                    break
+                except Exception as ex:
+                    import traceback
+                    rp_log("%s (try %d): %s\n%s" % (title, attempt, rp_why(ex), traceback.format_exc()))
+                    S["err"] = rp_why(ex)[:200] + rp_bridge_hint()
+                    if attempt < 3 and rp_retryable(ex):
+                        S["msg"] = "The radio dropped the connection (%s). Trying again (%d of 3)..." % (ex.__class__.__name__, attempt + 1)
+                        time.sleep(2.5)
+                        continue
+                    break
+            S["done"] = True
+        threading.Thread(target=run, daemon=True).start()
+        t0 = time.time()
+        scr.timeout(300)
+        while not S["done"]:
+            self.begin_frame()
+            h, w = scr.getmaxyx()
+            self.frame(h, w, self.cp(12) | curses.A_BOLD)
+            t = " %s " % title
+            self.put(1, max(1, (w - len(t)) // 2), t[: w - 2], self.cp(13) | curses.A_BOLD)
+            self.put(4, 4, S["msg"][: w - 8], self.cp(9) | curses.A_BOLD)
+            self.put(6, 4, ("Please wait (%d s). Don't turn the radio off or move out of range." % (time.time() - t0))[: w - 8], self.cp(11))
+            scr.refresh()
+            scr.getch()
+        scr.timeout(-1)
+        self.repaint = True
+        return S["res"], S["err"]
+
+    def _rp_need_radio(self):
+        st = settings()
+        if not st.get("prog_addr"):
+            self._view_text("PROGRAM A RADIO", "No radio chosen yet.\n\nPress Esc, then pick \"Radio\" and Find my radio first.")
+            return None
+        return st["prog_addr"], st.get("prog_name") or ""
+
+    def _rp_listview(self, title, get_rows, footer, on_key, sel=0, head=""):
+        """A scrolling list. get_rows() -> (list of text rows, info line). on_key(ch, sel, st) -> new sel, 'exit', or None. st['note'] shows at the bottom."""
+        scr = self.scr
+        scr.timeout(-1)
+        st = {"note": ""}
+        while True:
+            rows, info = get_rows()
+            self.begin_frame()
+            h, w = scr.getmaxyx()
+            self.frame(h, w, self.cp(12) | curses.A_BOLD)
+            t = " %s " % title
+            self.put(1, max(1, (w - len(t)) // 2), t[: w - 2], self.cp(13) | curses.A_BOLD)
+            self.put(2, 3, info[: w - 6], self.cp(9) | curses.A_BOLD)
+            if head:
+                self.put(3, 3, head[: w - 6], self.cp(10) | curses.A_BOLD)
+            view = max(3, h - 8)
+            sel = max(0, min(sel, len(rows) - 1))
+            first = max(0, sel - view + 1)
+            for i, line in enumerate(rows[first: first + view]):
+                self.put(4 + i, 3, ((">" if first + i == sel else " ") + line)[: w - 6].ljust(w - 6), (self.cp(13) | curses.A_BOLD) if first + i == sel else self.cp(11))
+            if not rows:
+                self.put(5, 5, st.get("empty") or "Nothing here yet.", self.cp(10))
+            if st["note"]:
+                self.put(h - 4, 3, st["note"][: w - 6], self.cp(17) | curses.A_BOLD)
+            self.screen_footer(footer)
+            scr.refresh()
+            ch = scr.getch()
+            st["note"] = ""
+            if ch == 27:
+                return
+            if ch == curses.KEY_DOWN:
+                sel += 1
+            elif ch == curses.KEY_UP:
+                sel -= 1
+            elif ch == curses.KEY_NPAGE:
+                sel += view
+            elif ch == curses.KEY_PPAGE:
+                sel -= view
+            elif ch == curses.KEY_HOME:
+                sel = 0
+            elif ch == curses.KEY_END:
+                sel = len(rows) - 1
+            else:
+                r = on_key(ch, sel, st)
+                if r == "exit":
+                    return
+                if isinstance(r, int):
+                    sel = r
+
+    def _rp_fields(self, rb, d):
+        """Asks for a repeater's details. d = defaults dict(out, off, tone, name). -> dict(out, off, tone, name, sub) or None."""
+        try:
+            out = self._ask("Repeater output = what you hear, in MHz", d.get("out", "146.940"), 10)
+            if not out:
+                return None
+            off = self._ask("Offset in MHz (-0.6, 0.6, or 0 for simplex)", d.get("off", "-0.6"), 7)
+            if off is None:
+                return None
+            tone = (self._ask("CTCSS tone in Hz (like 107.2), DCS like D023, or empty", d.get("tone", ""), 6) or "").strip()
+            nm = (self._ask("Name on the radio (up to 10 letters)", d.get("name", ""), 10) or "").strip()[:10]
+            return dict(out=float(out), off=float(off or 0), tone=tone, name=nm, sub=rb.tone_to_sub(tone or None))
+        except (ValueError, TypeError):
+            self._view_text("THOSE DETAILS", "I couldn't read one of those numbers. Nothing was changed.")
+            return None
+
+    def _rp_entry_from_fields(self, f):
+        sub = f["sub"]
+        tone = dict(mode="", r=88.5, c=88.5, dcs=23, pol="NN")
+        if sub:
+            tone = dict(tone, mode="DTCS", dcs=sub) if sub < 6700 else dict(tone, mode="Tone", r=sub / 100.0)
+        out = round(f["out"], 5)
+        return dict(out=out, inp=round(out + f["off"], 5), name=f["name"] or "MY RPT", tone=tone, call="", city="my own", band=rpt_band(out),
+                    status="", in_radio=False, keep=True, tone_txt="")
+
+    # ---------------------------------------------------------------- the main menu
+    def radioprog_screen(self):
+        scr = self.scr
+        scr.timeout(-1)
+        rb, why = rp_module()
+        if rb is None:
+            self._view_text("PROGRAM A RADIO", why)
+            return
+        self._rp_img = getattr(self, "_rp_img", None)
+        sel = 0
+        while True:
+            st = settings()
+            push = rp_push_load()
+            lat, lon, lbl = rp_location()
+            radio = ("%s (%s)" % (st.get("prog_name") or "radio", st.get("prog_addr"))) if st.get("prog_addr") else "none chosen yet"
+            note = "Radio: %s   Place: %s   To push: %d" % (radio, lbl if lat is not None else "not set", len(push))
+            opts = ["Radio: find or choose my radio", "Find repeaters near a place", "Push list (%d ticked)" % len(push), "Push the list to the radio",
+                    "Channels in the radio: move, rename, delete", "Add my own repeater", "Groups (UV-Pro: switch and rename)",
+                    "Backup and restore", "Help: what to expect"]
+            k = self._menu("PROGRAM A RADIO OVER BLUETOOTH  (EXPERIMENTAL)", opts, sel, note)
+            if k is None:
+                return
+            sel = k
+            if k == 0:
+                self._rp_find(rb)
+            elif k == 1:
+                self._rp_find_repeaters(rb)
+            elif k == 2:
+                self._rp_pushlist(rb)
+            elif k == 3:
+                self._rp_push_now(rb)
+            elif k == 4:
+                self._rp_channels(rb)
+            elif k == 5:
+                f = self._rp_fields(rb, {})
+                if f:
+                    lst = rp_push_load()
+                    lst.append(self._rp_entry_from_fields(f))
+                    rp_push_save(lst)
+                    self._view_text("ADDED", "Added %s to your push list. Push it from the main menu." % (f["name"] or "it"))
+            elif k == 6:
+                self._rp_groups(rb)
+            elif k == 7:
+                self._rp_backups(rb)
+            elif k == 8:
+                self._view_text("PROGRAM A RADIO", RP_HELP % dict(dir=RADIO_BACKUPS.replace(HOME, "~"), log="~/.cache/gobag.log"))
+
+    # ---------------------------------------------------------------- 1. the radio
+    def _rp_find(self, rb):
+        def job(p):
+            p("Looking for Bluetooth radios (about 6 seconds)...")
+            return rb.scan()
+        res, err = self._rp_run("LOOKING FOR RADIOS", job)
+        if err:
+            self._view_text("COULDN'T SCAN", err + "\n\nIs Bluetooth on?  bluetoothctl power on")
+            return
+        if not res:
+            self._view_text("NO RADIOS FOUND", "Nothing answered. Turn the radio's Bluetooth on, close the phone app for it, and try again.\n"
+                            "The Baofeng Mini needs MENU > Wireless CPS, and shows up as \"walkie-talkie\".")
+            return
+        opts = ["%s %-24s %s" % ("*" if r else " ", n[:24], a) for n, a, r in res]
+        i = self._menu("WHICH ONE?  (* = looks like a radio)", opts, 0)
+        if i is not None:
+            save_settings(prog_addr=res[i][1], prog_name=res[i][0])
+            self._rp_img = None
+
+    def _rp_load(self, rb, force=False):
+        """The radio as last read: dict(model, res, path). Reads it (and saves a backup) when needed. None if it fails."""
+        r = self._rp_need_radio()
+        if not r:
+            return None
+        img = getattr(self, "_rp_img", None)
+        if img and not force and img.get("addr") == r[0]:
+            return img
+        addr, name = r
+
+        def job(p):
+            link, sess = rp_open(rb, addr, name, p)
+            try:
+                res = sess.read_all(p)
+                return dict(model=sess.model, res=res, path=rp_backup(sess), addr=addr)
+            finally:
+                rp_close(link)
+        d, err = self._rp_run("READING THE RADIO", job)
+        if err:
+            self._view_text("COULDN'T READ THE RADIO", err)
+            return None
+        self._rp_img = d
+        return d
+
+    # ---------------------------------------------------------------- 2. find repeaters
+    def _rp_set_location(self):
+        i = self._menu("WHERE?", ["My position (GPS or the home position)", "Type a town, address, ZIP or grid square"], 0,
+                       "Repeaters are listed nearest first from here.")
+        if i is None:
+            return False
+        if i == 0:
+            save_settings(prog_loc=None)
+            return True
+        q = self._ask("Town, address, ZIP or grid square (like Fallbrook CA, 92028, DM13)", "", 60)
+        if not q:
+            return False
+        res, err = self._rp_run("LOOKING UP THE PLACE", lambda p: geocode(q))
+        if err or not res:
+            self._view_text("COULDN'T FIND THAT", err or "No such place. Try a town and state, a ZIP code, or a grid square.")
+            return False
+        save_settings(prog_loc=[res[0], res[1], res[2]])
+        return True
+
+    def _rp_find_repeaters(self, rb):
+        if not hh_cache_info():
+            _, err = self._rp_run("DOWNLOADING THE REPEATER LIST", lambda p: (p("Downloading the repeater list (a few MB, once)..."), hh_fetch())[1])
+            if err and not load_repeaters():
+                self._view_text("NO REPEATER LIST", err + "\n\nConnect to the internet and try again, or put a RepeaterBook CSV in Downloads (Repeaters Near Me imports it).")
+                return
+        if rp_location()[0] is None and not self._rp_set_location():
+            return
+        S = {"bands": settings().get("prog_bands") or ["2m", "70cm"], "radius": int(settings().get("prog_radius") or 25), "key": None, "rows": []}
+        names = {}
+
+        def rows_now():
+            lat, lon, lbl = rp_location()
+            k = (lat, lon, tuple(S["bands"]), S["radius"], hh_cache_info(), len(load_repeaters()))
+            if S["key"] != k:
+                S["key"], S["rows"] = k, (rp_find_rows(lat, lon, S["bands"], S["radius"]) if lat is not None else [])
+            return S["rows"], lbl
+
+        def get_rows():
+            rows, lbl = rows_now()
+            lst = rp_push_load()
+            ticked = {rp_key(x): x["name"] for x in lst}
+            out = []
+            for r in rows:
+                nm = names.get(rp_key(r)) or ticked.get(rp_key(r), "")
+                out.append("%s %5.1f mi %-2s %9.4f %+7.3f  %-8s %-8s %-10s %s" % ("[x]" if rp_key(r) in ticked else "[ ]", r["dist"], compass(r["brg"]), r["out"], r["inp"] - r["out"],
+                                                                              rp_tone_text(r), (r.get("call") or "")[:8], nm, r.get("city") or ""))
+            n = len(lst)
+            return out, "%d repeaters within %d mi of %s  ·  %s  ·  %d ticked" % (len(rows), S["radius"], lbl, " + ".join(BAND_LABEL.get(b, b) for b in S["bands"]), n)
+
+        def on_key(ch, sel, st):
+            rows, _ = rows_now()
+            k = chr(ch).lower() if 0 < ch < 256 else ""
+            if k == " " and rows:
+                r = rows[sel]
+                lst = rp_push_load()
+                hit = [i for i, x in enumerate(lst) if rp_key(x) == rp_key(r)]
+                if hit:
+                    lst.pop(hit[0])
+                    st["note"] = "Removed from the push list."
+                else:
+                    taken = {x["name"] for x in lst}
+                    lst.append(rp_entry(r, names.get(rp_key(r)) or short_name(r, taken, 10)))
+                    st["note"] = "Ticked: %s" % lst[-1]["name"]
+                rp_push_save(lst)
+                return min(sel + 1, len(rows) - 1) if not hit else None
+            if k == "n" and rows:
+                r = rows[sel]
+                lst = rp_push_load()
+                hit = [x for x in lst if rp_key(x) == rp_key(r)]
+                cur = names.get(rp_key(r)) or (hit[0]["name"] if hit else short_name(r, {x["name"] for x in lst}, 10))
+                nn = self._ask("Name for %s %.4f (up to 10 letters)" % (r.get("call") or "this repeater", r["out"]), cur, 10)
+                if nn:
+                    names[rp_key(r)] = nn.strip()[:10]
+                    if hit:
+                        hit[0]["name"] = names[rp_key(r)]
+                        rp_push_save(lst)
+                    st["note"] = "Named %s" % names[rp_key(r)]
+            elif k == "a":
+                lst, added = rp_push_load(), 0
+                have = {rp_key(x) for x in lst}
+                for r in rows[:10]:
+                    if rp_key(r) not in have:
+                        lst.append(rp_entry(r, names.get(rp_key(r)) or short_name(r, {x["name"] for x in lst}, 10)))
+                        added += 1
+                rp_push_save(lst)
+                st["note"] = "Ticked the nearest %d." % added
+            elif k == "l":
+                self._rp_set_location()
+            elif k == "b":
+                i = self._menu("WHICH BANDS?", [o[0] for o in RP_BAND_CHOICES], 0)
+                if i is not None:
+                    S["bands"] = RP_BAND_CHOICES[i][1]
+                    save_settings(prog_bands=S["bands"])
+            elif k == "d":
+                a = self._ask("How many miles around the place? (5-300)", str(S["radius"]), 3)
+                if a and a.isdigit() and 5 <= int(a) <= 300:
+                    S["radius"] = int(a)
+                    save_settings(prog_radius=S["radius"])
+            elif k == "w":
+                _, err = self._rp_run("DOWNLOADING THE REPEATER LIST", lambda p: (p("Downloading the latest list..."), hh_fetch())[1])
+                st["note"] = ("Couldn't download: %s" % err) if err else "Downloaded the latest list."
+            elif k == "p":
+                self._rp_pushlist(rb)
+            elif k == "g":
+                self._rp_push_now(rb)
+            return None
+        self._rp_listview("FIND REPEATERS", get_rows, "[Space] tick  [N] name  [A] tick nearest 10  [L] place  [B] bands  [D] distance  [W] refresh  [P] push list  [G] push now",
+                          on_key, 0, "     DISTANCE   OUTPUT  OFFSET   TONE      CALL     NAME       PLACE")
+
+    # ---------------------------------------------------------------- 3. the push list
+    def _rp_pushlist(self, rb):
+        def get_rows():
+            lst = rp_push_load()
+            return [rp_push_line(e, i + 1) for i, e in enumerate(lst)], "%d repeaters will be written to the radio" % len(lst)
+
+        def on_key(ch, sel, st):
+            lst = rp_push_load()
+            k = chr(ch).lower() if 0 < ch < 256 else ""
+            if not lst and k not in ("a", "p"):
+                return None
+            if k == "r":
+                nn = self._ask("New name (up to 10 letters)", lst[sel]["name"], 10)
+                if nn:
+                    lst[sel]["name"] = nn.strip()[:10]
+                    rp_push_save(lst)
+            elif k in ("x", "d") or ch == curses.KEY_DC:
+                lst.pop(sel)
+                rp_push_save(lst)
+                return max(0, sel - 1)
+            elif k in ("u", "[") and sel > 0:
+                lst[sel - 1], lst[sel] = lst[sel], lst[sel - 1]
+                rp_push_save(lst)
+                return sel - 1
+            elif k in ("j", "]") and sel < len(lst) - 1:
+                lst[sel + 1], lst[sel] = lst[sel], lst[sel + 1]
+                rp_push_save(lst)
+                return sel + 1
+            elif k == "a":
+                f = self._rp_fields(rb, {})
+                if f:
+                    lst.append(self._rp_entry_from_fields(f))
+                    rp_push_save(lst)
+                    return len(lst) - 1
+            elif k == "c":
+                a = self._ask("Clear the whole push list? Type YES", "", 5)
+                if a and a.upper() == "YES":
+                    rp_push_save([])
+                    return 0
+            elif k == "p":
+                self._rp_push_now(rb)
+            return None
+        self._rp_listview("PUSH LIST", get_rows, "[R] rename  [U/J or [ ]] move up/down  [X] remove  [A] add my own  [C] clear  [P] push to the radio",
+                          on_key, 0, "     NAME       OUTPUT   OFFSET  TONE      CALL     PLACE")
+
+    # ---------------------------------------------------------------- 4. push to the radio
+    def _rp_push_now(self, rb):
+        lst = rp_push_load()
+        if not lst:
+            self._view_text("PUSH TO THE RADIO", "Your push list is empty. Use Find repeaters and tick some, or add your own.")
+            return
+        d = self._rp_load(rb)
+        if not d:
+            return
+        res, r = d["res"], self._rp_need_radio()
+        addr, name = r
+        group = None
+        if res.info.region_count > 1:
+            names = [(res.group_names[g] if g < len(res.group_names) and res.group_names[g] else "Group %d" % (g + 1)) for g in range(res.info.region_count)]
+            opts = ["%d  %s%s" % (g + 1, names[g], "   (radio is on this one)" if g == res.group else "") for g in range(res.info.region_count)]
+            i = self._menu("WHICH GROUP DOES THE RADIO PUT THEM IN?", opts, max(0, res.group), "The UV-Pro keeps its channels in groups. Free channels in the group are used.")
+            if i is None:
+                return
+            group = i
+        extra = "  The radio will restart afterwards." if "mini" in d["model"].lower() else ""
+        a = self._ask("Write %d repeaters into %s%s? Type YES" % (len(lst), name or "the radio", (" group %d" % (group + 1)) if group is not None else ""), "", 5)
+        if not a or a.upper() != "YES":
+            return
+        if extra:
+            self._view_text("BEFORE IT STARTS", "The Baofeng Mini takes the whole upload at once (about a minute), then restarts by itself and drops Bluetooth. That's normal.\nA backup of the radio is saved first.")
+
+        def job(p):
+            link, sess = rp_open(rb, addr, name, p)
+            try:
+                if group is not None and sess.read_all(p).group != group:
+                    p("Switching the radio to group %d..." % (group + 1))
+                    if not sess.switch_group(group):
+                        raise rb.RadioError("the radio didn't switch to group %d" % (group + 1))
+                cur = sess.read_all(p)
+                path = rp_backup(sess)
+                msg = rb.gbc_push_plan(_CachedRead(sess), lst, power="H", progress=p)
+                return msg + "\n\nBackup of the radio before this: %s" % path.replace(HOME, "~")
+            finally:
+                rp_close(link)
+        msg, err = self._rp_run("PUSHING TO THE RADIO", job)
+        self._rp_img = None
+        if err:
+            self._view_text("PUSH FAILED", err)
+        else:
+            a = self._ask("Done. Clear the push list now? Type YES (anything else keeps it)", "", 5)
+            if a and a.upper() == "YES":
+                rp_push_save([])
+            self._view_text("DONE", msg)
+
+    # ---------------------------------------------------------------- 5. channels in the radio
+    def _rp_channels(self, rb):
+        d = self._rp_load(rb, force=True)
+        if not d:
+            return
+        res = d["res"]
+        S = {"work": [c.copy() for c in res.channels], "orig": {c.id: c.encode() for c in res.channels}}
+
+        def changed():
+            return [c for c in S["work"] if c.encode() != S["orig"].get(c.id)]
+
+        def locked(c):
+            return c.fixed_freq
+
+        def get_rows():
+            n = len(changed())
+            return [rp_ch_line(rb, c) for c in S["work"]], "%s  ·  %d channels  ·  %s" % (d["model"], len(S["work"]), ("%d changes NOT written yet - press W" % n) if n else "no changes")
+
+        def on_key(ch, sel, st):
+            work = S["work"]
+            k = chr(ch).lower() if 0 < ch < 256 else ""
+            if not work:
+                return None
+            c = work[sel]
+            if k in ("u", "[") and sel > 0:
+                o = work[sel - 1]
+                if locked(c) or locked(o):
+                    st["note"] = "A locked channel can't be moved."
+                    return None
+                work[sel - 1], work[sel] = c, o
+                c.id, o.id = sel - 1, sel
+                return sel - 1
+            if k in ("j", "]") and sel < len(work) - 1:
+                o = work[sel + 1]
+                if locked(c) or locked(o):
+                    st["note"] = "A locked channel can't be moved."
+                    return None
+                work[sel + 1], work[sel] = c, o
+                c.id, o.id = sel + 1, sel
+                return sel + 1
+            if k == "r" and not c.is_empty():
+                if locked(c):
+                    st["note"] = "A locked channel can't be renamed."
+                    return None
+                nn = self._ask("New name (up to 10 letters)", c.name(), 10)
+                if nn is not None and nn.strip():
+                    c.set_name(nn.strip()[:10])
+            elif k in ("x", "d") or ch == curses.KEY_DC:
+                if locked(c):
+                    st["note"] = "A locked channel can't be deleted."
+                elif not c.is_empty():
+                    c.clear()
+                    st["note"] = "Channel %d will be emptied when you press W." % (sel + 1)
+            elif k in ("e", "a") or ch in (10, 13):
+                if locked(c):
+                    st["note"] = "A locked channel can't be changed."
+                    return None
+                dflt = {}
+                if not c.is_empty():
+                    dflt = dict(out="%.4f" % (c.rx_hz / 1e6), off="%g" % round(((c.rx_hz if c.tx_disable else c.tx_hz) - c.rx_hz) / 1e6, 4),
+                                tone=rb.sub_audio(c.tx_sub) or rb.sub_audio(c.rx_sub), name=c.name())
+                f = self._rp_fields(rb, dflt)
+                if f:
+                    tx = int(round((f["out"] + f["off"]) * 1e6))
+                    bands = res.bands or []
+                    can_tx = not bands or any(b.cap == 2 and b.has(tx) for b in bands)
+                    new = rb.repeater_channel(sel, f["out"], f["off"], f["tone"] or None, f["name"] or "CH%d" % (sel + 1), "H" if not c.is_empty() and c.max_power else "L",
+                                              rx_only=not can_tx)
+                    work[sel] = new
+            elif k == "z":
+                S["work"] = [rb.Channel.decode(S["orig"][i]) for i in sorted(S["orig"])]
+                for i, cc in enumerate(S["work"]):
+                    cc.id = i
+                st["note"] = "Undid all changes (nothing was written)."
+            elif k == "w":
+                ch_list = changed()
+                if not ch_list:
+                    st["note"] = "No changes to write."
+                    return None
+                a = self._ask("Write %d changed channels into the radio? Type YES" % len(ch_list), "", 5)
+                if not a or a.upper() != "YES":
+                    return None
+                r = self._rp_need_radio()
+                addr, name = r
+
+                def job(p):
+                    link, sess = rp_open(rb, addr, name, p)
+                    try:
+                        sess.read_all(p)
+                        path = rp_backup(sess)
+                        return sess.write_channels(ch_list, p) + "\n\nBackup of the radio before this: %s" % path.replace(HOME, "~")
+                    finally:
+                        rp_close(link)
+                msg, err = self._rp_run("WRITING THE CHANGES", job)
+                self._view_text("WRITE FAILED" if err else "DONE", err or msg)
+                if not err:
+                    self._rp_img = None
+                    return "exit"
+            return None
+        self._rp_listview("CHANNELS IN THE RADIO", get_rows,
+                          "[Enter/E] edit  [R] rename  [U/J or [ ]] move  [X] empty  [Z] undo  [W] write changes", on_key, 0,
+                          "  CH  name        receive   offset  tone")
+
+    # ---------------------------------------------------------------- 6. groups
+    def _rp_groups(self, rb):
+        d = self._rp_load(rb)
+        if not d:
+            return
+        res = d["res"]
+        if res.info.region_count <= 1:
+            self._view_text("GROUPS", "This radio doesn't have channel groups (the UV-Pro does: 6 of them).")
+            return
+        r = self._rp_need_radio()
+        addr, name = r
+        while True:
+            res = (getattr(self, "_rp_img", None) or {}).get("res") or res
+            names = [(res.group_names[g] if g < len(res.group_names) and res.group_names[g] else "Group %d" % (g + 1)) for g in range(res.info.region_count)]
+            opts = ["%d  %s%s" % (g + 1, names[g], "   <- radio is on this" if g == res.group else "") for g in range(res.info.region_count)]
+            i = self._menu("GROUPS", opts, max(0, res.group), "Pick a group, then switch the radio to it or rename it.")
+            if i is None:
+                return
+            a = self._menu("GROUP %d: %s" % (i + 1, names[i]), ["Switch the radio to this group", "Rename it"], 0)
+            if a is None:
+                continue
+            nn = None
+            if a == 1:
+                nn = self._ask("Group name (up to 10 letters)", names[i] if names[i] != "Group %d" % (i + 1) else "", 10)
+                if not nn:
+                    continue
+
+            def job(p):
+                link, sess = rp_open(rb, addr, name, p)
+                try:
+                    if a == 0:
+                        p("Switching to group %d..." % (i + 1))
+                        if not sess.switch_group(i):
+                            raise rb.RadioError("the radio didn't switch groups")
+                    else:
+                        p("Renaming group %d..." % (i + 1))
+                        if not sess.rename_group(i, nn.strip()[:10]):
+                            raise rb.RadioError("the radio refused the new name")
+                    return sess.read_all(p)
+                finally:
+                    rp_close(link)
+            new, err = self._rp_run("GROUPS", job)
+            if err:
+                self._view_text("THAT DIDN'T WORK", err)
+            else:
+                self._rp_img = dict(getattr(self, "_rp_img", None) or d, res=new)
+
+    # ---------------------------------------------------------------- 7. backups
+    def _rp_backups(self, rb):
+        i = self._menu("BACKUP AND RESTORE", ["Read the radio and save a backup now", "Restore a backup into the radio", "Where the backups are kept"], 0)
+        if i == 0:
+            d = self._rp_load(rb, force=True)
+            if d:
+                self._view_text("BACKUP SAVED", "Radio: %s\nBackup: %s\n\n%s" % (d["model"], d["path"].replace(HOME, "~"), "\n".join(rp_channel_lines(rb, d["res"]))))
+        elif i == 1:
+            self._rp_restore(rb)
+        elif i == 2:
+            self._view_text("BACKUPS", "Backups are in %s\n\nOne is saved every time the radio is read or written, with the time in the file name." % RADIO_BACKUPS.replace(HOME, "~"))
+
+    def _rp_restore(self, rb):
+        r = self._rp_need_radio()
+        if not r:
+            return
+        addr, name = r
+        files = sorted(glob.glob(RADIO_BACKUPS + "/*.json"), key=os.path.getmtime, reverse=True)[:12]
+        if not files:
+            self._view_text("RESTORE A BACKUP", "There are no backups yet. Reading the radio saves one.\nFolder: %s" % RADIO_BACKUPS.replace(HOME, "~"))
+            return
+        i = self._menu("RESTORE WHICH BACKUP?", [os.path.basename(f) for f in files], 0, "Newest first. A backup of the radio as it is now is saved first.")
+        if i is None:
+            return
+        a = self._ask("Put %s back into %s? Type YES" % (os.path.basename(files[i])[:40], name or "the radio"), "", 5)
+        if not a or a.upper() != "YES":
+            return
+
+        def job(p):
+            text = open(files[i], encoding="utf-8").read()
+            link, sess = rp_open(rb, addr, name, p)
+            try:
+                sess.read_all(p)
+                path = rp_backup(sess, "before-restore")
+                return sess.restore(text, p) + "\n\nBackup of the radio before this: %s" % path.replace(HOME, "~")
+            finally:
+                rp_close(link)
+        msg, err = self._rp_run("RESTORING THE RADIO", job)
+        self._rp_img = None
+        self._view_text("RESTORE FAILED" if err else "DONE", err or msg)
+
+    # ---------------------------------------------------------------- the Trip Planner's W key
+    def _trip_to_radio(self, trip):
+        """Trip planner: write this trip's new repeaters into the radio over Bluetooth."""
+        rb, why = rp_module()
+        if rb is None:
+            self._view_text("WRITE TO RADIO", why)
+            return
+        new = [e for e in trip["entries"] if not e["in_radio"] and e.get("keep", True)]
+        if not new:
+            self._view_text("WRITE TO RADIO", "Nothing new to write: every repeater here is already in your radio, or skipped.")
+            return
+        r = self._rp_need_radio()
+        if not r:
+            return
+        addr, name = r
+        a = self._ask("Write up to %d new repeaters into %s over Bluetooth? (experimental) Type YES" % (len(new), name or "the radio"), "", 5)
+        if not a or a.upper() != "YES":
+            return
+
+        def job(p):
+            link, sess = rp_open(rb, addr, name, p)
+            try:
+                sess.read_all(p)
+                path = rp_backup(sess)
+                msg = rb.gbc_push_plan(_CachedRead(sess), trip["entries"], power="H", progress=p)
+                return msg + "\n\nBackup of the radio before this: %s\n(Restore it from PLANNING > Program Radio > Backup and restore.)" % path.replace(HOME, "~")
+            finally:
+                rp_close(link)
+        msg, err = self._rp_run("WRITING THE TRIP TO THE RADIO", job)
+        self.scr.timeout(1000)
+        self._view_text("WRITE FAILED" if err else "DONE", err or msg)
+
+
+class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
     def __init__(self, scr):
         self.scr, self.msg, self.msg_t, self.confirm = scr, "", 0, None
         st = settings()
@@ -20506,7 +21370,7 @@ class App(RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, D
         fn = {"radar": lambda: self.radar_screen("adsb"), "aprsmap": lambda: self.radar_screen("aprs"), "gps": self.gps_screen,
               "log": self.log_screen, "cheat": self.cheat_screen, "map": self.contact_map, "winlink": self.winlink_screen,
               "scan": self.scan_screen, "family": self.family_screen, "power": self.power_screen, "bands": self.privileges_screen,
-              "about": self.about_screen, "packets": self.packet_screen, "rptr": self.repeater_screen, "radiosetup": self.radiosetup_screen, "backupcfg": self.backupcfg_screen, "trip": self.trip_screen,
+              "about": self.about_screen, "packets": self.packet_screen, "rptr": self.repeater_screen, "radiosetup": self.radiosetup_screen, "backupcfg": self.backupcfg_screen, "trip": self.trip_screen, "radioprog": self.radioprog_screen,
               "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
         if self.tabs:
             cmd = "%s %s --screen %s" % (shlex.quote(sys.executable), shlex.quote(os.path.abspath(__file__)), e["a"])
@@ -21212,6 +22076,7 @@ APP_INFO = {   # what each screen is, in one line (shown under its name)
     "backupcfg_screen": ("Choose where and when Go Bag Command backs up", None),
     "radiosetup_screen": ("Set up your radio interface, APRS, Packet and the Wi-Fi hotspot", None),
     "trip_screen": ("Plan a route and load the repeaters along it into your radio", None),
+    "radioprog_screen": ("Read and program a Bluetooth handheld (UV-Pro, Baofeng Mini): experimental", None),
     "battery_screen": ("Laptop battery and power status", None),
     "remote_screen": ("Remote access to this laptop from your phone or computer", None),
     "wspr_screen": ("Listen for WSPR beacons from around the world and decode them", None),
@@ -21236,7 +22101,7 @@ def _title_screens():
               "contact_map": "Contact Map", "winlink_screen": "Winlink Mail", "scan_screen": "SDR Receiver",
               "family_screen": "Family Emergency Plan", "power_screen": "Battery & Solar Calc",
               "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection",
-              "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner",
+              "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner", "radioprog_screen": "Program Radio",
               "battery_screen": "Battery Monitor", "remote_screen": "Remote Access", "ft8_screen": "FT8 / FT4 Station", "kb_screen": "PSK31 / RTTY Station", "wspr_screen": "WSPR Receiver",
               "aprsmsg_screen": "APRS Messages", "fieldday_screen": "Field Day Info", "sats_screen": "Satellite Passes",
               "emergency": "Emergency Mode",
@@ -21296,7 +22161,7 @@ def main(scr):
         {"radar": lambda: app.radar_screen("adsb"), "aprsmap": lambda: app.radar_screen("aprs"),
          "gps": app.gps_screen, "log": app.log_screen, "cheat": app.cheat_screen, "map": app.contact_map,
          "winlink": app.winlink_screen, "scan": app.scan_screen, "family": app.family_screen, "power": app.power_screen,
-         "bands": app.privileges_screen, "about": app.about_screen, "packets": app.packet_screen, "rptr": app.repeater_screen, "radiosetup": app.radiosetup_screen, "backupcfg": app.backupcfg_screen, "trip": app.trip_screen,
+         "bands": app.privileges_screen, "about": app.about_screen, "packets": app.packet_screen, "rptr": app.repeater_screen, "radiosetup": app.radiosetup_screen, "backupcfg": app.backupcfg_screen, "trip": app.trip_screen, "radioprog": app.radioprog_screen,
          "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
         return
     if PUBLIC and not settings().get("setup_done"):
