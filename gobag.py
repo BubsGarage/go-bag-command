@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.13"
+VERSION = "5.73.14"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -966,6 +966,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.14", [
+        "Fixed for good: restoring a backup stopped one unused channel at a time on junk left in the radio's unused slots (stray values like 2.2938 MHz). Restore now uses the radio's own rule: a channel whose receive frequency is not inside one of the radio's bands is not a real channel, so it is written as empty, and the radio saving such a slot as empty is accepted. Run the restore again: it continues where it stopped."]),
     ("5.73.13", [
         "Fixed: restoring a backup could still stop at an unused channel holding a stray tiny frequency (for example 'CH 5: rx 0.0003 -> 0.0000'). Any receive frequency under 1 MHz is now treated as an empty channel (no radio uses one), and if the radio saves a channel as empty when the backup had only junk in it, that is accepted instead of stopping. Run the restore again: it continues where it stopped."]),
     ("5.73.12", [

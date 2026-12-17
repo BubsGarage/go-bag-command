@@ -1028,7 +1028,7 @@ class Session:
         back = Channel.decode(m.body, 1)
         if back.raw != raw:
             sent = Channel.decode(raw)
-            if sent.is_empty() and back.is_empty():
+            if back.is_empty() and (sent.is_empty() or not self.can_receive(sent.rx_hz)):
                 pass                              # the radio stores every unused slot as all zeros, whatever junk we sent into it
             elif not sent.same_settings(back):    # the UV-Pro fills in spare bits itself; only real settings count
                 return "CH %d: %s" % (cid + 1, sent.differences(back))
@@ -1103,8 +1103,9 @@ class Session:
         cur = {c.id: c for c in self.read_all(progress).channels}
         todo = []
         for c in chans:
-            if c.is_empty():
-                c.clear()                 # an unused slot can hold leftovers (erased flash, stray bits) in a backup, but the radio stores every empty channel as all zeros
+            if c.is_empty() or not self.can_receive(c.rx_hz):
+                c.clear()                 # an unused slot can hold junk (erased flash, stray frequencies) in a backup; a frequency outside the radio's bands is not a channel.
+                                          # The radio stores every empty channel as all zeros.
             o = cur.get(c.id)
             if o is not None and ((o.is_empty() and c.is_empty()) or c.same_settings(o)):
                 continue                  # already the way the backup has it
