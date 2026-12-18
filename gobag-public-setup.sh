@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.74.0 - installer (public edition)
+# Go Bag Command 5.74.1 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.74.0"; exit 0;;
+    --version) echo "Go Bag Command 5.74.1"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.74.0 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.74.1 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.74.0"
+VERSION = "5.74.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1444,6 +1444,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.74.1", [
+        "Bluetooth is no longer labeled experimental. The one shared Bluetooth connection (BLUETOOTH > Bluetooth Radio Setup) works with the BTECH UV-PRO for the programmer, APRS, Packet and Winlink. The Bluetooth Radio Programmer, the setup screen and the Bluetooth tabs lose the experimental notes, and the README's Bluetooth section now describes the new setup. Other Bluetooth radios may differ, and the Baofeng Mini still connects directly for programming. Serial TNC and Mesh Client keep their experimental labels."]),
     ("5.74.0", [
         "EXPERIMENTAL, REBUILT: Bluetooth now makes ONE connection to your radio and everything shares it. The Bluetooth Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink (Pat) and the APRS Map no longer fight over the radio, and you don't have to disconnect one to use another. It is a small background program (the radio hub) that holds the single Bluetooth LE link. Your BTECH UV-Pro carries the programming commands and the KISS TNC on that one link. That has not been proven on a real radio yet: please tell me what happens.",
         "NEW MENU SECTION, BLUETOOTH (key B): Bluetooth Radio Setup (START HERE for every Bluetooth radio mode: scan, pair, choose, connect, disconnect, and a status box showing whether radio commands and the KISS TNC are ready) and the Bluetooth Radio Programmer (moved here from PLANNING).",
@@ -12975,7 +12977,7 @@ class TripScreens:
         pick = self._menu("CHIRP FILE FOR %s" % prof["name"].upper(),
                           ["Add to a CHIRP file I already have", "Make a fresh CHIRP file (nothing in it yet)", "Read it from the radio over Bluetooth (channels and groups)"],
                           0 if prof["kind"] != "fresh" else 1,
-                          "Your original file is never changed. The new repeaters go into a copy. Bluetooth: UV-Pro, Baofeng Mini (experimental).")
+                          "Your original file is never changed. The new repeaters go into a copy. Bluetooth: UV-Pro, Baofeng Mini.")
         note = ""
         if pick is None:
             return ""
@@ -15044,7 +15046,7 @@ def bt_tnc_main(mode):
     bt_trust(addr_)
     print("Go Bag Command - TNC bridge (%s mode)" % (mode or "aprs").upper())
     print("It does the job Direwolf does for a sound-card radio: your radio's Bluetooth TNC or your serial TNC on one side, the usual KISS and AGW ports on the other.")
-    print("Experimental - tried on one BTECH UV-PRO so far. See the README.")
+    print("This bridge is for a serial TNC. A Bluetooth radio uses BLUETOOTH > Bluetooth Radio Setup instead.")
     print("TO STOP: press Ctrl+C in this tab, or close the tab. (In the menu, Enter on this item also offers Stop.)\n")
     if not addr_:
         print("No radio chosen yet. Open the menu: RADIO > Radio Connection, set up your radio, then start this again.")
@@ -15557,7 +15559,7 @@ def bt_tab_main(mode):
     mode = (mode or "aprs").lower()
     print("Go Bag Command - BLUETOOTH %s MODE" % mode.upper())
     print("This tab shows the radio's Bluetooth link. One connection is shared by the Radio Programmer, APRS and Packet.")
-    print("Experimental - tried on one BTECH UV-PRO so far. Set up the radio first: BLUETOOTH > Bluetooth Radio Setup.")
+    print("Set up the radio first: BLUETOOTH > Bluetooth Radio Setup.")
     print("TO STOP: Ctrl+C here closes this tab only. The radio connection stays up; close it from Bluetooth Radio Setup.\n", flush=True)
     if not (st.get("bt_addr") or "").strip():
         print("No radio chosen yet. Open BLUETOOTH > Bluetooth Radio Setup (start there), then come back.")
@@ -15633,7 +15635,7 @@ BT_HELP = [
     ("START HERE", [
         ("p", "This is the one place to set up a Bluetooth radio. Go Bag Command makes ONE Bluetooth connection to your radio (the radio hub) and everything shares it: "
               "the Bluetooth Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink (Pat) and the APRS Map. "
-              "EXPERIMENTAL: tried on one BTECH UV-PRO so far; the single shared connection has not been proven on every radio."),
+              "Built and tested on the BTECH UV-PRO; other radios may differ."),
     ]),
     ("BTECH UV-PRO SETUP", [
         ("ol", ["On the radio: Menu > General Settings > KISS TNC > ON (needs firmware 0.7.11 or newer) so APRS and Packet work. Leave Digital Mode off. The programmer works with or without it.",
@@ -20682,11 +20684,11 @@ class SetupScreens:
         return True
 
 
-# ---------- Program a Bluetooth handheld from this computer (EXPERIMENTAL; the code is radio_ble.py next to this file) ----------
+# ---------- Program a Bluetooth handheld from this computer (the code is radio_ble.py next to this file) ----------
 RADIO_BACKUPS = GB + "/radio-backups"
 RP_PUSH = GB + "/radio-push.json"
 
-RP_HELP = """BLUETOOTH RADIO PROGRAMMER - EXPERIMENTAL
+RP_HELP = """BLUETOOTH RADIO PROGRAMMER
 
 Works like the PocketRepeater phone app: find repeaters near a place, tick the ones you want, name them,
 and push them to the radio. Also reads, edits, rearranges and backs up the radio's channels.
@@ -21543,7 +21545,7 @@ class RadioProgScreens:
                     ("head", "SAFETY"),
                     ("item", "Backup and restore", ""),
                     ("item", "Help: what to expect", "")]
-            k = self._rp_mainmenu("BLUETOOTH RADIO PROGRAMMER  (EXPERIMENTAL)", rows, sel, "")
+            k = self._rp_mainmenu("BLUETOOTH RADIO PROGRAMMER", rows, sel, "")
             if k is None:
                 _RP_OK[0] = False                # ask again next time before pausing Packet / APRS
                 return
@@ -24199,7 +24201,7 @@ APP_INFO = {   # what each screen is, in one line (shown under its name)
     "backupcfg_screen": ("Choose where and when Go Bag Command backs up", None),
     "radiosetup_screen": ("Set up your radio interface, APRS, Packet and the Wi-Fi hotspot", None),
     "trip_screen": ("Plan a route and load the repeaters along it into your radio", None),
-    "radioprog_screen": ("Read and program a Bluetooth handheld (UV-Pro, Baofeng Mini): experimental", None),
+    "radioprog_screen": ("Read and program a Bluetooth handheld (UV-Pro, Baofeng Mini)", None),
     "battery_screen": ("Laptop battery and power status", None),
     "remote_screen": ("Remote access to this laptop from your phone or computer", None),
     "wspr_screen": ("Listen for WSPR beacons from around the world and decode them", None),

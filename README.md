@@ -4,7 +4,7 @@
 By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and open source (GPL-3.0-or-later).
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
-aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro, experimental), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
+aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
 satellite passes and weather-satellite recording, NOAA weather alerts, a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
@@ -38,7 +38,7 @@ Pick one from SYSTEM > Change Colors (Y then 1): classic green, blue, purple, gr
 | An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
 | A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
 | A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
-| A radio with a Bluetooth TNC, such as the BTECH UV-Pro (experimental) | APRS and packet with no cable: see **Bluetooth radios** below (RADIO > Radio Connection) |
+| A radio with a Bluetooth TNC, such as the BTECH UV-Pro | APRS, packet, Winlink and radio programming with no cable: see **Bluetooth radios** below (BLUETOOTH > Bluetooth Radio Setup) |
 | A hardware KISS TNC on a serial or USB-serial port, such as a Kantronics KPC-3 or KPC-9612 (experimental) | APRS, packet, Winlink over radio with no sound card: RADIO > Radio Connection > Serial TNC, press **L**, then **H** for help |
 
 Many features need the SDR and the GPS receiver. The rest of the program works without them.
@@ -81,16 +81,16 @@ Go Bag Command is a new project by one person, released as it stands. In the int
 
 If something doesn't work, that is useful to know. Please send the install log (`~/gobag/gobag-install.log`) or a description to the contact address below. Never rely on this program as your only means of emergency communication.
 
-## Bluetooth radios (experimental)
+## Bluetooth radios
 
-APRS Mode and Packet Mode can use a radio's built-in Bluetooth TNC instead of a sound card and cable. Go Bag Command connects to the radio over Bluetooth and then offers the same local ports Direwolf does, so the APRS map, APRS Messages, the packet monitor and the Packet Terminal work as they always do. A Bluetooth TNC only passes raw packets, so Go Bag Command also does the packet-connection (AX.25 connected mode) work that Direwolf normally does.
+Go Bag Command makes ONE Bluetooth connection to your radio and everything shares it: the Bluetooth Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink (Pat) and the APRS Map. It offers the same local ports Direwolf does, so those programs need no changes, and they use whichever radio is connected (Bluetooth or a DigiRig / cable).
 
-1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (recent firmware, 0.7.11 or newer; while it is on, BTECH's phone app can't connect).
-2. In Go Bag Command open RADIO > Bluetooth Radio. Press **S** to scan, **P** to pair, **Enter** to choose the radio, **M** to switch the radio link to Bluetooth, **T** to test.
-3. Start APRS Mode or Packet Mode from the menu as usual. Set the frequency on the radio itself.
-4. For Winlink over the radio, start Pat from the menu: Go Bag Command points it at the radio for you.
+1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (firmware 0.7.11 or newer). While a computer holds the connection, BTECH's phone app can't connect.
+2. In Go Bag Command open BLUETOOTH > Bluetooth Radio Setup (start here). Press **S** to scan, **P** to pair, **Enter** to choose the radio, **C** to connect. The status box shows when radio commands and the KISS TNC are ready.
+3. Use the Bluetooth Radio Programmer, APRS Mode, Packet Mode or Winlink from the menu as usual. Set the frequency on the radio itself.
+4. Press **D** in Bluetooth Radio Setup to let go of the radio (for the phone app or another computer).
 
-It should also work with other Bluetooth serial KISS TNCs (Mobilinkd TNC3/TNC4, Kenwood TH-D74/D75 in KISS mode) and Bluetooth LE KISS TNCs (press **K**; needs the `python3-bleak` package). **None of these have been tried.** If you try it, please tell us what happened: contact@bubs-garage.com
+Built and tested on the BTECH UV-Pro. The Baofeng UV-5R / UV-5G Mini can be programmed but can't share its connection. Other Bluetooth KISS radios may work for APRS and packet; if you try one, please tell us what happened.
 
 ## Raspberry Pi
 

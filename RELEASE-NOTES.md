@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.74.1
+
+- **Bluetooth is no longer labeled experimental.** The shared Bluetooth connection works on the BTECH UV-Pro for the programmer, APRS, Packet and Winlink. The experimental notes are gone from the Bluetooth Radio Programmer, Bluetooth Radio Setup and the Bluetooth tab, and the README's Bluetooth section describes the new setup. Other Bluetooth radios may differ; the Baofeng Mini still connects directly for programming. Serial TNC and Mesh Client keep their experimental labels.
+
 ## New in 5.74.0
 
 - **EXPERIMENTAL, REBUILT: one Bluetooth connection, shared by everything.** A small background program (the radio hub) holds the single Bluetooth LE link to your radio. The Bluetooth Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink (Pat) and the APRS Map all use it, so you no longer disconnect one to use another. The BTECH UV-Pro carries both the programming commands and the KISS TNC on that one link; that has not been proven on a real radio yet, so please report what happens.
