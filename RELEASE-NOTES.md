@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.73.24
+
+- **No more putting the radio in pairing mode for the Bluetooth Radio Programmer.** The cause was Linux's own Bluetooth reconnecting to your paired radio by itself and taking the radio's only connection, which blocks the programmer. Before every fresh connection the programmer now checks for that link and closes it (the same as `bluetoothctl disconnect <address>`), then connects. Nothing is unpaired or removed. The log (`~/.cache/gobag.log`) says when it did this.
+
 ## New in 5.73.23
 
 - **No more Linux "authorize / trust this device" Bluetooth popup.** Go Bag Command marks your radio as trusted (the same as `bluetoothctl trust <address>`) when you choose it, after a good connection, and when the Packet / APRS bridge starts. It only sets the "trusted" flag: nothing is paired, removed or changed otherwise. A first-time pairing prompt can still appear once, because that is Linux asking you to confirm the pairing itself.

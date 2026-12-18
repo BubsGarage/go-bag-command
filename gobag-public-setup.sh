@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.23 - installer (public edition)
+# Go Bag Command 5.73.24 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.23"; exit 0;;
+    --version) echo "Go Bag Command 5.73.24"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.23 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.24 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.23"
+VERSION = "5.73.24"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.24", [
+        "No more putting the radio in pairing mode to use the Bluetooth Radio Programmer. The cause was Linux's own Bluetooth reconnecting to your paired radio by itself and taking the radio's only connection, which blocks the programmer. Before every fresh connection the programmer now checks for that link and closes it (the same as  bluetoothctl disconnect  on the radio's address), then connects. Nothing is unpaired or removed. The log (~/.cache/gobag.log) says when it did this."]),
     ("5.73.23", [
         "Stops the Linux 'authorize / trust this device' Bluetooth popup. Go Bag Command now marks your radio as trusted (the same as  bluetoothctl trust  on the radio's address) when you choose it, after a good connection, and when the Packet / APRS bridge starts. It only sets the 'trusted' flag: nothing is paired, removed or changed otherwise. A first-time pairing prompt can still appear once, because that is Linux asking you to confirm the pairing itself."]),
     ("5.73.22", [
@@ -20232,6 +20234,36 @@ def bt_trust(addr):
         rp_log("bluetoothctl trust failed: %s" % ex)
 
 
+def rp_release_classic(addr, progress):
+    """Linux reconnects a paired radio by itself and that link takes the radio's only connection. If it is there, close it so the programmer can connect."""
+    a = (addr or "").upper()
+    bt = shutil.which("bluetoothctl")
+    if not bt or not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", a):
+        return False
+
+    def connected():
+        try:
+            r = subprocess.run([bt, "info", a], capture_output=True, text=True, timeout=6)
+            return "Connected: yes" in r.stdout
+        except (OSError, subprocess.SubprocessError):
+            return False
+    if not connected():
+        return False
+    progress("The computer already has its own Bluetooth link to the radio. Closing it so the programmer can connect...")
+    try:
+        r = subprocess.run([bt, "disconnect", a], capture_output=True, text=True, timeout=10)
+        rp_log("closed the computer's own Bluetooth link to the radio: %s" % (r.stdout + r.stderr).strip().replace("\n", " | ")[:200])
+    except (OSError, subprocess.SubprocessError) as ex:
+        rp_log("bluetoothctl disconnect failed: %s" % ex)
+        return False
+    for _ in range(8):                           # up to 4 seconds for it to let go
+        if not connected():
+            break
+        threading.Event().wait(0.5)
+    threading.Event().wait(0.8)                  # let the radio start advertising again
+    return True
+
+
 def rp_dbus(ex):
     """BlueZ (Linux Bluetooth) refused or aborted the connection."""
     return "DBus" in ex.__class__.__name__ or "org.bluez" in str(ex)
@@ -20509,6 +20541,7 @@ def rp_close(link):
 
 
 def _rp_connect(rb, addr, name, progress):
+    rp_release_classic(addr, progress)
     progress("Connecting to %s ..." % (name or addr))
     link = rb.BleLink(log=rp_log)
     try:
