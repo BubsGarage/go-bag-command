@@ -8,6 +8,15 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.74.0
+
+- **EXPERIMENTAL, REBUILT: one Bluetooth connection, shared by everything.** A small background program (the radio hub) holds the single Bluetooth LE link to your radio. The Bluetooth Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink (Pat) and the APRS Map all use it, so you no longer disconnect one to use another. The BTECH UV-Pro carries both the programming commands and the KISS TNC on that one link; that has not been proven on a real radio yet, so please report what happens.
+- **New BLUETOOTH menu section (key B).** Bluetooth Radio Setup is the place to start for every Bluetooth radio mode (scan, pair, choose, connect, disconnect, with a status box for radio commands and the KISS TNC). The Bluetooth Radio Programmer moved here from PLANNING.
+- **APRS Mode, Packet Mode, Winlink and the APRS Map find the connected radio by themselves.** The menu lines say (Bluetooth) or (DigiRig). Bluetooth wins when it is connected, otherwise the DigiRig, sound card or serial TNC is used.
+- **Radio Connection is now cable only** (sound card and serial TNC) and is renamed Radio Connection (Cable).
+- The Baofeng UV-5R / UV-5G Mini cannot share its connection, so the programmer still connects to it directly.
+- **Menu tidy-up:** CW Station and Digital Modes Info are in DIGITAL MODES, SDR Packet Monitor in SDR & MESH, Battery Monitor in FIELD OPS, Backup Now and Backup Setup in SYSTEM, CHIRP in RADIO. Some item numbers changed (Radio Connection is R then 7, Packet Terminal R then 4).
+
 ## New in 5.73.24
 
 - **No more putting the radio in pairing mode for the Bluetooth Radio Programmer.** The cause was Linux's own Bluetooth reconnecting to your paired radio by itself and taking the radio's only connection, which blocks the programmer. Before every fresh connection the programmer now checks for that link and closes it (the same as `bluetoothctl disconnect <address>`), then connects. Nothing is unpaired or removed. The log (`~/.cache/gobag.log`) says when it did this.
