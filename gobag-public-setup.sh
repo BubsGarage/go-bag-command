@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Go Bag Command 5.73.22 - installer (public edition)
+# Go Bag Command 5.73.23 - installer (public edition)
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -28,14 +28,14 @@ for a in "$@"; do
     --purge) MODE=uninstall; PURGE=1;;
     boot) BOOT=boot;;
     noboot) BOOT=noboot;;
-    --version) echo "Go Bag Command 5.73.22"; exit 0;;
+    --version) echo "Go Bag Command 5.73.23"; exit 0;;
     --help|-h) usage; exit 0;;
     *) echo "Unknown option: $a"; echo; usage; exit 2;;
   esac
 done
 
 # keep a copy of everything it says, so a problem can be shown to someone who can help
-if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.22 installer ==="; fi
+if [ "$DRY" = 0 ]; then exec > >(tee -a "$LOG") 2>&1; echo "=== $(date '+%Y-%m-%d %H:%M') Go Bag Command 5.73.23 installer ==="; fi
 
 OK_LIST=(); FAIL_LIST=(); SKIP_LIST=(); NEED_RELOGIN=0
 ok()   { OK_LIST+=("$1"); }
@@ -1219,7 +1219,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.73.22"
+VERSION = "5.73.23"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1441,6 +1441,8 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.73.23", [
+        "Stops the Linux 'authorize / trust this device' Bluetooth popup. Go Bag Command now marks your radio as trusted (the same as  bluetoothctl trust  on the radio's address) when you choose it, after a good connection, and when the Packet / APRS bridge starts. It only sets the 'trusted' flag: nothing is paired, removed or changed otherwise. A first-time pairing prompt can still appear once, because that is Linux asking you to confirm the pairing itself."]),
     ("5.73.22", [
         "Same changes as 5.73.21 (the programmer repairs a refused Bluetooth connection by itself and shows the reason when it can't), re-released under a fresh version number so it publishes cleanly."]),
     ("5.73.21", [
@@ -14992,6 +14994,7 @@ def bt_tnc_main(mode):
     link_migrate()
     st = settings()
     kind_, addr_, name = link_info(st)
+    bt_trust(addr_)
     print("Go Bag Command - TNC bridge (%s mode)" % (mode or "aprs").upper())
     print("It does the job Direwolf does for a sound-card radio: your radio's Bluetooth TNC or your serial TNC on one side, the usual KISS and AGW ports on the other.")
     print("Experimental - tried on one BTECH UV-PRO so far. See the README.")
@@ -20210,6 +20213,25 @@ def rp_not_found(ex):
     return ex.__class__.__name__ == "BleakDeviceNotFoundError" or "was not found" in str(ex)
 
 
+_BT_TRUSTED = set()
+
+
+def bt_trust(addr):
+    """Marks a Bluetooth device as trusted so Linux stops asking 'authorize this connection?'. Nothing is paired or removed. Once per radio per run."""
+    a = (addr or "").upper()
+    if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", a) or a in _BT_TRUSTED:
+        return
+    _BT_TRUSTED.add(a)
+    bt = shutil.which("bluetoothctl")
+    if not bt:
+        return
+    try:
+        r = subprocess.run([bt, "trust", a], capture_output=True, text=True, timeout=8)
+        rp_log("bluetoothctl trust %s -> %s" % (a, (r.stdout + r.stderr).strip().replace("\n", " | ")[:160]))
+    except (OSError, subprocess.SubprocessError) as ex:
+        rp_log("bluetoothctl trust failed: %s" % ex)
+
+
 def rp_dbus(ex):
     """BlueZ (Linux Bluetooth) refused or aborted the connection."""
     return "DBus" in ex.__class__.__name__ or "org.bluez" in str(ex)
@@ -20490,7 +20512,9 @@ def _rp_connect(rb, addr, name, progress):
     progress("Connecting to %s ..." % (name or addr))
     link = rb.BleLink(log=rp_log)
     try:
-        return link, link.connect(addr, name)
+        sess = link.connect(addr, name)
+        bt_trust(addr)
+        return link, sess
     except Exception as ex:
         _rp_hangup(link)
         first = ex
@@ -20507,7 +20531,9 @@ def _rp_connect(rb, addr, name, progress):
         rp_log("rescan before connecting failed: %s" % rp_why(ex))
     link = rb.BleLink(log=rp_log)
     try:
-        return link, link.connect(addr, name)
+        sess = link.connect(addr, name)
+        bt_trust(addr)
+        return link, sess
     except Exception as ex2:
         _rp_hangup(link)
         if rp_dbus(ex2):
@@ -20971,6 +20997,7 @@ class RadioProgScreens:
         if i is not None:
             rp_drop()
             save_settings(prog_addr=res[i][1], prog_name=res[i][0])
+            bt_trust(res[i][1])
             self._rp_img = None
 
     def _rp_load(self, rb, force=False):
