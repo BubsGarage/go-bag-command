@@ -859,6 +859,7 @@ MENU = [
         dict(n="Contact Map", k="screen", a="map", tab="MAP", run=r"gobag\.py --screen map"),
         dict(n="Offline Map", k="sh", p=HOME + "/offline-maps/launch.sh"),
         dict(n="GPS Status", k="screen", a="gps", tab="GPS", run=r"gobag\.py --screen gps"),
+        sp("mypos", "", "Set My Position (no GPS)"),
     ]),
     ("RADIO", [
         dict(n="APRS Mode (Direwolf)", k="tab", tab="APRS", prog="aprs", run=r"direwolf.*aprs|gobag\.py --(bt|ser)-tnc aprs", m=r"aprs mode|aprs-mode", digi=True),
@@ -944,6 +945,7 @@ MENU = [
         sp("progupdate", "", "Update Go Bag Command"),
         sp("updcheck", "", "Daily Update Check", "updcheck"),
         sp("whatsnew", "", "What's New"),
+        sp("units", "", "Metric Units", "units"),
     ]),
 ]
 SEC_KEYS = {"AIR & MAPS": "a", "RADIO": "r", "BLUETOOTH": "b", "SDR & MESH": "s", "FIELD OPS": "f", "PLANNING": "p",
@@ -1189,7 +1191,7 @@ for _title, _items in MENU:
 MENU[:] = [(_t, _i) for _t, _i in MENU if _i]                                       # a section with nothing left disappears
 for _title, _items in MENU:
     for _i, _it in enumerate(_items):
-        _it["hot"] = {"exit": "Q", "minimize": "M", "progupdate": "U", "updcheck": "C", "whatsnew": "?"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q, M, U, C work from anywhere in the menu
+        _it["hot"] = {"exit": "Q", "minimize": "M", "progupdate": "U", "updcheck": "C", "whatsnew": "?", "units": "K"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q, M, U, C work from anywhere in the menu
         _it["sk"] = SEC_KEYS[_title]
 TERMINALS = ("xfce4-terminal", "x-terminal-emulator", "gnome-terminal", "lxterminal", "xterm", "mate-terminal",
              "konsole", "terminator", "tilix", "qterminal")
@@ -2329,6 +2331,52 @@ def ax25_decode(raw):
     return addrs[1], addrs[0], ax[i + 2:].decode("latin-1")
 
 
+# ---------- miles or kilometers ----------
+# Everything is worked out and saved in miles, °F and mph; these only change what is shown. SYSTEM > Metric Units.
+_METRIC = [0.0, False]
+
+
+def metric():
+    if time.time() - _METRIC[0] > 2:                       # screens ask for every row, so don't read the settings file each time
+        _METRIC[:] = [time.time(), settings().get("units") == "metric"]
+    return _METRIC[1]
+
+
+def set_metric(on):
+    save_settings(units="metric" if on else "imperial")
+    _METRIC[0] = 0.0
+
+
+def dist_n(mi):
+    """Miles -> the number to show."""
+    return mi * 1.609344 if metric() else mi
+
+
+def dist_u(long=False):
+    return "km" if metric() else "miles" if long else "mi"
+
+
+def dist_t(mi, fmt="%.0f", long=False):
+    return (fmt % dist_n(mi)) + " " + dist_u(long)
+
+
+def dist_in(n):
+    """A number typed in the shown unit -> miles."""
+    return round(n / 1.609344, 2) if metric() else n
+
+
+def temp_t(f):
+    return "%d°C" % round((f - 32) / 1.8) if metric() else "%d°F" % round(f)
+
+
+def wind_n(mph):
+    return round(mph * 1.609344) if metric() else mph
+
+
+def wind_u():
+    return "km/h" if metric() else "mph"
+
+
 def hav(lat1, lon1, lat2, lon2):
     p1, p2 = math.radians(lat1), math.radians(lat2)
     a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
@@ -2411,8 +2459,10 @@ class AprsFeed:
                         line, buf = buf.split(b"\n", 1)
                         line = line.decode("latin-1").strip()
                         if line.startswith("#"):
-                            if "logresp" in line.lower() or "invalid" in line.lower() or "reject" in line.lower() or "denied" in line.lower():
+                            if "logresp" in line.lower() or "invalid" in line.lower() or "reject" in line.lower() or "denied" in line.lower() or "not allowed" in line.lower():
                                 self.status = ("connected, receive only" if "unverified" in line.lower() and "invalid" not in line.lower() else line.lstrip("# ")[:70])
+                                if "not allowed" in line.lower() and login == "N0CALL":
+                                    self.status = "NEEDS YOUR CALL SIGN: SYSTEM > Setup Wizard"
                             continue
                         m = re.match(r"^([^>]+)>([^,:]+)[^:]*:(.*)$", line)
                         if m:
@@ -2420,7 +2470,8 @@ class AprsFeed:
                             if "waiting" in self.status or "receive only" in self.status:
                                 self.status = "connected to " + hp[0]
                 s.close()
-                self.status = "the server hung up - reconnecting"
+                if not stop.is_set():                    # stopped on purpose: a new connection owns the status line now
+                    self.status = "the server hung up - reconnecting"
             except OSError as ex:
                 reason = ex.strerror or str(ex) or ex.__class__.__name__      # a timeout has no strerror
                 self.status = "can't reach the APRS internet servers (%s) - retrying" % reason[:40]
@@ -3056,7 +3107,7 @@ def section_at(lat, lon):
 
 def section_here():
     st = settings()
-    loc, src = st.get("lastfix"), "GPS"
+    loc, src = st.get("lastfix"), "set by hand" if st.get("fix_src") == "hand" else "GPS"
     if not loc:
         loc, src = st.get("home"), "home"
     if not loc:
@@ -3908,11 +3959,11 @@ class Watcher(threading.Thread):
         g = self.gps
         if g and g.get("state") == "ok" and g.get("mode", 0) >= 2 and g.get("lat") is not None:
             last = st.get("lastfix")
-            if not last or abs(last[0] - g["lat"]) > 0.02 or abs(last[1] - g["lon"]) > 0.02:
-                save_settings(lastfix=[g["lat"], g["lon"]])
+            if not last or st.get("fix_src") == "hand" or abs(last[0] - g["lat"]) > 0.02 or abs(last[1] - g["lon"]) > 0.02:
+                save_settings(lastfix=[g["lat"], g["lon"]], fix_src="gps", fix_name="")      # a real fix replaces one set by hand
             self.loc = (g["lat"], g["lon"], "GPS")
         elif st.get("lastfix"):
-            self.loc = (st["lastfix"][0], st["lastfix"][1], "last fix")
+            self.loc = (st["lastfix"][0], st["lastfix"][1], "set by hand" if st.get("fix_src") == "hand" else "last fix")
         else:
             self.loc = (st["home"][0], st["home"][1], "home")
 
@@ -4113,13 +4164,58 @@ class Screens:
             self.repaint = True
         return False
 
+    # ---------- position by hand, for when there is no GPS receiver ----------
+    def set_position(self):
+        """Ask where we are and use it like a GPS fix (every map and list follows) until a receiver gets a real one. True if it changed."""
+        if self.watch.loc[2] == "GPS":
+            self.say("The GPS has a fix right now, so that is used. Set a position by hand when there is no GPS.")
+            return False
+        st = settings()
+        if st.get("fix_src") == "hand" and st.get("lastfix"):
+            i = self._menu("YOUR POSITION IS SET BY HAND", ["Change it", "Clear it (use your home location until the GPS has a fix)"], 0,
+                           "Now: %s  (%.4f, %.4f)" % ((st.get("fix_name") or "")[:40], st["lastfix"][0], st["lastfix"][1]))
+            if i is None:
+                return False
+            if i == 1:
+                save_settings(lastfix=None, fix_src="", fix_name="")
+                self.watch.pick_location()
+                self.in_thread(write_repeater_geojson)
+                self.say("Cleared. Using your home location until the GPS has a fix.")
+                return True
+        q = ""
+        while True:
+            q = self._prompt("WHERE ARE YOU? Town and state or province, address, lat,lon or grid square", q, 60, None, False)
+            if not q:
+                return False
+            self._say_box(["Looking that up..."])
+            try:
+                lat, lon, name = geocode(q)
+            except Exception as ex:
+                if self._menu("COULDN'T FIND IT", ["Try again", "Cancel"], 0, str(ex)[:90]) == 0:
+                    continue
+                return False
+            no_home = tuple(st.get("home") or ()) == tuple(HOME_DEFAULT)
+            i = self._menu("IS THIS RIGHT?  %s  (%.4f, %.4f)" % (name[:44], lat, lon),
+                           ["Yes, I'm here for now", "Yes, and save it as my home location too", "No, type it again"], 1 if no_home else 0,
+                           "You haven't set a home location yet. FT8 and the logbook use it for your grid." if no_home else
+                           "Maps, lists and APRS beacons you send use this until the GPS has a fix.")
+            if i is None:
+                return False
+            if i == 2:
+                continue
+            kw = dict(home=[round(lat, 5), round(lon, 5)], home_name=name) if i == 1 else {}
+            save_settings(lastfix=[round(lat, 5), round(lon, 5)], fix_src="hand", fix_name=name, **kw)
+            self.watch.pick_location()
+            self.in_thread(write_repeater_geojson)
+            self.say("Position set: %s, grid %s" % (name[:44], grid(lat, lon)))
+            return True
+
     # ---------- radar (APRS map + aircraft) ----------
     def radar_screen(self, kind):
         scr = self.scr
         aprs = kind == "aprs"
-        unit, kmper = ("mi", 1.609344) if aprs else ("nm", 1.852)
-        ranges = [5, 10, 25, 50, 100, 200, 300] if aprs else [10, 25, 50, 100, 150, 250]
-        ri = ranges.index(50)
+        unit, kmper, ranges = "nm", 1.852, [10, 25, 50, 100, 150, 250]      # aircraft always use nautical miles and flight levels
+        ri = 3 if aprs else 2
         labels, trails_on, detail = True, True, 1
         st0 = settings()
         show_cov = st0.get("show_cov", True)
@@ -4155,10 +4251,12 @@ class Screens:
                     break
                 continue
             # ----- data
-            clat, clon, _ = self.watch.loc
+            clat, clon, locsrc = self.watch.loc
             pts, rows = [], []
             now = time.time()
             if aprs:
+                unit, kmper, ranges = ("km", 1.0, [10, 20, 50, 100, 200, 300, 500]) if metric() else \
+                    ("mi", 1.609344, [5, 10, 25, 50, 100, 200, 300])
                 if clat is None:
                     clat, clon = settings()["home"][0], settings()["home"][1]
                 if self.aprs.mode == "internet" and hav(clat, clon, self.aprs.center[0], self.aprs.center[1]) > 150:
@@ -4184,6 +4282,8 @@ class Screens:
                 title = " APRS MAP "
                 mode = self.aprs.mode
                 status = "SOURCE: %s   stations: %d   %s" % ("INTERNET (APRS-IS)" if mode == "internet" else "RADIO (Direwolf)", len(sts), self.aprs.status)
+                here_ = "home not set - press P" if locsrc != "GPS" and (clat, clon) == tuple(HOME_DEFAULT) else locsrc
+                status += "   CENTER: %s" % (here_ if locsrc != "none" else "home")
                 listhead = "%-9s %-7s %6s %4s %4s %s" % ("STATION", "TYPE", "DIST", "BRG", "AGE", "VIA")
             else:
                 rec = read_json(ADSB_DIR + "/receiver.json") or {}
@@ -4474,7 +4574,7 @@ class Screens:
                 self.put(y0 + rh, lx, "╰" + "─" * (lw - 2) + "╯", fa)
             dname_ = ["rings only", "simple", "full"][detail]
             if aprs:
-                self.screen_footer("[S] internet/radio   [+/-] zoom   [M] map detail (%s)   [L] labels   [C] clear" % dname_)
+                self.screen_footer("[S] internet/radio   [P] my position   [+/-] zoom   [M] map detail (%s)   [L] labels   [C] clear" % dname_)
                 note = None
                 st_ = self.cp(25) | curses.A_BOLD
                 segs = [(("Radio mode listens to Direwolf (start APRS Mode first)." if self.aprs.mode == "radio" else
@@ -4528,6 +4628,11 @@ class Screens:
                 self.aprs.clear()
                 la, lo, _ = self.watch.loc
                 self.aprs.start(nm, la if la is not None else HOME_DEFAULT[0], lo if lo is not None else HOME_DEFAULT[1])
+            elif aprs and ch in (ord("p"), ord("P")):
+                if self.set_position():
+                    self.aprs.clear()
+                    self.aprs.start(self.aprs.mode, self.watch.loc[0], self.watch.loc[1])
+                self.repaint = True
             elif aprs and ch in (ord("c"), ord("C")):
                 self.aprs.clear()
             elif not aprs and ch in (ord("o"), ord("O")):
@@ -4578,10 +4683,12 @@ class Screens:
                     L.append(("GRID       " + grid(lat, lon), 1))
                 else:
                     L += [("LATITUDE   -", 3), ("LONGITUDE  -", 3), ("GRID       -", 3)]
+                    if self.watch.loc[0] is not None and self.watch.loc[2] != "GPS":
+                        L.append(("USING      %.4f, %.4f (%s)" % self.watch.loc, 1 if self.watch.loc[2] == "set by hand" else 0))
                 alt = t.get("altMSL", t.get("alt", t.get("altHAE")))
-                L.append(("ALTITUDE   " + ("%d ft  (%d m)" % (alt * 3.28084, alt) if alt is not None and mode >= 3 else "-"), 0 if alt is not None and mode >= 3 else 3))
+                L.append(("ALTITUDE   " + (("%d m  (%d ft)" % (alt, alt * 3.28084) if metric() else "%d ft  (%d m)" % (alt * 3.28084, alt)) if alt is not None and mode >= 3 else "-"), 0 if alt is not None and mode >= 3 else 3))
                 spd = t.get("speed")
-                L.append(("SPEED      " + ("%.1f mph  (%.1f kn)" % (spd * 2.23694, spd * 1.94384) if spd is not None else "-"), 0))
+                L.append(("SPEED      " + ("%.1f %s  (%.1f kn)" % (spd * (3.6 if metric() else 2.23694), wind_u(), spd * 1.94384) if spd is not None else "-"), 0))
                 trk = t.get("track")
                 L.append(("HEADING    " + ("%d° %s" % (trk, compass(trk)) if trk is not None and (spd or 0) > 0.5 else "- (not moving)"), 0))
                 eph, epv = t.get("eph") or t.get("epx"), t.get("epv")
@@ -4642,11 +4749,14 @@ class Screens:
                 msg = self.msg if self.msg and time.time() - self.msg_t < 8 else ""
                 if msg:
                     self.put(h - 3, max(2, (w - len(msg)) // 2), msg, self.cp(9) | curses.A_BOLD)
-                self.screen_footer("[R] restart GPS")
+                self.screen_footer("[R] restart GPS   [P] set my position by hand")
                 scr.refresh()
                 ch = scr.getch()
                 if self.screen_nav(ch):
                     break
+                if ch in (ord("p"), ord("P")):
+                    self.set_position()
+                    self.repaint = True
                 if ch in (ord("r"), ord("R")):
                     self.say("Restarting the GPS...")
 
@@ -5646,9 +5756,10 @@ HOWTO = [
         ("table", ["ITEM", "WHAT IT DOES"],
          [["Aircraft Tracker", "Switches the aircraft tracker (readsb) on or off. Needs an RTL-SDR, a 1090 MHz antenna and readsb (the installer offers it)."],
           ["Aircraft Radar", "A radar-style map of the aircraft the tracker hears. `O` tracker on/off, `+` `-` zoom, `M` map detail, `L` labels, `R` trails, `C` coverage, `I` icons."],
-          ["APRS Map", "Stations heard on APRS. `S` switches between the internet (APRS-IS) and your own radio (start APRS Mode first). `+` `-` zoom, `M` detail, `L` labels, `C` clear."],
+          ["APRS Map", "Stations heard on APRS. `S` switches between the internet (APRS-IS) and your own radio (start APRS Mode first). `P` sets your position by hand when there is no GPS. `+` `-` zoom, `M` detail, `L` labels, `C` clear."],
           ["Contact Map", "Your logged contacts on a map. `V` changes the view, `L` this log or all logs, `P` shows repeaters (then `<` `>` to flip through them)."],
-          ["GPS Status", "Position, satellites and fix quality from your GPS. `R` restarts the GPS service. Needs a GPS receiver."]]),
+          ["GPS Status", "Position, satellites and fix quality from your GPS. `R` restarts the GPS service. Needs a GPS receiver."],
+          ["Set My Position (no GPS)", "Type a town, address, lat,lon or grid square and the maps, lists and beacons use it like a GPS fix. A real GPS fix replaces it."]]),
         ("sub", "RADIO"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["APRS Mode (Direwolf)", "Starts the link to your radio for APRS: Direwolf with a sound card cable, or the Bluetooth or serial TNC link if that is your radio link (the name changes to match). Run RADIO > Radio Connection first. It only listens until you add a beacon."],
@@ -5713,6 +5824,7 @@ HOWTO = [
         ("sub", "SYSTEM"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["Change Colors", "Cycles through the color themes. The HRL logos follow the theme."],
+          ["Metric Units", "Shows kilometers, km/h and °C instead of miles, mph and °F. Aircraft stay in nautical miles and flight levels. PocketRecon follows it too."],
           ["CRT Scan Lines", "Adds old-monitor scan lines. Off by default."],
           ["Auto Lock (5 min idle)", "Locks after 5 minutes without a key. Needs a login (Setup Wizard)."],
           ["Lock Now", "Locks the screen right away."],
@@ -8991,7 +9103,7 @@ class MapScreens:
                 if miss:
                     L.append(("no location for %d" % miss, 3))
                 if far:
-                    L += [("", 0), ("FARTHEST", 1), ("%s  %s mi  %s" % (far[1], "{:,}".format(int(far[0] / 1.609)), far[2]), 0)]
+                    L += [("", 0), ("FARTHEST", 1), ("%s  %s %s  %s" % (far[1], "{:,}".format(int(dist_n(far[0] / 1.609344))), dist_u(), far[2]), 0)]
                 if bands:
                     L += [("", 0), ("BY BAND", 1)] + [("%-6s %d" % (b, n), 0) for b, n in bands.most_common(8)]
                 if rpt_on:
@@ -8999,7 +9111,7 @@ class MapScreens:
                     if rpt_view:
                         d_, rp = rpt_view[rpt_sel]
                         L += [("%s %s" % (rp["call"], rp["city"][:18]), 0), ("%.4f MHz  %s" % (rp["out"], ("%+.1f" % rp["off"]) if abs(rp["off"]) > 0.0001 else "simplex"), 0),
-                              ("tone: %s" % (tone_text(rp, True) or "none"), 0), ("%d mi away" % (d_ / 1.609), 3),
+                              ("tone: %s" % (tone_text(rp, True) or "none"), 0), (dist_t(d_ / 1.609344, "%d") + " away", 3),
                               ("[<] [>] next / previous", 3)]
                 L += [("", 0), ("SUN AT YOUR SPOT  %+.0f°" % el, 1),
                       ("daytime" if el > 0 else "gray line now - good for DX!" if el > -6 else "night", 2 if -6 < el <= 0 else 0)]
@@ -9790,7 +9902,7 @@ class RepeaterScreens:
                           "web list" if web.rows and web.state in ("live", "saved") else
                           "saved web list" if web.rows else "offline file" if offr else "no data")
                 info = "%d repeaters · %s · sorted by %s · from your %s position · %s" % (
-                    len(rows), bn if bn != "ALL" else "all bands", "distance" if sort_by == "dist" else "frequency", src, srctag)
+                    len(rows), bn if bn != "ALL" else "all bands", "distance" if sort_by == "dist" else "frequency", src.replace("set by hand", "hand-set"), srctag)
                 self.put(2, 3, info[: w - 6], self.cp(9) | curses.A_BOLD)
                 if ls.running():
                     lt = "♪ LISTENING %.4f  → %s   [Enter] stop" % (ls.freq, sink_label(sink))
@@ -9814,7 +9926,7 @@ class RepeaterScreens:
                 first = max(0, sel - view + 1)
                 for i, r in enumerate(rows[first: first + view]):
                     k = first + i
-                    d = ("%s%5.1f mi %-2s" % ("~" if r["approx"] else " ", r["dist"], compass(r["brg"]))) if r["dist"] is not None else "   ?"
+                    d = ("%s%5.1f %s %-2s" % ("~" if r["approx"] else " ", dist_n(r["dist"]), dist_u(), compass(r["brg"]))) if r["dist"] is not None else "   ?"
                     off = "simplex" if abs(r["off"]) < 0.0001 else ("%+.3f" % r["off"]) if abs(r["off"]) < 10 else "in %.3f" % r["inp"]
                     line = "  %-11s %-9s %-9s %-26s %-12s %-8s %s" % (d, "%.4f" % r["out"], off, tone_text(r, True)[:26], mode_short(r["mode"])[:12],
                                                                     r["call"][:8], r["city"])
@@ -9920,7 +10032,7 @@ class RepeaterScreens:
                              "Mode:                 %s%s" % (r["mode"] or "FM", ("   " + r["digital"]) if r["digital"] else ""),
                              "Call sign:            %s" % (r["call"] or "-"),
                              "Location:             %s" % (r["city"] or "-"),
-                             "Distance:             %s" % (("%s%.1f miles %s" % ("about " if r["approx"] else "", r["dist"], compass(r["brg"])))
+                             "Distance:             %s" % (("%s%s %s" % ("about " if r["approx"] else "", dist_t(r["dist"], "%.1f", True), compass(r["brg"])))
                                                            if r["dist"] is not None else "unknown"),
                              "Status:               %s" % (r["status"] or "-")]
                     v, why, _ = privileges(r["inp"])
@@ -10350,7 +10462,7 @@ def iso(t):
 def my_position():
     st = settings()
     if st.get("lastfix"):
-        return st["lastfix"][0], st["lastfix"][1], "GPS (last fix)"
+        return st["lastfix"][0], st["lastfix"][1], "position set by hand" if st.get("fix_src") == "hand" else "GPS (last fix)"
     if st.get("home"):
         return st["home"][0], st["home"][1], "home location setting"
     return None, None, "unknown"
@@ -11009,8 +11121,9 @@ def repeaters_geojson_obj():
                       "properties": {"call": r["call"], "out": r["out"], "inp": r["inp"], "off": r["off"], "tone": tone_text(r),
                                      "mode": r["mode"], "city": r["city"], "status": r["status"], "digital": r["digital"],
                                      "comment": (r["comment"] or "")[:200], "band": rpt_band(r["out"]), "approx": bool(r["approx"])}})
-    home = settings().get("home")
-    return {"type": "FeatureCollection", "home": list(home) if home else None, "features": feats}
+    st = settings()
+    home = st["lastfix"] if st.get("fix_src") == "hand" and st.get("lastfix") else st.get("home")
+    return {"type": "FeatureCollection", "home": list(home) if home else None, "metric": metric(), "features": feats}
 
 
 def write_repeater_geojson():
@@ -11028,7 +11141,7 @@ REPEATERS_JS = r'''/* Repeater layer for the Offline Map. Written by Go Bag Comm
   var COLORS = { "2m": "#e8590c", "70cm": "#7b2cbf", "1.25m": "#2b8a3e", "other": "#555555" };
   var NAMES = { "2m": "2 m", "70cm": "70 cm", "1.25m": "220", "other": "other" };
   var on = { "2m": true, "70cm": true, "1.25m": true, "other": false };
-  var showTrip = true, home = null, tripData = null;
+  var showTrip = true, home = null, metric = false, tripData = null;
   var EMPTY = { type: "FeatureCollection", features: [] };
 
   function miles(a, b, c, d) {
@@ -11069,7 +11182,7 @@ REPEATERS_JS = r'''/* Repeater layer for the Offline Map. Written by Go Bag Comm
     line(box, "Digital", p.digital);
     line(box, "Notes", p.comment);
     var m = me();
-    if (m) line(box, "From you", miles(m[0], m[1], c[1], c[0]).toFixed(1) + " mi " + compass(bearing(m[0], m[1], c[1], c[0])));
+    if (m) line(box, "From you", (miles(m[0], m[1], c[1], c[0]) * (metric ? 1.609344 : 1)).toFixed(1) + (metric ? " km " : " mi ") + compass(bearing(m[0], m[1], c[1], c[0])));
     if (p.approx === true || p.approx === "true") line(box, "Location", "approximate (from the town name)");
     new maplibregl.Popup({ maxWidth: "290px" }).setLngLat(c).setDOMContent(box).addTo(map);
   }
@@ -11125,7 +11238,7 @@ REPEATERS_JS = r'''/* Repeater layer for the Offline Map. Written by Go Bag Comm
   }
   function reload() {
     getJSON("repeaters.geojson").then(function (d) {
-      home = d.home || null;
+      home = d.home || null; metric = !!d.metric;
       map.getSource("gb-rpt").setData(d);
       count.textContent = d.features.length + " with a location";
     }).catch(function () { count.textContent = "none yet - open Repeaters in Go Bag Command"; });
@@ -11695,11 +11808,11 @@ def hh_test(force=True):
     if la is not None:
         near = sorted(rows, key=lambda r: hav(la, lo, r["lat"], r["lon"]))
         n100 = sum(1 for r in rows if miles(la, lo, r["lat"], r["lon"]) <= 100)
-        L.append("  %d are within 100 miles of you" % n100)
+        L.append("  %d are within %s of you" % (n100, dist_t(100, "%.0f", True)))
         L += ["", "Closest to you:"]
         for r in near[:4]:
-            L.append("  %-8s %-14s %9.4f %+5.1f  %s  %.0f mi" % (r["call"], r["city"][:14], r["out"], r["off"], r["tone_txt"] or "no tone",
-                                                                miles(la, lo, r["lat"], r["lon"])))
+            L.append("  %-8s %-14s %9.4f %+5.1f  %s  %s" % (r["call"], r["city"][:14], r["out"], r["off"], r["tone_txt"] or "no tone",
+                                                                dist_t(miles(la, lo, r["lat"], r["lon"]))))
     L += ["", "Locations are approximate (about the town). Data from HearHam.com."]
     return L
 
@@ -12061,13 +12174,13 @@ def trip_delete(t):
 def trip_summary(t):
     new = [e for e in t["entries"] if not e["in_radio"]]
     have = [e for e in t["entries"] if e["in_radio"]]
-    L = ["%s: %.0f miles, about %s, via %s" % (t["name"], t["route_miles"], "%dh %02dm" % divmod(int(t["minutes"]), 60),
+    L = ["%s: %s, about %s, via %s" % (t["name"], dist_t(t["route_miles"], "%.0f", True), "%dh %02dm" % divmod(int(t["minutes"]), 60),
                                               ", ".join(t["roads"]) or "?"),
          "%d repeater%s already in your radio cover part of the trip; %d new to add (radio has %d free memories)" % (
              len(have), "" if len(have) == 1 else "s", len(new), t["free"])]
     for g in t["gaps"]:
-        L.append("%s %s: miles %.0f-%.0f%s" % (BAND_LABEL[g["band"]], "no repeater in your list" if g["kind"] == "none" else "more are in range, "
-                                              "raise the limit to add them", g["a"], g["b"], ""))
+        L.append("%s %s: %s %.0f-%.0f%s" % (BAND_LABEL[g["band"]], "no repeater in your list" if g["kind"] == "none" else "more are in range, "
+                                              "raise the limit to add them", dist_u(True), dist_n(g["a"]), dist_n(g["b"]), ""))
     for k, v in t["skipped"].items():
         L.append("left out %d: %s" % (v, k))
     if t.get("source"):
@@ -12082,7 +12195,7 @@ def trip_row(e, w):
     offs = "simp" if abs(off) < 0.0001 else "%+.1f" % off
     tone = {"": "-", "Tone": "%.1f" % e["tone"]["r"], "TSQL": "%.1f" % e["tone"]["r"], "DTCS": "D%03d" % e["tone"]["dcs"]}[e["tone"]["mode"]]
     state = "in radio" if e["in_radio"] else ("ADD" if e.get("keep", True) else "skip")
-    row = "%4.0f %-5s %-6s %-8s %9.4f %5s %-6s %4.1f %s" % (e["at"], BAND_LABEL[e["band"]].replace(" ", ""), e["name"][:6], e["call"][:8], e["out"], offs, tone, e["dmin"], state)
+    row = "%4.0f %-5s %-6s %-8s %9.4f %5s %-6s %4.1f %s" % (dist_n(e["at"]), BAND_LABEL[e["band"]].replace(" ", ""), e["name"][:6], e["call"][:8], e["out"], offs, tone, dist_n(e["dmin"]), state)
     return row[:w]
 
 
@@ -12171,7 +12284,7 @@ class TripScreens:
                  ("Your RepeaterBook files: %d repeaters    (T tests the internet list)" % files_n, 3),
                  ("Bands to pull from: %s    Reach: %s    (B changes bands)" % (
                      ", ".join(BAND_LABEL[b] for b in trip_bands_for(prof)),
-                     ", ".join("%d mi on %s" % (tps("trip_reach") * BAND_SCALE[b], BAND_LABEL[b]) for b in trip_bands_for(prof))), 0)]
+                     ", ".join("%s on %s" % (dist_t(tps("trip_reach") * BAND_SCALE[b]), BAND_LABEL[b]) for b in trip_bands_for(prof))), 0)]
             L = L + [("CHIRP files are saved in: %s    (F changes the folder)" % trip_out_dir().replace(HOME, "~"), 0)]
             desc = __import__("textwrap").wrap("WHAT THIS IS: it plans a drive for your radio. Give it a start and a destination and it finds the repeaters along the way, "
                              "leaves out the ones already programmed in your radio, and writes a CHIRP file you load into the radio before you leave. "
@@ -12185,7 +12298,7 @@ class TripScreens:
             self.put(y, 4, "SAVED TRIPS", self.cp(9) | curses.A_BOLD)
             for i, tr in enumerate(saved):
                 nn = len([e for e in tr["entries"] if not e["in_radio"]])
-                self.put(y + 1 + i, 4, ("[%d] %-30s %4.0f mi  %2d new  %s%s" % (i + 1, tr["name"][:30], tr["route_miles"], nn,
+                self.put(y + 1 + i, 4, ("[%d] %-30s %4.0f %s  %2d new  %s%s" % (i + 1, tr["name"][:30], dist_n(tr["route_miles"]), dist_u(), nn,
                                                                               time.strftime("%b %d", time.localtime(tr["created"])),
                                                                               "   ✓ DONE" if tr.get("done") else ""))[: w - 8],
                          self.cp(10) if tr.get("done") else self.cp(11))
@@ -12261,9 +12374,10 @@ class TripScreens:
                 a = self._ask("Repeater source: INTERNET, FILES or BOTH", tps("trip_source").upper(), 8)
                 if a and a.lower() in ("internet", "files", "both"):
                     save_settings(trip_source=a.lower())
-                a = self._ask("Reach in miles on 2 m (70 cm uses 80%, 220 uses 85%)", str(tps("trip_reach")), 3)
-                if a and a.isdigit() and 3 <= int(a) <= 80:
-                    save_settings(trip_reach=int(a))
+                was = "%.0f" % dist_n(tps("trip_reach"))
+                a = self._ask("Reach in %s on 2 m (70 cm uses 80%%, 220 uses 85%%)" % ("kilometers" if metric() else "miles"), was, 3)
+                if a and a != was and a.isdigit() and 3 <= dist_in(int(a)) <= 80:
+                    save_settings(trip_reach=dist_in(int(a)))
                 a = self._ask("Most new repeaters to add per trip", str(tps("trip_max_new")), 3)
                 if a and a.isdigit() and 1 <= int(a) <= 190:
                     save_settings(trip_max_new=int(a))
@@ -12629,7 +12743,7 @@ class TripScreens:
                 self.put(3, 4, ("%s  →  %s" % (names[0], names[-1]))[: w - 8], self.cp(9) | curses.A_BOLD)
                 y = 5
                 for i, r in enumerate(routes[:3]):
-                    self.put(y, 4, "[%d]  %.0f miles   %dh %02dm" % (i + 1, r["miles"], r["minutes"] // 60, r["minutes"] % 60), self.cp(17) | curses.A_BOLD)
+                    self.put(y, 4, "[%d]  %s   %dh %02dm" % (i + 1, dist_t(r["miles"], "%.0f", True), r["minutes"] // 60, r["minutes"] % 60), self.cp(17) | curses.A_BOLD)
                     self.put(y + 1, 9, ("via " + ", ".join(r["via"]))[: w - 14], self.cp(11))
                     y += 3
                 if len(names) > 2:
@@ -12666,7 +12780,7 @@ class TripScreens:
             S = trip_summary(trip)
             for i, l in enumerate(S[:4]):
                 self.put(3 + i, 3, l[: w - 6], self.cp(9) | curses.A_BOLD if i == 0 else self.cp(11))
-            hdr = "%4s %-5s %-6s %-8s %9s %5s %-6s %4s %s" % ("mile", "band", "name", "call", "MHz", "offs", "tone", "away", "status")
+            hdr = "%4s %-5s %-6s %-8s %9s %5s %-6s %4s %s" % ("km" if metric() else "mile", "band", "name", "call", "MHz", "offs", "tone", "away", "status")
             y0 = 3 + min(4, len(S)) + 1
             self.put(y0, 3, hdr[: w - 6], self.cp(10) | curses.A_BOLD)
             rows = trip["entries"]
@@ -12709,7 +12823,7 @@ class TripScreens:
                 self._view_text("%s %s" % (e["call"], e["city"]), "\n".join(
                     ["%.4f MHz   %s   offset %+.1f MHz (transmit %.4f)" % (e["out"], e["band"], e["inp"] - e["out"], e["inp"]),
                      "Tone: %s" % (e["tone_txt"] or "none"), "Status: %s" % (e["status"] or "not listed"),
-                     "Closest to your route: %.1f miles away, around mile %.0f of the trip" % (e["dmin"], e["at"]),
+                     "Closest to your route: %s away, around %s %.0f of the trip" % (dist_t(e["dmin"], "%.1f", True), "km" if metric() else "mile", dist_n(e["at"])),
                      "Radio name: %s   (%s)" % (e["name"], "already in your radio" if e["in_radio"] else "new"),
                      ("Same frequencies and tone: %s" % ", ".join(e["also"])) if e.get("also") else "", "", e["comment"]]))
             elif ch in (ord("w"), ord("W")):
@@ -12812,7 +12926,7 @@ def trip_cli(argv):
         print(ex)
         return 1
     for i, r in enumerate(routes):
-        print("Route %d: %.0f mi, %dh%02dm via %s" % (i + 1, r["miles"], r["minutes"] // 60, r["minutes"] % 60, ", ".join(r["via"])))
+        print("Route %d: %s, %dh%02dm via %s" % (i + 1, dist_t(r["miles"]), r["minutes"] // 60, r["minutes"] % 60, ", ".join(r["via"])))
     ri = int(opt("--route", 1)) - 1
     trip = trip_build(dest, names[0], routes[min(max(ri, 0), len(routes) - 1)], reach, mx, radio, img or "", names[1:-1], prof)
     print("\n".join(trip_summary(trip)))
@@ -13363,15 +13477,15 @@ class PowerRemoteScreens:
             L.append(("No active NWS alerts", 1))
         o = d.get("obs")
         if o:
-            t = ("%s°F" % o["temp_f"]) if o.get("temp_f") is not None else "-"
-            wind = ("wind %s mph" % o["wind_mph"]) if o.get("wind_mph") is not None else ""
+            t = temp_t(o["temp_f"]) if o.get("temp_f") is not None else "-"
+            wind = ("wind %s %s" % (wind_n(o["wind_mph"]), wind_u())) if o.get("wind_mph") is not None else ""
             if o.get("gust_mph"):
-                wind += " g%s" % o["gust_mph"]
-            L.append(("%s %smi  %s  %s" % (o["call"], "%.0f" % o["miles_away"] if o.get("miles_away") is not None else "?", t, wind), 0))
+                wind += " g%s" % wind_n(o["gust_mph"])
+            L.append(("%s %s%s  %s  %s" % (o["call"], "%.0f" % dist_n(o["miles_away"]) if o.get("miles_away") is not None else "?", dist_u(), t, wind), 0))
             if o.get("pressure_mb"):
                 L.append(("pressure %.0f mb" % o["pressure_mb"], 3))
         if d.get("fc"):
-            L.append((d["fc"], 0))
+            L.append((re.sub(r"(-?\d+)°$", lambda m: temp_t(int(m.group(1))), d["fc"]), 0))      # the weather service sends °F
         if age > 3 * 3600:
             L.append(("(old data - needs internet)", 2))
         return title, L[:nlines]
@@ -17680,7 +17794,7 @@ class WsprScreens:
                 self.box(top, 2, w - 4, "STATIONS HEARD, newest first   ·   %s" % head, [], fa, height=iy - top - 1)
                 far = max((s for s in spots if s["km"] is not None), key=lambda s: s["km"], default=None)
                 for i, s in enumerate(spots[: iy - top - 3]):
-                    d = ("%d km / %d mi  %s" % (s["km"], s["km"] * 0.621371, COMPASS[int(((s["brg"] + 22.5) % 360) // 45)])) if s["km"] is not None else ""
+                    d = ("%s  %s" % (dist_t(s["km"] / 1.609344, "%d") if metric() else "%d km / %d mi" % (s["km"], s["km"] * 0.621371), COMPASS[int(((s["brg"] + 22.5) % 360) // 45)])) if s["km"] is not None else ""
                     line = "%-6s %5d %4d %10.6f  %-10s %-6s %5s %s" % (time.strftime("%H:%M", time.gmtime(s["t"])), s["snr"], s["drift"], s["freq"], s["call"][:10],
                                                                        s["grid"] or "-", "-" if s["dbm"] is None else s["dbm"], d)
                     self.put(top + 2 + i, 4, line[: w - 8], (self.cp(25) | curses.A_BOLD) if far is s else self.cp(1) | curses.A_BOLD)
@@ -17692,7 +17806,7 @@ class WsprScreens:
                 if ev_ and time.time() - ev_[0][0] < 20:
                     self.put(iy, 4, ev_[0][1][: w - 8], self.cp(17) | curses.A_BOLD if "problem" in ev_[0][1] or "No " in ev_[0][1] or "missing" in ev_[0][1] else self.cp(9) | curses.A_BOLD)
                 if far:
-                    self.put(iy + 1, 4, ("FARTHEST: %s  %s  %d km / %d mi  (yellow)" % (far["call"], far["grid"], far["km"], far["km"] * 0.621371))[: w - 8], self.cp(25))
+                    self.put(iy + 1, 4, ("FARTHEST: %s  %s  %s  (yellow)" % (far["call"], far["grid"], "%d km" % far["km"] if metric() else "%d km / %d mi" % (far["km"], far["km"] * 0.621371)))[: w - 8], self.cp(25))
                 if note and time.time() - note_t < 6:
                     self.put(h - 3, max(1, (w - len(note)) // 2), note[: w - 2], self.cp(9) | curses.A_BOLD)
                 self.screen_footer("[B] band  [A] sound input  [C] clear list  [Z] self-test  [Esc] menu")
@@ -18724,7 +18838,7 @@ class CwScreens:
                     if q.grid and gsq:
                         try:
                             km, brg = Q.dist_bearing(gsq[:4] if len(gsq) < 6 else gsq, q.grid)
-                            L += [("", 0), ("%d mi / %d km" % (km * 0.621371, km), 3), ("beam heading %d°" % brg, 3)]
+                            L += [("", 0), ("%d km" % km if metric() else "%d mi / %d km" % (km * 0.621371, km), 3), ("beam heading %d°" % brg, 3)]
                         except Exception:
                             pass
                     L += [("", 0), ("QSO state  %s" % q.state, 3)]
@@ -21226,10 +21340,10 @@ class RadioProgScreens:
             out = []
             for r in rows:
                 nm = names.get(rp_key(r)) or ticked.get(rp_key(r), "")
-                out.append("%s %5.1f mi %-2s %9.4f %+7.3f  %-8s %-8s %-10s %s" % ("[x]" if rp_key(r) in ticked else "[ ]", r["dist"], compass(r["brg"]), r["out"], r["inp"] - r["out"],
+                out.append("%s %5.1f %s %-2s %9.4f %+7.3f  %-8s %-8s %-10s %s" % ("[x]" if rp_key(r) in ticked else "[ ]", dist_n(r["dist"]), dist_u(), compass(r["brg"]), r["out"], r["inp"] - r["out"],
                                                                               rp_tone_text(r), (r.get("call") or "")[:8], nm, r.get("city") or ""))
             n = len(lst)
-            return out, "%d repeaters within %d mi of %s  ·  %s  ·  %d ticked" % (len(rows), S["radius"], lbl, " + ".join(BAND_LABEL.get(b, b) for b in S["bands"]), n)
+            return out, "%d repeaters within %s of %s  ·  %s  ·  %d ticked" % (len(rows), dist_t(S["radius"]), lbl, " + ".join(BAND_LABEL.get(b, b) for b in S["bands"]), n)
 
         def on_key(ch, sel, st):
             rows, _ = rows_now()
@@ -21276,9 +21390,10 @@ class RadioProgScreens:
                     S["bands"] = RP_BAND_CHOICES[i][1]
                     save_settings(prog_bands=S["bands"])
             elif k == "d":
-                a = self._ask("How many miles around the place? (5-300)", str(S["radius"]), 3)
-                if a and a.isdigit() and 5 <= int(a) <= 300:
-                    S["radius"] = int(a)
+                was = "%.0f" % dist_n(S["radius"])
+                a = self._ask("How many %s around the place? (%d-%d)" % (("kilometers", 9, 482) if metric() else ("miles", 5, 300)), was, 3)
+                if a and a != was and a.isdigit() and 5 <= dist_in(int(a)) <= 300:
+                    S["radius"] = dist_in(int(a))
                     save_settings(prog_radius=S["radius"])
             elif k == "w":
                 _, err = self._rp_run("DOWNLOADING THE REPEATER LIST", lambda p: (p("Downloading the latest list..."), hh_fetch())[1])
@@ -21900,7 +22015,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
         net = self.watch.net or {}
         return {"adsb": self.watch.adsb, "tak": self.watch.tak, "wx": self.wx.on, "saver": self.saver_on, "crt": self.crt,
                 "pat": self.watch.pat, "wifi": bool(net.get("radio")), "hotspot": bool(net.get("ap")),
-                "library": self.watch.kiwix, "updcheck": settings().get("upd_auto", True)}.get(tg, False)
+                "library": self.watch.kiwix, "updcheck": settings().get("upd_auto", True), "units": metric()}.get(tg, False)
 
     def put(self, y, x, text, attr=0):
         h, w = self.scr.getmaxyx()
@@ -22323,7 +22438,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
         else:
             L.append(("GPS   NO FIX  ·  %d/%d sats" % (g["used"], g["seen"]), 2))
         if lat is not None:
-            L.append(("GRID  %s   (%s)" % (grid(lat, lon), src), 0))
+            L.append(("GRID  %s   (%s)" % (grid(lat, lon), src.replace("set by hand", "by hand")), 0))
             si = sun_info(lat, lon)
             if si:
                 L.append(("SUN   ↑%s   ↓%s" % (si[0], si[1]), 0))
@@ -22357,7 +22472,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
     def p_system(self, inner):
         w = self.watch
         bw = max(5, min(10, inner - 16))
-        L = [("CPU   %s %3d%%%s" % (bar(w.cpu / 100.0, bw), w.cpu, "  %d°F" % round(w.temp * 9 / 5 + 32) if w.temp else ""), 2 if (w.temp or 0) >= 85 else 0)]
+        L = [("CPU   %s %3d%%%s" % (bar(w.cpu / 100.0, bw), w.cpu, "  " + temp_t(w.temp * 9 / 5 + 32) if w.temp else ""), 2 if (w.temp or 0) >= 85 else 0)]
         try:
             mi = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo")}
             used = 1 - mi["MemAvailable"] / mi["MemTotal"]
@@ -23481,6 +23596,13 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
                     self.say("Auto lock " + ("ON - locks after 5 idle minutes" if self.saver_on else "OFF"))
                 elif a == "setup":
                     self.setup_wizard(False)
+                elif a == "mypos":
+                    self.set_position()
+                    self.repaint = True
+                elif a == "units":
+                    set_metric(not metric())
+                    self.in_thread(write_repeater_geojson)                      # the Offline Map in the browser follows it too
+                    self.say("Showing " + ("kilometers, km/h and °C" if metric() else "miles, mph and °F"))
                 elif a == "progupdate":
                     self.say("Checking GitHub for a newer Go Bag Command...")
                     self.in_thread(lambda: self.update_check(True))
@@ -23647,7 +23769,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
                             if not self.activate(i):
                                 return
                             break
-                elif c in ("u", "c") and any(self.entries[i]["hot"] == c.upper() for i in self.items):     # U = update, C = daily update check
+                elif c in ("u", "c", "k") and any(self.entries[i]["hot"] == c.upper() for i in self.items):     # U = update, C = daily update check, K = metric
                     i = next(i for i in self.items if self.entries[i]["hot"] == c.upper())
                     self.sel = i
                     if not self.activate(i):
