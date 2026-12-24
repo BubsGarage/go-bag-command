@@ -14723,6 +14723,12 @@ HUB_LOG = HOME + "/.cache/gobag/hub.log"
 BLE_KISS_SVC = "00000001-ba2a-46c9-ae49-01b0961f68bb"
 
 
+HUB_KISS_ONLY = "this connection only carries packets (KISS), so it can't read or program the radio"
+
+
+HUB_ROAMING = ("UV5RKISS",)      # the OpenUV APRS KISS app: the radio takes a new Bluetooth address each time, so it is found by name
+
+
 class HubUnsupported(BtLinkError):
     """The radio has no command channel the hub knows (a Baofeng Mini): the programmer then connects to it directly."""
 
@@ -14737,11 +14743,12 @@ class HubRadio:
         self.k_write = self.k_notify = None
         self.rlock = threading.Lock()
         self.dead = False
+        self.on_addr = None                          # called with the new address when the radio was found under another one
 
     def _connect_once(self, rb):
         link = rb.BleLink(log=self.log)
         try:
-            sess = link.connect(self.addr, self.name)
+            sess = link.connect(self.addr, self.name, accept=(BLE_KISS_SVC,))
         except BaseException:
             try:
                 link.close()
@@ -14752,6 +14759,23 @@ class HubRadio:
             link.close()
             raise HubUnsupported("this radio talks a different way (serial over Bluetooth LE); the programmer connects to it directly")
         return link
+
+    def _find_by_name(self, rb):
+        """Look for the radio under its name when its saved address is not on the air. Never picks between two."""
+        try:
+            here = sorted({a.upper() for n, a, _r in rb.scan(5.0) if n == self.name})
+        except Exception as ex:
+            raise BtLinkError(rp_why(ex))
+        if self.addr.upper() in here:
+            return
+        if not here:
+            raise BtLinkError("%s isn't on the air. On the radio, open the APRS KISS app and keep it on the screen" % self.name)
+        if len(here) > 1:
+            raise BtLinkError("there are %d radios called %s here. Press S in Bluetooth Radio Setup and choose yours" % (len(here), self.name))
+        self.log("hub: %s has a new address, %s (it was %s)" % (self.name, here[0], self.addr))
+        self.addr = here[0]
+        if self.on_addr:
+            self.on_addr(self.addr)
 
     def open(self):
         import queue
@@ -14765,14 +14789,20 @@ class HubRadio:
         quiet_say = lambda m: self.log("hub: " + str(m))
         bt_trust(self.addr)
         rp_release_classic(self.addr, quiet_say)
+        if self.name in HUB_ROAMING:
+            self._find_by_name(rb)
         try:
             link = self._connect_once(rb)
         except HubUnsupported:
             raise
         except Exception as first:
-            if not (rp_not_found(first) or rp_dbus(first)):
+            stale = isinstance(first, rb.NoRadioService) and bt_paired(self.addr) is False
+            if not (stale or rp_not_found(first) or rp_dbus(first)):
                 raise BtLinkError(rp_why(first))
             self.log("hub: first connect failed: %s" % rp_why(first))
+            if stale:                                  # OpenUV radios run several apps on one address, and Linux may remember another app's services
+                self.log("hub: forgetting what Linux remembers about this radio, and looking again")
+                bt_run(["bluetoothctl", "remove", self.addr], 8)
             if rp_dbus(first):
                 rp_bt_recover(self.addr, quiet_say)
             try:
@@ -14783,9 +14813,11 @@ class HubRadio:
                 link = self._connect_once(rb)
             except HubUnsupported:
                 raise
+            except rb.NoRadioService as second:
+                raise BtLinkError("%s. On an OpenUV radio, install the APRS KISS app, open it and keep it on the screen" % rp_why(second))
             except Exception as second:
                 raise BtLinkError(rp_why(second))
-        self.link, self.rx, self.has_cmd = link, queue.Queue(), True
+        self.link, self.rx, self.has_cmd = link, queue.Queue(), link.write_uuid is not None      # a KISS-only radio takes no radio commands
         svc = None
         try:
             svc = link.client.services.get_service(BLE_KISS_SVC)
@@ -14802,6 +14834,9 @@ class HubRadio:
                     self.log("hub: couldn't start the KISS channel: %s" % rp_why(ex))
         else:
             self.log("hub: this radio has no KISS-over-Bluetooth service")
+        if not self.has_cmd and not self.has_kiss:
+            self.close()
+            raise BtLinkError("couldn't start the radio's KISS channel")
         bt_trust(self.addr)
 
     # -- KISS side (the TNC bridge)
@@ -14823,10 +14858,14 @@ class HubRadio:
 
     # -- command side (the programmer, through the control socket)
     def request(self, msg, timeout):
+        if not self.has_cmd:
+            raise BtLinkError(HUB_KISS_ONLY)
         with self.rlock:
             return self.link.request(msg, timeout)
 
     def send(self, msg):
+        if not self.has_cmd:
+            raise BtLinkError(HUB_KISS_ONLY)
         with self.rlock:
             return self.link.send(msg)
 
@@ -14884,8 +14923,17 @@ def hub_main():
     kiss, agw = bt_ports()
     cur, flags = {"tp": None}, {"unsupported": "", "clients": 0}
 
+    def moved(a):
+        nonlocal addr
+        old, addr = addr, a
+        br.hub_extra["addr"] = a
+        now = settings()
+        if (now.get("bt_addr") or "").upper() == old:      # unless another radio was chosen meanwhile
+            save_settings(bt_addr=a, **({"prog_addr": a} if (now.get("prog_addr") or "").upper() == old else {}))
+
     def make():
         tp = HubRadio(addr, name, log)
+        tp.on_addr = moved
         cur["tp"] = tp
         orig_open = tp.open
 
@@ -14934,7 +14982,7 @@ def hub_main():
                     elif tp is None or not tp.alive():
                         r = dict(ok=False, state=br.state, why=br.detail or "not connected yet")
                     else:
-                        r = dict(ok=True, kiss=tp.has_kiss, name=name, addr=addr)
+                        r = dict(ok=True, kiss=tp.has_kiss, cmd=tp.has_cmd, name=name, addr=addr)
                 elif op == "req":
                     if tp is None or not tp.alive():
                         r = dict(ok=False, why="the radio isn't connected")
@@ -15157,6 +15205,9 @@ def hub_open_link(rb, addr, name, progress):
     if not h.get("ok"):
         link.close()
         raise rb.RadioError(h.get("why") or "the radio isn't connected yet")
+    if not h.get("cmd", True):
+        link.close()
+        raise rb.RadioError(HUB_KISS_ONLY)
     return link, rb.Session(link, name, None, rp_log)
 
 
@@ -15291,6 +15342,10 @@ BT_HELP = [
     ("OTHER RADIOS", [
         ("p", "The Baofeng UV-5R / UV-5G Mini can't share its connection (it talks a different way), so the programmer connects to it directly. "
               "Other Bluetooth LE radios with a KISS service may work for APRS and Packet only."),
+        ("p", "UV-5R Mini with the OpenUV firmware: APRS and Packet work through the APRS KISS app, which is not part of the firmware. Install it first from the firmware's Apps page "
+              "(megathelegend.github.io/Open-UV5R-Mini/remote.html, in Chrome or Edge with the programming cable; it needs system 1.0.26 or newer). On the radio open MENU > APPS > APRS KISS and keep it on the screen, "
+              "then press S here, choose UV5RKISS and press C. It needs no pairing, and it is found again by name when the radio changes its address. "
+              "If it won't connect, turn off the radio's own Bluetooth link (BLUETOOTH menu) and press 8 in the app until it says ADDR PUBLIC. Its other Bluetooth address (the radio's own name) is for programming."),
     ]),
     ("GOOD TO KNOW", [
         ("ul", ["Only one program can hold the radio's Bluetooth at a time. Close BTECH's phone app first. Linux's own automatic reconnect is handled for you.",
@@ -15693,6 +15748,8 @@ class BluetoothScreens:
             ok, why = hub_start(lambda m: S.__setitem__("busy", str(m)))
             if ok:
                 d = hub_status()
+                if d.get("tnc") and not d.get("cmd"):
+                    return "Connected. The KISS TNC is ready: use APRS Mode or Packet Mode from the menu. This connection can't program the radio."
                 if d.get("tnc"):
                     return "Connected. Radio commands and the KISS TNC are both ready. Use the programmer, APRS Mode or Packet Mode from the menu."
                 return "Connected. Radio commands are ready, but the KISS TNC isn't: on a UV-PRO turn on Menu > General Settings > KISS TNC > ON, then press [D] and [C]."
@@ -15741,7 +15798,7 @@ class BluetoothScreens:
             if hs:
                 stt = hs.get("state", "?")
                 bl = [("Connection     %s%s" % (stt.upper(), (" - " + hs["detail"]) if hs.get("detail") else ""), 1 if stt == "connected" else 2),
-                      ("Radio commands %s     (the Bluetooth Radio Programmer)" % ("READY" if hs.get("cmd") else "not ready"), 1 if hs.get("cmd") else 2),
+                      ("Radio commands %s     (the Bluetooth Radio Programmer)" % ("READY" if hs.get("cmd") else "not on this connection (KISS only)" if hs.get("tnc") else "not ready"), 1 if hs.get("cmd") else 3 if hs.get("tnc") else 2),
                       ("KISS TNC      %s     (APRS Mode, Packet Mode, Winlink)" % ("READY" if hs.get("tnc") else "not ready - on a UV-PRO: Menu > General Settings > KISS TNC > ON"), 1 if hs.get("tnc") else 2),
                       ("Heard %d packets, sent %d.  Programs using it: %d.  Last heard: %s" % (hs.get("rx", 0), hs.get("tx", 0), hs.get("clients", 0) + hs.get("programs", 0), hs.get("last") or "nothing yet"), 3)]
             else:
@@ -20492,6 +20549,12 @@ def rp_bt_recover(addr, progress):
         except (OSError, subprocess.SubprocessError) as ex:
             rp_log("bluetoothctl %s failed: %s" % (" ".join(args), ex))
         threading.Event().wait(1.5 if args[0] == "power" else 0.5)
+    if "Powered: yes" not in bt_run([bt, "show"], 8) and shutil.which("rfkill"):      # on some laptops "off" also blocks the adapter, and "on" can't undo that
+        rp_log("Bluetooth stayed off after the reset: unblocking it")
+        bt_run(["rfkill", "unblock", "bluetooth"], 8)
+        threading.Event().wait(3)
+        if "Powered: yes" not in bt_run([bt, "show"], 8):
+            bt_run([bt, "power", "on"], 10)
     threading.Event().wait(1.5)
     return True
 

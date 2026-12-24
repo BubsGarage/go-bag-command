@@ -1255,6 +1255,10 @@ def scan(seconds: float = 6.0) -> List[tuple]:
     return sorted(out, key=lambda x: (not x[2], x[0]))
 
 
+class NoRadioService(RadioError):
+    """Connected, but the device offers nothing this program can use."""
+
+
 class BleLink(Transport, Port):
     """
     One radio over BLE. connect() works out which kind it is:
@@ -1282,7 +1286,11 @@ class BleLink(Transport, Port):
 
     # ---------------------------------------------------------------- connect
 
-    def connect(self, address: str, name: str = "") -> Session:
+    def connect(self, address: str, name: str = "", accept: tuple = ()) -> Optional[Session]:
+        """
+        accept: service UUIDs the caller can use by itself (a KISS TNC). A device with one of those and no Benshi service
+        stays connected and returns None: it has no radio commands, so there is no Session.
+        """
         from bleak import BleakClient
         self.name = name
 
@@ -1299,6 +1307,8 @@ class BleLink(Transport, Port):
                 self.write_response = "write" in ch.properties
                 await self.client.start_notify(BENSHI_INDICATE, self._on_benshi)
                 return "benshi"
+            if any(svcs.get_service(u) for u in accept):
+                return "other"
             for nu, wu in SERIAL_PAIRS:
                 n, w = svcs.get_characteristic(nu), svcs.get_characteristic(wu)
                 if n and w and {"notify", "indicate"} & set(n.properties) and \
@@ -1313,7 +1323,9 @@ class BleLink(Transport, Port):
         kind = self._run(go(), 40.0)
         if kind is None:
             self.close()
-            raise RadioError("this device isn't a radio this knows (no radio or serial service)")
+            raise NoRadioService("this device isn't a radio this knows (no radio, KISS or serial service)")
+        if kind == "other":
+            return None
         self.chunk = max(20, (getattr(self.client, "mtu_size", 23) or 23) - 3)
         if kind == "serial":
             self.mini = MiniRadio(self, name)
