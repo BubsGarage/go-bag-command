@@ -13950,9 +13950,11 @@ class BleTransport:
             raise BtLinkError(self.err)
 
     def _thread(self):
-        import asyncio
         try:
-            asyncio.run(self._main())
+            rb, why = rp_module()
+            if rb is None:
+                raise BtLinkError(why)
+            rb.ble_run(self._main())                 # the one shared Bluetooth loop: a loop of its own would leak a D-Bus connection
         except Exception as ex:
             self.err = self.err or str(ex)[:90] or ex.__class__.__name__
         self.ready.set()
@@ -14353,6 +14355,7 @@ class AgwClient:
 
 class TncBridge:
     """Bluetooth TNC <-> local KISS and AGW ports (what Direwolf normally gives the program)."""
+    retry_max = 6                                                 # longest wait, in seconds, between tries to reach the radio
 
     def __init__(self, make_transport, kiss_port=8001, agw_port=8000, echo=True, say=print, label="the radio", frack=5.0, retries=10):
         self.make_transport, self.kiss_port, self.agw_port, self.echo, self.say, self.label = make_transport, kiss_port, agw_port, echo, say, label
@@ -14430,6 +14433,7 @@ class TncBridge:
     def _radio(self):
         told = None
         was_paused = False
+        wait = 6
         while not self._stop.is_set():
             if self._pause_wanted():
                 if not was_paused:
@@ -14449,12 +14453,13 @@ class TncBridge:
             except Exception as ex:
                 msg = str(ex)
                 if msg != told:
-                    self.say("Can't reach the radio: %s - trying again every 6 seconds" % msg)
+                    self.say("Can't reach the radio: %s - trying again every %s seconds" % (msg, "6" if self.retry_max <= 6 else "6 to %d" % self.retry_max))
                     told = msg
                 self._set("offline", msg)
-                self._stop.wait(6)
+                self._stop.wait(wait)
+                wait = min(wait * 2, self.retry_max)
                 continue
-            told = None
+            told, wait = None, 6
             self.tp = tp
             self._set("connected")
             self.say("Connected to %s (%s)" % (self.label, tp.kind))
@@ -14845,6 +14850,7 @@ class HubRadio:
 class HubBridge(TncBridge):
     """The usual KISS / AGW bridge, plus the hub's own facts in the status file."""
     hub_extra = {}
+    retry_max = 30                                                # a radio that is off or away: 6, 12, 24, then 30 s apart (hub_start waits 75 s)
 
     def _ticker(self):
         n = 0
