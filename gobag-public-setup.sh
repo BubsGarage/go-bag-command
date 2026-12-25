@@ -306,18 +306,20 @@ chirp_install() {
 if [ "$MINIMAL" = 0 ]; then say "== 6. CHIRP (programs your radios)"; chirp_install; fi
 
 # CW Station: the decoder and rig engine from "ZBM2 CW Tool" by Deric Knight (KO6EJV), MIT license.
-CW_VERSION="3.5.9"
-CW_SHA256="f374b9cd4ecebb779f6a558fd5582b9d9d5990c4dca2feada72363056917d433"          # SHA-256 of the v3.5.9 download (checked every install)
+CW_VERSION="3.8.1"
+CW_SHA256="0a56ee99a238df619f59158733566e91295b76ae815d526f925ed769cbfa471a"          # SHA-256 of the v3.8.1 download (checked every install)
 cw_install() {
-  local T LOGF="$HOME/.cache/cwtool-install.log" rc
+  local T LOGF="$HOME/.cache/cwtool-install.log" rc HAVE
   if [ "$DRY" = 1 ]; then would "download ZBM2 CW Tool $CW_VERSION (github.com/ko6ejv/zbm2-cw-tool, MIT licence) and set up its Python environment"; return 0; fi
-  if [ ! -f "$DIR/cwtool/engine.py" ]; then
+  HAVE="$(sed -n "s/^__version__ *= *['\"]\([^'\"]*\)['\"].*/\1/p" "$DIR/cwtool/config.py" 2>/dev/null | head -1)"
+  if [ ! -f "$DIR/cwtool/engine.py" ] || [ "$HAVE" != "$CW_VERSION" ]; then
+    [ -f "$DIR/cwtool/engine.py" ] && say "CW Station: updating the CW engine ($HAVE -> $CW_VERSION)."
     T="$(mktemp -d)"
     if curl -fsSL -m 120 -o "$T/cw.tgz" "https://github.com/ko6ejv/zbm2-cw-tool/archive/refs/tags/v$CW_VERSION.tar.gz" 2>"$LOGF"; then
       verify_sha "$T/cw.tgz" "$CW_SHA256"; rc=$?
       if [ $rc = 1 ]; then say "CW Station: the download doesn't match the checksum this release expects, so it was not used (GitHub may have changed the file). Everything else still works. Please tell contact@bubs-garage.com."; fail "CW Station: checksum mismatch"; rm -rf "$T"; return 0; fi
       [ $rc = 2 ] && say "CW Station: SHA-256 of the download is $(sha256sum "$T/cw.tgz" | cut -d' ' -f1)"
-      tar -xzf "$T/cw.tgz" -C "$T" 2>>"$LOGF" && mkdir -p "$DIR/cwtool" && cp -r "$T"/zbm2-cw-tool-*/. "$DIR/cwtool/" && say "CW Station: engine downloaded (ZBM2 CW Tool by KO6EJV, MIT licence)."
+      tar -xzf "$T/cw.tgz" -C "$T" 2>>"$LOGF" && rm -rf "$DIR/cwtool" && mkdir -p "$DIR/cwtool" && cp -r "$T"/zbm2-cw-tool-*/. "$DIR/cwtool/" && say "CW Station: engine downloaded (ZBM2 CW Tool by KO6EJV, MIT licence)."
     else say "CW Station: couldn't download the CW engine."; fail "CW Station: download failed"; rm -rf "$T"; return 0; fi
     rm -rf "$T"
   fi
@@ -1219,7 +1221,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.74.1"
+VERSION = "5.74.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1444,6 +1446,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.74.2", [
+        "CW Station now uses the newest ZBM2 CW Tool engine, version 3.8.1 by Deric Knight (KO6EJV), up from 3.5.9. The installer replaces the old engine files on its own, and your CW settings and log are kept. Fixes you get: the CHAT keeps your partner when their call is only half copied (a missing or misread letter no longer starts a \"new station\"), the country shows from the callsign with no internet, and the log checks the band and frequency from when the contact started and asks before double-logging.",
+        "The new engine also has an RTL-SDR receiver and a no-cable microphone mode. Those are not in the Go Bag Command CW menu yet.",
+    ]),
     ("5.74.1", [
         "Bluetooth is no longer labeled experimental. The one shared Bluetooth connection (BLUETOOTH > Bluetooth Radio Setup) works with the BTECH UV-PRO for the programmer, APRS, Packet and Winlink. The Bluetooth Radio Programmer, the setup screen and the Bluetooth tabs lose the experimental notes, and the README's Bluetooth section now describes the new setup. Other Bluetooth radios may differ, and the Baofeng Mini still connects directly for programming. Serial TNC and Mesh Client keep their experimental labels."]),
     ("5.74.0", [
@@ -18891,7 +18897,7 @@ class PacketTermScreens:
 CW_DIR = os.environ.get("GOBAG_CW_DIR") or (GB + "/cwtool")
 CW_VENV = GB + "/cwtool-venv"
 CW_CFG = CFG + "/cw.json"
-CW_TESTED = "3.5.9"                                      # the ZBM2 CW Tool version this was built and tested against
+CW_TESTED = "3.8.1"                                      # the ZBM2 CW Tool version this was built and tested against
 CW_LIC = {"technician": "Technician", "general": "General", "advanced": "General", "extra": "Amateur Extra"}
 CW_KEYS = ("audio_in", "audio_in_ch", "rx_gain_db", "audio_out", "cat_backend", "rigctld_host", "rigctld_port", "rig_model",
            "key_method", "key_port", "key_line", "ptt_method", "tone", "auto_tone", "match_wpm", "manual_wpm", "wpm_offset",

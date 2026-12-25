@@ -8,6 +8,12 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.74.2
+
+- **CW Station uses the newest CW engine.** The decoder and rig engine from Deric Knight's (KO6EJV) ZBM2 CW Tool moved from 3.5.9 to 3.8.1. Run the installer (or update from inside Go Bag Command) and it swaps the old engine files for the new ones; your CW settings and log are kept. You get better partner tracking in CHAT (a half-copied callsign no longer counts as a new station), the country from the callsign with no internet, and a log that takes the band and frequency from when the contact started and asks before logging twice.
+- The new engine also has an RTL-SDR receiver mode and a no-cable microphone mode. They aren't in Go Bag Command's CW menu yet.
+- The installer checks the new download against a fixed SHA-256 before using it, as before.
+
 ## New in 5.74.1
 
 - **Bluetooth is no longer labeled experimental.** The shared Bluetooth connection works on the BTECH UV-Pro for the programmer, APRS, Packet and Winlink. The experimental notes are gone from the Bluetooth Radio Programmer, Bluetooth Radio Setup and the Bluetooth tab, and the README's Bluetooth section describes the new setup. Other Bluetooth radios may differ; the Baofeng Mini still connects directly for programming. Serial TNC and Mesh Client keep their experimental labels.
