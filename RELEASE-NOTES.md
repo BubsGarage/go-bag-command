@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.75.1
+
+- **Fixed: Bluetooth Radio Audio crashed as soon as it started**, so it sat on "Starting the radio audio..." and never connected. That was a mistake in the new 5.75.0 code (not your radio or setup). It starts now, and if its background program ever stops right away the screen now says why instead of waiting. The bridge also creates its own status folder if it is missing.
+
 ## New in 5.75.0
 
 - **CW Station over Bluetooth.** BLUETOOTH > Bluetooth Radio Audio carries the BTECH UV-Pro's own audio channel to CW Station: no cable and no VOX. Press **C**, set the radio's squelch to 0 (it only sends receive audio while the squelch is open), then open CW Station, which finds the radio's audio by itself. Sending audio keys the radio and the end of the tone unkeys it. It works the way PocketHF does, with the codec ported to Python and checked byte for byte against PocketHF's Java version (credit to HTCommander by Ylian Saint-Hilaire and benlink by Kyle Husmann, both Apache-2.0).

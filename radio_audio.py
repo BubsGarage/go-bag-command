@@ -635,6 +635,7 @@ class Bridge:
              "rx_dev": RX_SINK + ".monitor", "tx_dev": TX_SINK}
         self.rx_peak = self.tx_peak = 0
         try:
+            os.makedirs(os.path.dirname(self.status_path) or ".", exist_ok=True)
             tmp = self.status_path + ".tmp"
             with open(tmp, "w") as f:
                 json.dump(d, f)

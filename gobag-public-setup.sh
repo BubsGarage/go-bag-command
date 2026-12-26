@@ -1221,7 +1221,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.75.0"
+VERSION = "5.75.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1447,6 +1447,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.75.1", [
+        "FIXED: Bluetooth Radio Audio crashed as soon as it started, so it never connected (a mistake in the new 5.75.0 code, not your radio or setup). It now starts. If its background program ever stops right away, the screen says why instead of waiting.",
+    ]),
     ("5.75.0", [
         "NEW: CW Station over Bluetooth. BLUETOOTH > Bluetooth Radio Audio carries your BTECH UV-PRO's own audio channel to CW Station, so Morse works with no cable and no VOX. Press C, set the radio's squelch to 0, and open CW Station: it finds the radio's audio by itself. Sending audio keys the radio and the end of the tone unkeys it. The audio code is a Python port of PocketHF's, checked byte for byte against the original.",
         "The radio's audio uses its Bluetooth by itself, so APRS Mode, Packet Mode, Winlink and the programmer pause while it runs, and starting any of them closes it. The screen shows the link, a receive level and a TRANSMIT line, and has a test tone (it transmits, so it asks first). A tone stuck for 3 minutes is cut off.",
@@ -15443,13 +15446,14 @@ def audio_start(progress=lambda m: None, wait=45):
         progress("Closing the shared Bluetooth connection first (the radio can only do one thing at a time)...")
         hub_stop()
     bt_trust(addr)
+    proc = None
     if not d:
         progress("Starting the radio audio...")
         _rm_quiet(BT_AUDIO_STATUS)
         try:
             os.makedirs(os.path.dirname(BT_AUDIO_LOG), exist_ok=True)
             out = open(BT_AUDIO_LOG, "a")
-            subprocess.Popen([sys.executable, os.path.abspath(__file__), "--bt-audio"], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+            proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--bt-audio"], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
         except OSError as ex:
             return False, "couldn't start it (%s)" % ex
     end = time.time() + wait
@@ -15461,6 +15465,9 @@ def audio_start(progress=lambda m: None, wait=45):
             return True, ""
         if d.get("state") in ("error", "stopped"):
             return False, d.get("detail") or "it stopped"
+        if not d and proc is not None and proc.poll() is not None:
+            tail = [l.strip() for l in read_lines(BT_AUDIO_LOG, 100000)[-6:] if l.strip()]
+            return False, "the background program stopped right away (%s). Its log is %s" % ((tail[-1] if tail else "no message")[:90], BT_AUDIO_LOG)
         if d:
             m = "Connecting to the radio's audio channel..." + ((" (" + d["detail"] + ")") if d.get("detail") else "")
             if m != last:
@@ -15498,8 +15505,9 @@ def audio_main():
     """`gobag.py --bt-audio`: runs in the background. Carries the radio's audio to and from two virtual sound devices."""
     ra, why = ra_module()
     if ra is None:
-        log("audio: " + why)
+        rp_log("audio: " + why)
         return 1
+    log = rp_log
     st = settings()
     addr = (st.get("bt_addr") or "").upper()
     log("audio: starting for %s" % addr)
@@ -26758,6 +26766,7 @@ class Bridge:
              "rx_dev": RX_SINK + ".monitor", "tx_dev": TX_SINK}
         self.rx_peak = self.tx_peak = 0
         try:
+            os.makedirs(os.path.dirname(self.status_path) or ".", exist_ok=True)
             tmp = self.status_path + ".tmp"
             with open(tmp, "w") as f:
                 json.dump(d, f)
