@@ -587,6 +587,28 @@ def pulse_sinks():
     return [l.split("\t")[1] for l in out.splitlines() if "\t" in l] if rc == 0 else []
 
 
+def release_classic(addr, log=lambda m: None):
+    """Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else.
+    If that link is up, closes it. -> True if one was closed."""
+    bt = shutil.which("bluetoothctl")
+    if not bt or not re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", addr or ""):
+        return False
+
+    def connected():
+        rc, out, _ = _run([bt, "info", addr], 6)
+        return "Connected: yes" in out
+    if not connected():
+        return False
+    rc, out, err = _run([bt, "disconnect", addr], 10)
+    log("audio: closed the computer's own Bluetooth link to the radio (%s)" % (out or err).replace("\n", " | ")[-100:])
+    for _ in range(8):                                   # up to 4 seconds for it to let go
+        if not connected():
+            break
+        time.sleep(0.5)
+    time.sleep(0.8)                                      # let the radio settle
+    return True
+
+
 class Bridge:
     """Carries sound both ways between the radio's audio channel and two virtual sound devices.
     The radio's receive audio is played into the sink RX_SINK (read it from RX_SINK.monitor);
@@ -708,7 +730,12 @@ class Bridge:
         if not ch:
             raise OSError("the radio didn't say which channel carries its audio (is it on, in range and not busy with a phone app?)")
         self.channel, self.how = ch, how
-        return open_rfcomm(self.addr, ch)
+        try:
+            return open_rfcomm(self.addr, ch)
+        except OSError as first:
+            if release_classic(self.addr, self.log):     # the computer's own headset link was holding the radio's audio: let go of it and try again
+                return open_rfcomm(self.addr, ch)
+            raise OSError("%s (the radio refused its audio channel %d: is a phone or another program using the radio?)" % (first, ch))
 
     # ---------------------------------------------------------------- receive: radio -> virtual device
     def rx_loop(self):

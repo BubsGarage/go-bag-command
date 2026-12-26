@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.75.1"
+VERSION = "5.75.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -970,6 +970,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.75.2", [
+        "FIXED: Bluetooth Radio Audio now connects to the UV-PRO. Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else (\"Connection refused\"). It now closes that headset link and tries again by itself. Found on your own radio.",
+    ]),
     ("5.75.1", [
         "FIXED: Bluetooth Radio Audio crashed as soon as it started, so it never connected (a mistake in the new 5.75.0 code, not your radio or setup). It now starts. If its background program ever stops right away, the screen says why instead of waiting.",
     ]),
@@ -15374,6 +15377,7 @@ AUDIO_HELP = [
                 "It makes two virtual sound devices (receive and transmit) while it runs. Only Go Bag Command is pointed at them, so your desktop sounds are not sent to the radio.",
                 "Needs the pulseaudio-utils package (the installer adds it; PipeWire works with it too).",
                 "If CW Station says it has no audio: press C here first, then open CW Station again.",
+                "If it says 'Connection refused': it closes the computer's own Bluetooth headset link to the radio and tries again by itself. If it still is refused, a phone (PocketHF, PocketPacket, BTECH's app) or another program is using the radio.",
                 "If it won't connect: turn the radio off and on, close the phone app, and press C again. Press B in Bluetooth Radio Setup for a report that includes this.",
                 "The log is ~/.cache/gobag/bt-audio.log. If the radio's audio channel number can't be found, press N to type it in."]),
     ]),

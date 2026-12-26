@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.75.2
+
+- **Fixed: Bluetooth Radio Audio now connects to the BTECH UV-Pro.** Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else, which showed up as "Connection refused". The bridge now closes that headset link and tries again by itself. (Found on a real UV-Pro; thanks to the report.) If it is still refused, a phone app (PocketHF, PocketPacket, BTECH's) or another program is using the radio.
+
 ## New in 5.75.1
 
 - **Fixed: Bluetooth Radio Audio crashed as soon as it started**, so it sat on "Starting the radio audio..." and never connected. That was a mistake in the new 5.75.0 code (not your radio or setup). It starts now, and if its background program ever stops right away the screen now says why instead of waiting. The bridge also creates its own status folder if it is missing.
