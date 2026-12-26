@@ -75,7 +75,7 @@ Go Bag Command is a new project by one person, released as it stands. In the int
 
 **Not tested, so treat as experimental.**
 - Anything on the air. The author has not been able to transmit or receive with these features on a real radio: FT4, PSK31/PSK63/RTTY, WSPR receive, and the push-to-talk and audio handling with a Digirig or similar interface. They should work, but they have not been proven.
-- Bluetooth radios. The Bluetooth radio support (below) was written from the published specs and tested only against a simulated radio. It has not been tried on a real UV-Pro or any other radio yet.
+- Bluetooth radio audio for CW Station (new in 5.75, see Bluetooth radios below). It is built from the same audio channel PocketHF uses and was checked against a simulated radio, but not yet on a real radio. (APRS, Packet and the programmer over Bluetooth have been used on a real BTECH UV-Pro.)
 - Raspberry Pi. It has never been run on a Pi. As far as we can tell it should work.
 - Linux systems other than Ubuntu 26.04.
 
@@ -91,6 +91,10 @@ Go Bag Command makes ONE Bluetooth connection to your radio and everything share
 4. Press **D** in Bluetooth Radio Setup to let go of the radio (for the phone app or another computer).
 
 Built and tested on the BTECH UV-Pro. The Baofeng UV-5R / UV-5G Mini can be programmed but can't share its connection. Other Bluetooth KISS radios may work for APRS and packet; if you try one, please tell us what happened.
+
+### CW Station over Bluetooth
+
+BLUETOOTH > Bluetooth Radio Audio carries the radio's own audio channel to CW Station, so a BTECH UV-Pro can copy and send Morse with no cable and no VOX. Press **C** there, set the radio's squelch to 0 (it sends its receive audio only while the squelch is open), then open CW Station: it finds the radio's audio by itself and the top line says Bluetooth audio. Sending audio keys the radio and the end of the tone unkeys it. This uses the radio's Bluetooth by itself, so APRS Mode, Packet Mode, Winlink and the programmer pause while it runs. It needs the `pulseaudio-utils` package (the installer adds it; PipeWire works with it). Press **D** when you are done.
 
 ## Raspberry Pi
 

@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.74.2"
+VERSION = "5.75.0"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -873,6 +873,7 @@ MENU = [
     ("BLUETOOTH", [
         dict(n="Bluetooth Radio Setup", k="screen", a="btsetup", tab="BT-SETUP", run=r"gobag\.py --screen btsetup"),
         dict(n="Bluetooth Radio Programmer", k="screen", a="radioprog", tab="RADIOPROG", run=r"gobag\.py --screen radioprog"),
+        dict(n="Bluetooth Radio Audio (CW)", k="screen", a="btaudio", tab="BT-AUDIO", run=r"gobag\.py --screen btaudio"),
     ]),
     ("DIGITAL MODES", [
         dict(n="FT8 / FT4 Station", k="screen", a="ft8", tab="FT8", run=r"gobag\.py --screen ft8", digi=True),
@@ -969,6 +970,12 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.75.0", [
+        "NEW: CW Station over Bluetooth. BLUETOOTH > Bluetooth Radio Audio carries your BTECH UV-PRO's own audio channel to CW Station, so Morse works with no cable and no VOX. Press C, set the radio's squelch to 0, and open CW Station: it finds the radio's audio by itself. Sending audio keys the radio and the end of the tone unkeys it. The audio code is a Python port of PocketHF's, checked byte for byte against the original.",
+        "The radio's audio uses its Bluetooth by itself, so APRS Mode, Packet Mode, Winlink and the programmer pause while it runs, and starting any of them closes it. The screen shows the link, a receive level and a TRANSMIT line, and has a test tone (it transmits, so it asks first). A tone stuck for 3 minutes is cut off.",
+        "It needs the pulseaudio-utils package; the installer adds it. This is new and has not been tried on a real radio yet, so please tell me how it goes.",
+        "The uninstaller now also removes the two radio helper files (radio_ble.py and radio_audio.py), and the docs installed with the program no longer call Bluetooth experimental.",
+    ]),
     ("5.74.2", [
         "CW Station now uses the newest ZBM2 CW Tool engine, version 3.8.1 by Deric Knight (KO6EJV), up from 3.5.9. The installer replaces the old engine files on its own, and your CW settings and log are kept. Fixes you get: the CHAT keeps your partner when their call is only half copied (a missing or misread letter no longer starts a \"new station\"), the country shows from the callsign with no internet, and the log checks the band and frequency from when the contact started and asks before double-logging.",
         "The new engine also has an RTL-SDR receiver and a no-cable microphone mode. Those are not in the Go Bag Command CW menu yet.",
@@ -13467,6 +13474,8 @@ class PowerRemoteScreens:
 # NOT yet tested on a real radio by the author - see the README ("Bluetooth radios").
 import errno
 BT_STATUS = HOME + "/.cache/gobag/bt-status.json"
+BT_AUDIO_STATUS = HOME + "/.cache/gobag/bt-audio.json"      # the radio audio bridge (BLUETOOTH > Bluetooth Radio Audio) says how it is doing here
+BT_AUDIO_LOG = HOME + "/.cache/gobag/bt-audio.log"
 RP_LINK_FILE = HOME + "/.cache/gobag/radio-link.json"        # written while a program keeps a programming link to the radio open
 RP_RELEASE_REQ = HOME + "/.cache/gobag/radio-release.json"   # the Packet / APRS bridge asks that program to let go of the radio
 RP_PAUSE_REQ = HOME + "/.cache/gobag/bridge-pause.json"      # the programmer asks the bridge to let go of the radio for a while
@@ -14905,8 +14914,151 @@ def hub_connected():
     return bool(d and d.get("state") == "connected")
 
 
+# ---------- Bluetooth radio audio: the radio's own audio channel, as two virtual sound devices (the code is radio_audio.py next to this file) ----------
+def ra_module():
+    """(radio_audio module, '') or (None, why). The module is a file installed next to this program."""
+    try:
+        d = os.path.dirname(os.path.abspath(__file__))
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import radio_audio
+        return radio_audio, ""
+    except Exception as ex:
+        return None, "The radio audio file (radio_audio.py) isn't installed next to Go Bag Command (%s). Run the installer again." % ex
+
+
+_AUDC = {"t": 0, "d": {}}
+
+
+def audio_status():
+    """The radio audio bridge's status dict while it is running ({} when it isn't)."""
+    c = _AUDC
+    if time.time() - c["t"] < 0.7:
+        return c["d"]
+    d = read_json(BT_AUDIO_STATUS) or {}
+    d = d if d.get("audio") and time.time() - d.get("t", 0) <= 6 and _pid_alive(d.get("pid")) else {}
+    c["t"], c["d"] = time.time(), d
+    return d
+
+
+def audio_running():
+    return bool(audio_status())
+
+
+def audio_start(progress=lambda m: None, wait=45):
+    """Starts the radio audio bridge for the radio chosen in Bluetooth Radio Setup. -> (ok, why). It needs the radio's Bluetooth to itself, so the shared connection (APRS, Packet, the programmer) is closed first."""
+    d = audio_status()
+    if d.get("state") == "connected":
+        return True, ""
+    st = settings()
+    addr = (st.get("bt_addr") or "").upper()
+    if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", addr):
+        return False, "choose your radio first (BLUETOOTH > Bluetooth Radio Setup)"
+    ra, why = ra_module()
+    if ra is None:
+        return False, why
+    if not ra.have_bluetooth_sockets():
+        return False, "this copy of Python can't open Bluetooth connections"
+    miss = ra.audio_tools_missing()
+    if miss:
+        return False, "needs %s:  sudo apt install pulseaudio-utils" % ", ".join(miss)
+    if hub_status():
+        progress("Closing the shared Bluetooth connection first (the radio can only do one thing at a time)...")
+        hub_stop()
+    bt_trust(addr)
+    if not d:
+        progress("Starting the radio audio...")
+        _rm_quiet(BT_AUDIO_STATUS)
+        try:
+            os.makedirs(os.path.dirname(BT_AUDIO_LOG), exist_ok=True)
+            out = open(BT_AUDIO_LOG, "a")
+            subprocess.Popen([sys.executable, os.path.abspath(__file__), "--bt-audio"], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        except OSError as ex:
+            return False, "couldn't start it (%s)" % ex
+    end = time.time() + wait
+    last = ""
+    while time.time() < end:
+        _AUDC["t"] = 0
+        d = audio_status()
+        if d.get("state") == "connected":
+            return True, ""
+        if d.get("state") in ("error", "stopped"):
+            return False, d.get("detail") or "it stopped"
+        if d:
+            m = "Connecting to the radio's audio channel..." + ((" (" + d["detail"] + ")") if d.get("detail") else "")
+            if m != last:
+                progress(m)
+                last = m
+        threading.Event().wait(0.5)
+    _AUDC["t"] = 0
+    d = audio_status()
+    return False, (d.get("detail") if d else "") or "the radio didn't answer"
+
+
+def audio_stop(wait=6):
+    """Stops the bridge (it unkeys the radio and removes its virtual sound devices)."""
+    d = audio_status()
+    if not d:
+        return False
+    try:
+        os.kill(int(d["pid"]), 15)
+    except (OSError, ValueError, KeyError):
+        pass
+    end = time.time() + wait
+    while time.time() < end and _pid_alive(d.get("pid")):
+        threading.Event().wait(0.3)
+    if _pid_alive(d.get("pid")) and d.get("pid") != os.getpid():
+        try:
+            os.kill(int(d["pid"]), 9)
+        except OSError:
+            pass
+    _rm_quiet(BT_AUDIO_STATUS)
+    _AUDC["t"] = 0
+    return True
+
+
+def audio_main():
+    """`gobag.py --bt-audio`: runs in the background. Carries the radio's audio to and from two virtual sound devices."""
+    ra, why = ra_module()
+    if ra is None:
+        log("audio: " + why)
+        return 1
+    st = settings()
+    addr = (st.get("bt_addr") or "").upper()
+    log("audio: starting for %s" % addr)
+    return ra.bridge_main(addr, BT_AUDIO_STATUS, log, channel=int(st.get("bt_audio_ch") or 0), hang_ms=int(st.get("bt_audio_hang") or 800),
+                          lead_ms=int(st.get("bt_audio_lead") or 120), thresh=int(st.get("bt_audio_thresh") or 40))
+
+
+def cw_bt_audio(cfg, E):
+    """When the radio audio bridge is up, point CW Station at its two virtual sound devices (only for this program). -> True if it did."""
+    d = audio_status()
+    if not d or d.get("state") != "connected":
+        return False
+    try:
+        ins, outs = E.dev_labels("input"), E.dev_labels("output")
+    except Exception:
+        ins = outs = []
+
+    def pick(labels):
+        return next((l for l in labels if l.lower().startswith("pulse")), "")
+    os.environ["PULSE_SOURCE"] = d.get("rx_dev") or "gbc_uvpro_rx.monitor"
+    os.environ["PULSE_SINK"] = d.get("tx_dev") or "gbc_uvpro_tx"
+    cfg.update(audio_in=pick(ins), audio_out=pick(outs), ptt_method="VOX", ptt_port="", audio_in_ch="Left")
+    return True
+
+
+def cw_bt_hint():
+    """A Bluetooth radio is chosen, no cable radio is plugged in, and the radio audio isn't running: CW Station can't hear that radio yet."""
+    a = (settings().get("bt_addr") or "")
+    return bool(re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", a)) and not audio_running() and not cable_detected()
+
+
 def hub_start(progress=lambda m: None, wait=75):
     """Makes sure the hub is running and has the radio. -> (ok, why). why is 'unsupported' when the radio can't be shared."""
+    if audio_running():
+        progress("Closing the radio audio first (the radio can only do one thing at a time)...")
+        audio_stop()
     d = hub_status()
     if not d:
         progress("Starting the Bluetooth radio connection...")
@@ -15176,6 +15328,10 @@ BT_HELP = [
         ("p", "The Baofeng UV-5R / UV-5G Mini can't share its connection (it talks a different way), so the programmer connects to it directly. "
               "Other Bluetooth LE radios with a KISS service may work for APRS and Packet only."),
     ]),
+    ("RADIO AUDIO (CW STATION)", [
+        ("p", "BLUETOOTH > Bluetooth Radio Audio carries the radio's own audio channel to CW Station: no cable and no VOX. It needs the radio's Bluetooth to itself, "
+              "so the shared connection above (APRS, Packet, the programmer) is closed while it runs. Start it there, then open CW Station."),
+    ]),
     ("GOOD TO KNOW", [
         ("ul", ["Only one program can hold the radio's Bluetooth at a time. Close BTECH's phone app first. Linux's own automatic reconnect is handled for you.",
                 "Press D to disconnect when you want to use the phone app or another computer.",
@@ -15183,6 +15339,35 @@ BT_HELP = [
                 "Nothing transmits by itself. APRS beacons stay off until you send one.",
                 "If it won't connect: turn the radio off and on, then press C again. Press B to save a Bluetooth report (~/gobag-bluetooth-report.txt) and send it along.",
                 "The log is ~/.cache/gobag/hub.log and ~/.cache/gobag.log."]),
+    ]),
+]
+
+
+AUDIO_HELP = [
+    ("WHAT THIS DOES", [
+        ("p", "BTECH UV-PRO style radios have their own Bluetooth audio channel, separate from the one used for commands and packets. This carries the radio's receive audio to CW Station, "
+              "and CW Station's tone back to the radio. Sending audio keys the radio and the end of the tone unkeys it, so there is no cable and no VOX. "
+              "It works the way PocketHF does it. Built for the BTECH UV-PRO; the UV-50PRO, GMRS-Pro, Radioddity GA-5WB and Vero VR-N76 are the same radio inside."),
+    ]),
+    ("USING IT FOR CW", [
+        ("ol", ["BLUETOOTH > Bluetooth Radio Setup: choose your radio (once). You don't need to press C there.",
+                "Here: press C. The STATUS box shows CONNECTED when the radio's audio channel is up.",
+                "On the radio: set the squelch to 0 so it sends its receive audio all the time (it sends nothing while the squelch is closed). Set the radio to the CW frequency; this program doesn't tune it.",
+                "Open CW Station. It finds the radio's audio by itself and the top line shows 'Bluetooth radio audio'. Press Ctrl+A to arm sending, as always.",
+                "Press D here when you are done, to free the radio."]),
+    ]),
+    ("TRYING IT SAFELY", [
+        ("ul", ["Listen first: with a signal on the frequency, the level bar here moves and CW Station decodes it.",
+                "[T] sends one second of tone. That TRANSMITS on whatever channel the radio is set to. Use a dummy load or a quiet frequency you may transmit on.",
+                "Sending stops by itself when the tone stops (after about a second). A tone stuck for 3 minutes is cut off."]),
+    ]),
+    ("GOOD TO KNOW", [
+        ("ul", ["This uses the radio's Bluetooth by itself. APRS Mode, Packet Mode, Winlink and the programmer pause while it runs, and starting any of them closes this.",
+                "It makes two virtual sound devices (receive and transmit) while it runs. Only Go Bag Command is pointed at them, so your desktop sounds are not sent to the radio.",
+                "Needs the pulseaudio-utils package (the installer adds it; PipeWire works with it too).",
+                "If CW Station says it has no audio: press C here first, then open CW Station again.",
+                "If it won't connect: turn the radio off and on, close the phone app, and press C again. Press B in Bluetooth Radio Setup for a report that includes this.",
+                "The log is ~/.cache/gobag/bt-audio.log. If the radio's audio channel number can't be found, press N to type it in."]),
     ]),
 ]
 
@@ -15593,6 +15778,8 @@ class BluetoothScreens:
             cmds = [("bluetoothctl version", ["bluetoothctl", "--version"]), ("adapter", ["bluetoothctl", "show"]),
                     ("the radio", ["bluetoothctl", "info", addr] if addr else None), ("known devices", ["bluetoothctl", "devices"]),
                     ("rfkill", ["rfkill", "list"]), ("bluetooth service log", ["journalctl", "-u", "bluetooth", "--no-pager", "-n", "80"]),
+                    ("sound devices", ["sh", "-c", "pactl list short sinks 2>&1; pactl list short sources 2>&1"]),
+                    ("radio audio log", ["sh", "-c", "tail -40 %s 2>/dev/null" % shlex.quote(BT_AUDIO_LOG)]),
                     ("hub log", ["sh", "-c", "tail -60 %s 2>/dev/null; echo; tail -60 %s 2>/dev/null" % (shlex.quote(HUB_LOG), shlex.quote(LOG))]),
                     ("kernel messages", ["sh", "-c", "dmesg 2>/dev/null | grep -i bluetooth | tail -30"]),
                     ("usb bluetooth", ["sh", "-c", "lsusb 2>/dev/null | grep -i bluetooth"]), ("system", ["uname", "-a"])]
@@ -15689,6 +15876,126 @@ class BluetoothScreens:
                 job("Writing the Bluetooth report...", report)
             elif c == "h":
                 self.doc_view("BLUETOOTH RADIO HELP", lambda wd: [(t, cheat_section(b, wd)) for t, b in BT_HELP])
+                scr.timeout(500)
+                self.repaint = True
+
+    def btaudio_screen(self):
+        """BLUETOOTH > Bluetooth Radio Audio: the radio's own audio channel for CW Station (no cable, no VOX)."""
+        scr = self.scr
+        scr.timeout(500)
+        S = {"msg": "", "busy": "", "st": {}, "last": 0}
+
+        def job(label, fn):
+            if S["busy"]:
+                return
+            S["busy"] = label
+
+            def run():
+                try:
+                    S["msg"] = fn() or ""
+                except Exception as ex:
+                    S["msg"] = "That didn't work: %s" % (str(ex)[:80] or ex.__class__.__name__)
+                S["busy"] = ""
+            threading.Thread(target=run, daemon=True).start()
+
+        def start():
+            ok, why = audio_start(lambda m: S.__setitem__("busy", str(m)))
+            if ok:
+                return "Connected. Open CW Station: it uses the radio's audio by itself. Set the radio's squelch to 0 so it sends its receive audio all the time."
+            return "Couldn't connect: %s. Turn the radio off and on, close the phone app, and press [C] again." % why.rstrip(". ")
+
+        def stop():
+            return "Stopped. The radio is free for the phone app, APRS Mode and Packet Mode." if audio_stop() else "It wasn't running."
+
+        def tone():
+            d = audio_status()
+            if d.get("state") != "connected":
+                return "Connect first (press [C])."
+            n = 32000
+            data = b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * 650 * i / 32000.0))) for i in range(n))
+            try:
+                pr = subprocess.Popen(["pacat", "--playback", "-d", d.get("tx_dev") or "gbc_uvpro_tx", "--format=s16le", "--rate=32000", "--channels=1",
+                                       "--client-name=GoBagTestTone"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                pr.stdin.write(data)
+                pr.stdin.close()
+                pr.wait(timeout=10)
+            except (OSError, subprocess.SubprocessError) as ex:
+                return "Couldn't play the test tone: %s" % ex
+            return "Sent one second of 650 Hz tone. The radio should have transmitted it, and the TRANSMIT line below counts it."
+
+        while True:
+            st = settings()
+            if time.time() - S["last"] > 0.5:
+                _AUDC["t"] = 0
+                S["st"], S["last"] = audio_status(), time.time()
+            self.begin_frame()
+            h, w = scr.getmaxyx()
+            self.frame(h, w, self.cp(12) | curses.A_BOLD)
+            t = " BLUETOOTH RADIO AUDIO "
+            self.put(1, max(1, (w - len(t)) // 2), t, self.cp(13) | curses.A_BOLD)
+            lw = min(w - 6, 96)
+            x, y = (w - lw) // 2, 3
+            addr, nm = (st.get("bt_addr") or ""), (st.get("bt_name") or "")
+            if addr.lower().startswith(("tcp:", "serial:")):
+                addr, nm = "", ""
+            hs = S["st"]
+            lines = [("The radio's own audio channel for CW Station. No cable, no VOX. It uses the radio's Bluetooth by itself, so APRS and Packet pause while it is on.", 9),
+                     ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - BLUETOOTH > Bluetooth Radio Setup, press [S], then [Enter] on your radio"), 0 if addr else 2),
+                     ("Audio channel  %s" % (("number %s (you set it)" % st["bt_audio_ch"]) if st.get("bt_audio_ch") else "found automatically   ([N] to type a number if it can't be found)"), 3)]
+            y += self.box(y, x, lw, "SETTINGS", wrap_box_lines(lines, lw))
+            if hs:
+                stt = hs.get("state", "?")
+                good = stt == "connected"
+                level = min(30, int(30.0 * (hs.get("rx_peak", 0) or 0) / 16000.0))
+                bl = [("Connection     %s%s" % (stt.upper(), (" - " + hs["detail"]) if hs.get("detail") else ""), 1 if good else 2),
+                      ("Receive        %s" % (("hearing the radio  [%-30s]" % ("#" * level)) if hs.get("hearing") else "quiet (the radio sends nothing while its squelch is closed: set the squelch to 0)"), 1 if hs.get("hearing") else 3),
+                      ("TRANSMIT       %s   %d sent, %.1f s in all" % ("ON AIR" if hs.get("keyed") else "idle", hs.get("tx_count", 0), hs.get("tx_secs", 0)), 2 if hs.get("keyed") else 0),
+                      ("Sound devices  CW Station listens to %s and plays into %s (only Go Bag Command uses them)" % (hs.get("rx_dev", "?"), hs.get("tx_dev", "?")), 3),
+                      ("Audio frames   %d good, %d bad.   Up %d s" % (hs.get("frames", 0), hs.get("bad", 0), hs.get("up", 0)), 3)]
+            else:
+                bl = [("Connection     NOT RUNNING" + ("  - press [C] to connect" if addr else "  - choose a radio first"), 2)]
+            y += self.box(y, x, lw, "STATUS", wrap_box_lines(bl, lw))
+            msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
+            if msg:
+                for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:3]):
+                    self.put(y + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
+            self.put(h - 3, max(1, (w - 70) // 2), "[C]onnect  [D]isconnect (frees the radio)  [T]est tone (TRANSMITS)  [N] channel number", self.cp(10))
+            self.screen_footer("[H] help")
+            scr.refresh()
+            ch = scr.getch()
+            if ch == -1:
+                continue
+            if self.screen_nav(ch):
+                break
+            c = chr(ch).lower() if 0 < ch < 256 else ""
+            if c == "c":
+                if not addr:
+                    S["msg"] = "Choose a radio first: BLUETOOTH > Bluetooth Radio Setup."
+                else:
+                    job("Connecting...", start)
+            elif c == "d":
+                job("Stopping...", stop)
+            elif c == "t":
+                i = self._menu("SEND A TEST TONE?", ["No", "Yes - transmit one second of tone on the radio's current channel"],
+                               note="This keys the radio. Use a dummy load or a frequency you may transmit on.")
+                self.repaint = True
+                scr.timeout(500)
+                if i == 1:
+                    job("Sending the test tone...", tone)
+            elif c == "n":
+                v = self._ask("Radio audio channel number (empty = find it automatically)", str(st.get("bt_audio_ch") or ""), 4)
+                if v is not None:
+                    v = v.strip()
+                    if v.isdigit() and 1 <= int(v) <= 30:
+                        save_settings(bt_audio_ch=int(v))
+                        S["msg"] = "Channel %s will be used the next time you connect." % v
+                    elif not v:
+                        save_settings(bt_audio_ch=0)
+                        S["msg"] = "It will find the channel by itself."
+                    else:
+                        S["msg"] = "That isn't a channel number (1 to 30)."
+            elif c == "h":
+                self.doc_view("BLUETOOTH RADIO AUDIO HELP", lambda wd: [(t_, cheat_section(b_, wd)) for t_, b_ in AUDIO_HELP])
                 scr.timeout(500)
                 self.repaint = True
 
@@ -18503,10 +18810,11 @@ class CwScreens:
         lat, lon, _src = self.watch.loc
         gsq = grid(lat, lon) if lat is not None else ""
         cfg = cw_make_cfg(C, me, "", "", gsq, E)
+        via = cw_bt_audio(cfg, E)                           # the Bluetooth radio's audio, when BLUETOOTH > Bluetooth Radio Audio is on
         eng = E.Engine(cfg, lambda kind, val: ev.put((kind, val)))
         lines = []                          # transcript: [kind, text]  kind: rx / tx
         pe = []                             # plain English: (who, text)
-        st = dict(status="starting...", err=False, wpm=0, sn=None, tone=cfg["tone"], blocked="", armed=False, sim=False, alert="")
+        st = dict(status="starting...", err=False, wpm=0, sn=None, tone=cfg["tone"], blocked="", armed=False, sim=False, alert="", via=via)
         buf, macro_buf, scroll = "", None, 0
         ok_new, msg_t = "", 0.0
         scr.timeout(150)
@@ -18673,6 +18981,8 @@ class CwScreens:
                     except Exception as ex:
                         note("Couldn't apply that: %s" % ex, True)
 
+        if not via and cw_bt_hint():
+            note("A Bluetooth radio is chosen. To use its audio: BLUETOOTH > Bluetooth Radio Audio, press C, then open CW Station again.")
         try:
             eng.start()
         except Exception as ex:                       # no sound hardware / PortAudio missing: the practice simulator still works
@@ -18688,7 +18998,7 @@ class CwScreens:
                 self.put(1, max(1, (w - len(t)) // 2), t, self.cp(13) | curses.A_BOLD)
                 self.put(2, 3, ("● " if not st["err"] else "○ ") + st["status"][: w - 8],
                          (self.cp(9) | curses.A_BOLD) if not st["err"] else self.cp(17) | curses.A_BOLD)
-                rig = ("%s %s" % ("{:,.2f}".format(eng.freq / 1000.0), eng.mode)) if getattr(eng, "freq", 0) else "no CAT"
+                rig = ("%s %s" % ("{:,.2f}".format(eng.freq / 1000.0), eng.mode)) if getattr(eng, "freq", 0) else ("Bluetooth audio" if st.get("via") else "no CAT")
                 sn = st["sn"]
                 stats = "THEIR %s WPM   YOURS %d WPM   PITCH %d Hz   SIGNAL %s   RADIO %s   TX %s" % (
                     ("%d" % st["wpm"]) if st["wpm"] else "--", eng.tx_wpm(), st["tone"] or eng.cfg["tone"],
@@ -19814,6 +20124,8 @@ def hover_note(e):
         return "Meshy works with MeshCore radios only, not Meshtastic. Mesh Client covers both."
     if e.get("n") == "Bluetooth Radio Setup":
         return "START HERE for all Bluetooth radio connection modes: choose and connect your radio once, and the programmer, APRS Mode and Packet Mode all share that one connection."
+    if e.get("n") == "Bluetooth Radio Audio (CW)":
+        return "The radio's own audio channel for CW Station, with no cable and no VOX. It uses the radio's Bluetooth by itself, so APRS and Packet pause while it is on."
     if e.get("n") == "Bluetooth Radio Programmer":
         return "Uses the one Bluetooth connection made in Bluetooth Radio Setup (start there)."
     if e.get("n") in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)") and e.get("ok_", True):
@@ -23025,7 +23337,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
               "log": self.log_screen, "cheat": self.cheat_screen, "map": self.contact_map, "winlink": self.winlink_screen,
               "scan": self.scan_screen, "family": self.family_screen, "power": self.power_screen, "bands": self.privileges_screen,
               "about": self.about_screen, "packets": self.packet_screen, "rptr": self.repeater_screen, "radiosetup": self.radiosetup_screen, "backupcfg": self.backupcfg_screen, "trip": self.trip_screen, "radioprog": self.radioprog_screen,
-              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
+              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "btaudio": self.btaudio_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
         if self.tabs:
             cmd = "%s %s --screen %s" % (shlex.quote(sys.executable), shlex.quote(os.path.abspath(__file__)), e["a"])
             r = open_tab(e["tab"], cmd, own=True)
@@ -23739,6 +24051,7 @@ APP_INFO = {   # what each screen is, in one line (shown under its name)
     "cw_screen": ("Decode Morse code off the air into plain English and send replies", None),
     "btradio_screen": ("How this computer talks to your radio by cable", None),
     "btsetup_screen": ("Choose and connect your Bluetooth radio once; everything shares it", None),
+    "btaudio_screen": ("Use your Bluetooth radio's own audio for CW Station: no cable, no VOX", None),
     "pterm_screen": ("Talk to other packet stations through Direwolf", None),
     "aprsmsg_screen": ("Send and read APRS text messages", None),
     "fieldday_screen": ("Field Day rules and quick reference", None),
@@ -23755,7 +24068,7 @@ def _title_screens():
     titles = {"gps_screen": "GPS Status", "log_screen": "Logbook", "cheat_screen": "Digital Modes Info", "howto_screen": "Instructions", "lingo_screen": "Q Codes & Lingo", "satstn_screen": "Satellite Station",
               "contact_map": "Contact Map", "winlink_screen": "Winlink Mail", "scan_screen": "SDR Receiver",
               "family_screen": "Family Emergency Plan", "power_screen": "Battery & Solar Calc",
-              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection (Cable)", "btsetup_screen": "Bluetooth Radio Setup",
+              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection (Cable)", "btsetup_screen": "Bluetooth Radio Setup", "btaudio_screen": "Bluetooth Radio Audio",
               "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner", "radioprog_screen": "Bluetooth Radio Programmer",
               "battery_screen": "Battery Monitor", "remote_screen": "Remote Access", "ft8_screen": "FT8 / FT4 Station", "kb_screen": "PSK31 / RTTY Station", "wspr_screen": "WSPR Receiver",
               "aprsmsg_screen": "APRS Messages", "fieldday_screen": "Field Day Info", "sats_screen": "Satellite Passes",
@@ -23817,7 +24130,7 @@ def main(scr):
          "gps": app.gps_screen, "log": app.log_screen, "cheat": app.cheat_screen, "map": app.contact_map,
          "winlink": app.winlink_screen, "scan": app.scan_screen, "family": app.family_screen, "power": app.power_screen,
          "bands": app.privileges_screen, "about": app.about_screen, "packets": app.packet_screen, "rptr": app.repeater_screen, "radiosetup": app.radiosetup_screen, "backupcfg": app.backupcfg_screen, "trip": app.trip_screen, "radioprog": app.radioprog_screen,
-         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
+         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "btaudio": app.btaudio_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
         return
     if PUBLIC and not settings().get("setup_done"):
         app.setup_wizard(True)
@@ -23838,6 +24151,8 @@ if __name__ == "__main__":
         sys.exit(run_lock("--boot" in sys.argv))
     if "--bt-hub" in sys.argv:
         sys.exit(hub_main())
+    if "--bt-audio" in sys.argv:
+        sys.exit(audio_main())
     if "--bt-tnc" in sys.argv:
         i = sys.argv.index("--bt-tnc")
         sys.exit(bt_tab_main(sys.argv[i + 1] if i + 1 < len(sys.argv) else "aprs"))

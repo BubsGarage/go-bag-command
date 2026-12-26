@@ -6,6 +6,7 @@
 4. **Plug in** your SDR, GPS and radio interface.
 5. **RADIO > Radio Connection > Sound card cable**: pick your sound card and PTT line. This writes the APRS and Packet Direwolf files. (Bluetooth radios and serial TNCs are on the same screen.)
    *Radio with Bluetooth (BTECH UV-Pro etc.)?* Use **BLUETOOTH > Bluetooth Radio Setup** instead (see the README).
+   *Want CW over Bluetooth?* **BLUETOOTH > Bluetooth Radio Audio**, press **C**, set the radio's squelch to 0, then open CW Station.
 6. **Try something:**
    - `PLANNING` then *Repeaters Near Me* - downloads the repeater list and shows the closest ones.
    - `DIGITAL MODES` then *FT8 / FT4 Station* - press `Z` for a self-test.

@@ -26,6 +26,9 @@ time of writing: **check each project's own license**, which is the one that cou
 | Kitty | Terminal that draws the smooth logos | GPL-3.0 |
 | readsb (optional) | Aircraft tracking | GPL-3.0 |
 | ZBM2 CW Tool by Deric Knight (KO6EJV) | CW decoder and rig engine | MIT |
+| bleak | Bluetooth LE for radio programming and BLE TNCs | MIT |
+| benlink, HTCommander (protocol work) | Benshi radio protocol used by radio_ble.py; the radio audio codec and framing used by radio_audio.py (ported from PocketHF's port of HTCommander's radio_audio_codec.cpp, Copyright 2026 Ylian Saint-Hilaire) | Apache-2.0 |
+| CHIRP baofeng_uv17Pro driver (documents the Baofeng Mini protocol; reimplemented, not copied) | Baofeng UV-5G / UV-5R Mini programming | GPL-3.0 |
 | ft8_lib by Karlis Goba | FT8 encoder | MIT |
 | NumPy, onnxruntime, sounddevice, pyserial | CW Station Python parts | BSD / MIT |
 | Python, PortAudio, ALSA, PulseAudio utilities, NetworkManager | System parts | various open-source licenses |

@@ -8,6 +8,14 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.75.0
+
+- **CW Station over Bluetooth.** BLUETOOTH > Bluetooth Radio Audio carries the BTECH UV-Pro's own audio channel to CW Station: no cable and no VOX. Press **C**, set the radio's squelch to 0 (it only sends receive audio while the squelch is open), then open CW Station, which finds the radio's audio by itself. Sending audio keys the radio and the end of the tone unkeys it. It works the way PocketHF does, with the codec ported to Python and checked byte for byte against PocketHF's Java version (credit to HTCommander by Ylian Saint-Hilaire and benlink by Kyle Husmann, both Apache-2.0).
+- It uses the radio's Bluetooth by itself, so APRS Mode, Packet Mode, Winlink and the programmer pause while it runs; starting any of them closes it. The screen shows the link, a receive level and a TRANSMIT line, and has a test tone (it transmits, so it asks first). A tone that gets stuck is cut off after 3 minutes.
+- It makes two virtual sound devices while it runs and points only Go Bag Command at them, so your desktop sounds never go to the radio. It needs the `pulseaudio-utils` package, which the installer now adds.
+- **New and not yet tried on a real radio.** It was tested against a simulated radio and sound system only. Please report what happens.
+- The uninstaller now removes radio_ble.py and radio_audio.py, and the docs installed with the program no longer call Bluetooth experimental.
+
 ## New in 5.74.2
 
 - **CW Station uses the newest CW engine.** The decoder and rig engine from Deric Knight's (KO6EJV) ZBM2 CW Tool moved from 3.5.9 to 3.8.1. Run the installer (or update from inside Go Bag Command) and it swaps the old engine files for the new ones; your CW settings and log are kept. You get better partner tracking in CHAT (a half-copied callsign no longer counts as a new station), the country from the callsign with no internet, and a log that takes the band and frequency from when the contact started and asks before logging twice.
