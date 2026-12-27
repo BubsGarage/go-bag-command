@@ -20360,6 +20360,7 @@ MENU_NOTES = {   # the one-line note along the bottom of the menu for each item
     'APRS Map': 'Stations heard on APRS, on a map. S switches between the internet and your own radio.',
     'Contact Map': 'Your logged contacts on a map.',
     'GPS Status': 'Position, satellites and fix quality from your GPS.',
+    'Set My Position (no GPS)': 'Type a town, address or grid square to use as your position until a GPS has a fix.',
     'APRS Mode (Direwolf)': 'Starts the link to your radio for APRS: position reports, messages and the APRS map.',
     'APRS Messages': 'Read, send and reply to APRS text messages and bulletins.',
     'Packet Mode (Direwolf)': 'Starts the link to your radio for 1200 baud packet. Packet Terminal and Winlink need it.',
@@ -20422,6 +20423,7 @@ MENU_NOTES = {   # the one-line note along the bottom of the menu for each item
     'Minimize to Desktop': 'Minimizes this window to the desktop.',
     'Update Go Bag Command': 'Checks GitHub for a newer version. Y downloads it and runs the installer.',
     'Daily Update Check': 'On: once a day, a note tells you when a new version is out.',
+    'Metric Units': 'On: kilometers, km/h and °C. Aircraft stay in nautical miles and flight levels.',
     "What's New": 'What changed in each recent version.',
 }
 
