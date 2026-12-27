@@ -63,7 +63,7 @@ if [ "$MODE" = uninstall ]; then
     [ -e "$f" ] && { if [ "$DRY" = 1 ]; then would "sudo rm $f"; else sudo rm -f "$f"; fi; }
   done
   # program files go; your own files stay unless --purge
-  for f in gobag.py gobag-start.sh gfx-clear.sh tmux.conf gobag.svg cwtool cwtool-venv bin __pycache__; do rm_ "$DIR/$f"; done
+  for f in gobag.py radio_ble.py radio_audio.py sentry_scanner.py sentry_rules.json gobag-start.sh gfx-clear.sh tmux.conf gobag.svg cwtool cwtool-venv bin __pycache__; do rm_ "$DIR/$f"; done
   if [ "$PURGE" = 1 ]; then
     say "Purge: also removing your Go Bag Command logbook, settings and backups."
     ask_yn "This cannot be undone. Remove $DIR, ~/.config/gobag, ~/.cache/gobag* and ~/Backups/gobag-backup-*?" n && {
@@ -209,7 +209,8 @@ if [ "$MINIMAL" = 0 ]; then
   apt_group "SDR and GPS" rtl-sdr multimon-ng gpsd gpsd-clients
   say "== 3. Radio programs (a big download: 1 GB or more)"
   apt_group "radio programs" direwolf fldigi wsjtx
-  apt_group "Bluetooth radio support" bluez python3-bleak
+  apt_group "Bluetooth radio support" bluez python3-bleak pulseaudio-utils
+  apt_group "Sentry Scanner (Wi-Fi vendor names)" ieee-data
   say "== 4. Offline library"
   apt_group "offline library" kiwix-tools
 else
@@ -306,18 +307,20 @@ chirp_install() {
 if [ "$MINIMAL" = 0 ]; then say "== 6. CHIRP (programs your radios)"; chirp_install; fi
 
 # CW Station: the decoder and rig engine from "ZBM2 CW Tool" by Deric Knight (KO6EJV), MIT license.
-CW_VERSION="3.5.9"
-CW_SHA256="f374b9cd4ecebb779f6a558fd5582b9d9d5990c4dca2feada72363056917d433"          # SHA-256 of the v3.5.9 download (checked every install)
+CW_VERSION="3.8.1"
+CW_SHA256="0a56ee99a238df619f59158733566e91295b76ae815d526f925ed769cbfa471a"          # SHA-256 of the v3.8.1 download (checked every install)
 cw_install() {
-  local T LOGF="$HOME/.cache/cwtool-install.log" rc
+  local T LOGF="$HOME/.cache/cwtool-install.log" rc HAVE
   if [ "$DRY" = 1 ]; then would "download ZBM2 CW Tool $CW_VERSION (github.com/ko6ejv/zbm2-cw-tool, MIT licence) and set up its Python environment"; return 0; fi
-  if [ ! -f "$DIR/cwtool/engine.py" ]; then
+  HAVE="$(sed -n "s/^__version__ *= *['\"]\([^'\"]*\)['\"].*/\1/p" "$DIR/cwtool/config.py" 2>/dev/null | head -1)"
+  if [ ! -f "$DIR/cwtool/engine.py" ] || [ "$HAVE" != "$CW_VERSION" ]; then
+    [ -f "$DIR/cwtool/engine.py" ] && say "CW Station: updating the CW engine ($HAVE -> $CW_VERSION)."
     T="$(mktemp -d)"
     if curl -fsSL -m 120 -o "$T/cw.tgz" "https://github.com/ko6ejv/zbm2-cw-tool/archive/refs/tags/v$CW_VERSION.tar.gz" 2>"$LOGF"; then
       verify_sha "$T/cw.tgz" "$CW_SHA256"; rc=$?
       if [ $rc = 1 ]; then say "CW Station: the download doesn't match the checksum this release expects, so it was not used (GitHub may have changed the file). Everything else still works. Please tell contact@bubs-garage.com."; fail "CW Station: checksum mismatch"; rm -rf "$T"; return 0; fi
       [ $rc = 2 ] && say "CW Station: SHA-256 of the download is $(sha256sum "$T/cw.tgz" | cut -d' ' -f1)"
-      tar -xzf "$T/cw.tgz" -C "$T" 2>>"$LOGF" && mkdir -p "$DIR/cwtool" && cp -r "$T"/zbm2-cw-tool-*/. "$DIR/cwtool/" && say "CW Station: engine downloaded (ZBM2 CW Tool by KO6EJV, MIT licence)."
+      tar -xzf "$T/cw.tgz" -C "$T" 2>>"$LOGF" && rm -rf "$DIR/cwtool" && mkdir -p "$DIR/cwtool" && cp -r "$T"/zbm2-cw-tool-*/. "$DIR/cwtool/" && say "CW Station: engine downloaded (ZBM2 CW Tool by KO6EJV, MIT licence)."
     else say "CW Station: couldn't download the CW engine."; fail "CW Station: download failed"; rm -rf "$T"; return 0; fi
     rm -rf "$T"
   fi
@@ -1219,7 +1222,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.74.1"
+VERSION = "5.77.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1334,6 +1337,8 @@ MENU = [
         dict(n="Contact Map", k="screen", a="map", tab="MAP", run=r"gobag\.py --screen map"),
         dict(n="Offline Map", k="sh", p=HOME + "/offline-maps/launch.sh"),
         dict(n="GPS Status", k="screen", a="gps", tab="GPS", run=r"gobag\.py --screen gps"),
+        sp("mypos", "", "Set My Position (no GPS)"),
+        dict(n="Sentry Scanner", k="screen", a="sentry", tab="SENTRY", run=r"gobag\.py --screen sentry"),
     ]),
     ("RADIO", [
         dict(n="APRS Mode (Direwolf)", k="tab", tab="APRS", prog="aprs", run=r"direwolf.*aprs|gobag\.py --(bt|ser)-tnc aprs", m=r"aprs mode|aprs-mode", digi=True),
@@ -1348,6 +1353,7 @@ MENU = [
     ("BLUETOOTH", [
         dict(n="Bluetooth Radio Setup", k="screen", a="btsetup", tab="BT-SETUP", run=r"gobag\.py --screen btsetup"),
         dict(n="Bluetooth Radio Programmer", k="screen", a="radioprog", tab="RADIOPROG", run=r"gobag\.py --screen radioprog"),
+        dict(n="Bluetooth Radio Audio (CW)", k="screen", a="btaudio", tab="BT-AUDIO", run=r"gobag\.py --screen btaudio"),
     ]),
     ("DIGITAL MODES", [
         dict(n="FT8 / FT4 Station", k="screen", a="ft8", tab="FT8", run=r"gobag\.py --screen ft8", digi=True),
@@ -1419,6 +1425,7 @@ MENU = [
         sp("progupdate", "", "Update Go Bag Command"),
         sp("updcheck", "", "Daily Update Check", "updcheck"),
         sp("whatsnew", "", "What's New"),
+        sp("units", "", "Metric Units", "units"),
     ]),
 ]
 SEC_KEYS = {"AIR & MAPS": "a", "RADIO": "r", "BLUETOOTH": "b", "SDR & MESH": "s", "FIELD OPS": "f", "PLANNING": "p",
@@ -1444,6 +1451,38 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.77.1", [
+        "CHANGED: Sentry Scanner now opens grouped by category, like the phone app. Each category has its own heading with a count, your own devices (M) come first, then the safety categories (trackers, emergency vehicles, cameras, drones, fleet, hacking tools), then the rest A to Z, then Unknown. Press S to switch to strongest first, newest or by name.",
+        "Every Wi-Fi network now lands in a category (Networks when nothing more specific matches). Only a Bluetooth device nothing recognizes is left under Unknown.",
+    ]),
+    ("5.77.0", [
+        "NEW: Sentry Scanner (AIR & MAPS). A receive-only scanner for the Wi-Fi networks and Bluetooth devices around you. It sorts them into categories (trackers, drones, cameras, vehicles, smart home gear, ham radios and more) with 322 built-in rules, plus your own.",
+        "It recognizes AirTag, Google Find Hub and shared-format trackers away from their owner, reads tire-pressure sensors, and decodes drone Remote ID (ID, height, speed, position). Trackers, drones and the categories you pick raise an alert with a beep.",
+        "Learn what is normal at a place (a baseline) and anything new is marked NEW. Mark your own devices so they never alert. Save everything heard to a CSV file.",
+        "Needs the python3-bleak package for Bluetooth and NetworkManager for Wi-Fi. It never connects to, or sends anything to, the devices it hears.",
+    ]),
+    ("5.76.0", [
+        "NEW: CW Station now switches to the Bluetooth radio's audio by itself when BLUETOOTH > Bluetooth Radio Audio connects, even if you opened CW Station first. A note says when it switched.",
+        "NEW: every line in the menu now has a short description. Move to any item and a one-line note along the bottom says what it is for, the same way the Bluetooth items already did.",
+        "A message such as 'Wi-Fi on' still shows first for a few seconds. An item that is not installed says so at the start of its note.",
+        "On the public edition, the 'radio is not set up yet' reminder moves up one line when an item note is showing, so you still see both.",
+    ]),
+    ("5.75.2", [
+        "FIXED: Bluetooth Radio Audio now connects to the UV-PRO. Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else (\"Connection refused\"). It now closes that headset link and tries again by itself. Found on your own radio.",
+    ]),
+    ("5.75.1", [
+        "FIXED: Bluetooth Radio Audio crashed as soon as it started, so it never connected (a mistake in the new 5.75.0 code, not your radio or setup). It now starts. If its background program ever stops right away, the screen says why instead of waiting.",
+    ]),
+    ("5.75.0", [
+        "NEW: CW Station over Bluetooth. BLUETOOTH > Bluetooth Radio Audio carries your BTECH UV-PRO's own audio channel to CW Station, so Morse works with no cable and no VOX. Press C, set the radio's squelch to 0, and open CW Station: it finds the radio's audio by itself. Sending audio keys the radio and the end of the tone unkeys it. The audio code is a Python port of PocketHF's, checked byte for byte against the original.",
+        "The radio's audio uses its Bluetooth by itself, so APRS Mode, Packet Mode, Winlink and the programmer pause while it runs, and starting any of them closes it. The screen shows the link, a receive level and a TRANSMIT line, and has a test tone (it transmits, so it asks first). A tone stuck for 3 minutes is cut off.",
+        "It needs the pulseaudio-utils package; the installer adds it. This is new and has not been tried on a real radio yet, so please tell me how it goes.",
+        "The uninstaller now also removes the two radio helper files (radio_ble.py and radio_audio.py), and the docs installed with the program no longer call Bluetooth experimental.",
+    ]),
+    ("5.74.2", [
+        "CW Station now uses the newest ZBM2 CW Tool engine, version 3.8.1 by Deric Knight (KO6EJV), up from 3.5.9. The installer replaces the old engine files on its own, and your CW settings and log are kept. Fixes you get: the CHAT keeps your partner when their call is only half copied (a missing or misread letter no longer starts a \"new station\"), the country shows from the callsign with no internet, and the log checks the band and frequency from when the contact started and asks before double-logging.",
+        "The new engine also has an RTL-SDR receiver and a no-cable microphone mode. Those are not in the Go Bag Command CW menu yet.",
+    ]),
     ("5.74.1", [
         "Bluetooth is no longer labeled experimental. The one shared Bluetooth connection (BLUETOOTH > Bluetooth Radio Setup) works with the BTECH UV-PRO for the programmer, APRS, Packet and Winlink. The Bluetooth Radio Programmer, the setup screen and the Bluetooth tabs lose the experimental notes, and the README's Bluetooth section now describes the new setup. Other Bluetooth radios may differ, and the Baofeng Mini still connects directly for programming. Serial TNC and Mesh Client keep their experimental labels."]),
     ("5.74.0", [
@@ -1664,7 +1703,7 @@ for _title, _items in MENU:
 MENU[:] = [(_t, _i) for _t, _i in MENU if _i]                                       # a section with nothing left disappears
 for _title, _items in MENU:
     for _i, _it in enumerate(_items):
-        _it["hot"] = {"exit": "Q", "minimize": "M", "progupdate": "U", "updcheck": "C", "whatsnew": "?"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q, M, U, C work from anywhere in the menu
+        _it["hot"] = {"exit": "Q", "minimize": "M", "progupdate": "U", "updcheck": "C", "whatsnew": "?", "units": "K"}.get(_it.get("a"), "1234567890"[_i] if _i < 10 else "")   # Q, M, U, C work from anywhere in the menu
         _it["sk"] = SEC_KEYS[_title]
 TERMINALS = ("xfce4-terminal", "x-terminal-emulator", "gnome-terminal", "lxterminal", "xterm", "mate-terminal",
              "konsole", "terminator", "tilix", "qterminal")
@@ -2804,6 +2843,52 @@ def ax25_decode(raw):
     return addrs[1], addrs[0], ax[i + 2:].decode("latin-1")
 
 
+# ---------- miles or kilometers ----------
+# Everything is worked out and saved in miles, °F and mph; these only change what is shown. SYSTEM > Metric Units.
+_METRIC = [0.0, False]
+
+
+def metric():
+    if time.time() - _METRIC[0] > 2:                       # screens ask for every row, so don't read the settings file each time
+        _METRIC[:] = [time.time(), settings().get("units") == "metric"]
+    return _METRIC[1]
+
+
+def set_metric(on):
+    save_settings(units="metric" if on else "imperial")
+    _METRIC[0] = 0.0
+
+
+def dist_n(mi):
+    """Miles -> the number to show."""
+    return mi * 1.609344 if metric() else mi
+
+
+def dist_u(long=False):
+    return "km" if metric() else "miles" if long else "mi"
+
+
+def dist_t(mi, fmt="%.0f", long=False):
+    return (fmt % dist_n(mi)) + " " + dist_u(long)
+
+
+def dist_in(n):
+    """A number typed in the shown unit -> miles."""
+    return round(n / 1.609344, 2) if metric() else n
+
+
+def temp_t(f):
+    return "%d°C" % round((f - 32) / 1.8) if metric() else "%d°F" % round(f)
+
+
+def wind_n(mph):
+    return round(mph * 1.609344) if metric() else mph
+
+
+def wind_u():
+    return "km/h" if metric() else "mph"
+
+
 def hav(lat1, lon1, lat2, lon2):
     p1, p2 = math.radians(lat1), math.radians(lat2)
     a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
@@ -2886,8 +2971,10 @@ class AprsFeed:
                         line, buf = buf.split(b"\n", 1)
                         line = line.decode("latin-1").strip()
                         if line.startswith("#"):
-                            if "logresp" in line.lower() or "invalid" in line.lower() or "reject" in line.lower() or "denied" in line.lower():
+                            if "logresp" in line.lower() or "invalid" in line.lower() or "reject" in line.lower() or "denied" in line.lower() or "not allowed" in line.lower():
                                 self.status = ("connected, receive only" if "unverified" in line.lower() and "invalid" not in line.lower() else line.lstrip("# ")[:70])
+                                if "not allowed" in line.lower() and login == "N0CALL":
+                                    self.status = "NEEDS YOUR CALL SIGN: SYSTEM > Setup Wizard"
                             continue
                         m = re.match(r"^([^>]+)>([^,:]+)[^:]*:(.*)$", line)
                         if m:
@@ -2895,7 +2982,8 @@ class AprsFeed:
                             if "waiting" in self.status or "receive only" in self.status:
                                 self.status = "connected to " + hp[0]
                 s.close()
-                self.status = "the server hung up - reconnecting"
+                if not stop.is_set():                    # stopped on purpose: a new connection owns the status line now
+                    self.status = "the server hung up - reconnecting"
             except OSError as ex:
                 reason = ex.strerror or str(ex) or ex.__class__.__name__      # a timeout has no strerror
                 self.status = "can't reach the APRS internet servers (%s) - retrying" % reason[:40]
@@ -3531,7 +3619,7 @@ def section_at(lat, lon):
 
 def section_here():
     st = settings()
-    loc, src = st.get("lastfix"), "GPS"
+    loc, src = st.get("lastfix"), "set by hand" if st.get("fix_src") == "hand" else "GPS"
     if not loc:
         loc, src = st.get("home"), "home"
     if not loc:
@@ -4383,11 +4471,11 @@ class Watcher(threading.Thread):
         g = self.gps
         if g and g.get("state") == "ok" and g.get("mode", 0) >= 2 and g.get("lat") is not None:
             last = st.get("lastfix")
-            if not last or abs(last[0] - g["lat"]) > 0.02 or abs(last[1] - g["lon"]) > 0.02:
-                save_settings(lastfix=[g["lat"], g["lon"]])
+            if not last or st.get("fix_src") == "hand" or abs(last[0] - g["lat"]) > 0.02 or abs(last[1] - g["lon"]) > 0.02:
+                save_settings(lastfix=[g["lat"], g["lon"]], fix_src="gps", fix_name="")      # a real fix replaces one set by hand
             self.loc = (g["lat"], g["lon"], "GPS")
         elif st.get("lastfix"):
-            self.loc = (st["lastfix"][0], st["lastfix"][1], "last fix")
+            self.loc = (st["lastfix"][0], st["lastfix"][1], "set by hand" if st.get("fix_src") == "hand" else "last fix")
         else:
             self.loc = (st["home"][0], st["home"][1], "home")
 
@@ -4588,13 +4676,58 @@ class Screens:
             self.repaint = True
         return False
 
+    # ---------- position by hand, for when there is no GPS receiver ----------
+    def set_position(self):
+        """Ask where we are and use it like a GPS fix (every map and list follows) until a receiver gets a real one. True if it changed."""
+        if self.watch.loc[2] == "GPS":
+            self.say("The GPS has a fix right now, so that is used. Set a position by hand when there is no GPS.")
+            return False
+        st = settings()
+        if st.get("fix_src") == "hand" and st.get("lastfix"):
+            i = self._menu("YOUR POSITION IS SET BY HAND", ["Change it", "Clear it (use your home location until the GPS has a fix)"], 0,
+                           "Now: %s  (%.4f, %.4f)" % ((st.get("fix_name") or "")[:40], st["lastfix"][0], st["lastfix"][1]))
+            if i is None:
+                return False
+            if i == 1:
+                save_settings(lastfix=None, fix_src="", fix_name="")
+                self.watch.pick_location()
+                self.in_thread(write_repeater_geojson)
+                self.say("Cleared. Using your home location until the GPS has a fix.")
+                return True
+        q = ""
+        while True:
+            q = self._prompt("WHERE ARE YOU? Town and state or province, address, lat,lon or grid square", q, 60, None, False)
+            if not q:
+                return False
+            self._say_box(["Looking that up..."])
+            try:
+                lat, lon, name = geocode(q)
+            except Exception as ex:
+                if self._menu("COULDN'T FIND IT", ["Try again", "Cancel"], 0, str(ex)[:90]) == 0:
+                    continue
+                return False
+            no_home = tuple(st.get("home") or ()) == tuple(HOME_DEFAULT)
+            i = self._menu("IS THIS RIGHT?  %s  (%.4f, %.4f)" % (name[:44], lat, lon),
+                           ["Yes, I'm here for now", "Yes, and save it as my home location too", "No, type it again"], 1 if no_home else 0,
+                           "You haven't set a home location yet. FT8 and the logbook use it for your grid." if no_home else
+                           "Maps, lists and APRS beacons you send use this until the GPS has a fix.")
+            if i is None:
+                return False
+            if i == 2:
+                continue
+            kw = dict(home=[round(lat, 5), round(lon, 5)], home_name=name) if i == 1 else {}
+            save_settings(lastfix=[round(lat, 5), round(lon, 5)], fix_src="hand", fix_name=name, **kw)
+            self.watch.pick_location()
+            self.in_thread(write_repeater_geojson)
+            self.say("Position set: %s, grid %s" % (name[:44], grid(lat, lon)))
+            return True
+
     # ---------- radar (APRS map + aircraft) ----------
     def radar_screen(self, kind):
         scr = self.scr
         aprs = kind == "aprs"
-        unit, kmper = ("mi", 1.609344) if aprs else ("nm", 1.852)
-        ranges = [5, 10, 25, 50, 100, 200, 300] if aprs else [10, 25, 50, 100, 150, 250]
-        ri = ranges.index(50)
+        unit, kmper, ranges = "nm", 1.852, [10, 25, 50, 100, 150, 250]      # aircraft always use nautical miles and flight levels
+        ri = 3 if aprs else 2
         labels, trails_on, detail = True, True, 1
         st0 = settings()
         show_cov = st0.get("show_cov", True)
@@ -4630,10 +4763,12 @@ class Screens:
                     break
                 continue
             # ----- data
-            clat, clon, _ = self.watch.loc
+            clat, clon, locsrc = self.watch.loc
             pts, rows = [], []
             now = time.time()
             if aprs:
+                unit, kmper, ranges = ("km", 1.0, [10, 20, 50, 100, 200, 300, 500]) if metric() else \
+                    ("mi", 1.609344, [5, 10, 25, 50, 100, 200, 300])
                 if clat is None:
                     clat, clon = settings()["home"][0], settings()["home"][1]
                 if self.aprs.mode == "internet" and hav(clat, clon, self.aprs.center[0], self.aprs.center[1]) > 150:
@@ -4659,6 +4794,8 @@ class Screens:
                 title = " APRS MAP "
                 mode = self.aprs.mode
                 status = "SOURCE: %s   stations: %d   %s" % ("INTERNET (APRS-IS)" if mode == "internet" else "RADIO (Direwolf)", len(sts), self.aprs.status)
+                here_ = "home not set - press P" if locsrc != "GPS" and (clat, clon) == tuple(HOME_DEFAULT) else locsrc
+                status += "   CENTER: %s" % (here_ if locsrc != "none" else "home")
                 listhead = "%-9s %-7s %6s %4s %4s %s" % ("STATION", "TYPE", "DIST", "BRG", "AGE", "VIA")
             else:
                 rec = read_json(ADSB_DIR + "/receiver.json") or {}
@@ -4949,7 +5086,7 @@ class Screens:
                 self.put(y0 + rh, lx, "╰" + "─" * (lw - 2) + "╯", fa)
             dname_ = ["rings only", "simple", "full"][detail]
             if aprs:
-                self.screen_footer("[S] internet/radio   [+/-] zoom   [M] map detail (%s)   [L] labels   [C] clear" % dname_)
+                self.screen_footer("[S] internet/radio   [P] my position   [+/-] zoom   [M] map detail (%s)   [L] labels   [C] clear" % dname_)
                 note = None
                 st_ = self.cp(25) | curses.A_BOLD
                 segs = [(("Radio mode listens to Direwolf (start APRS Mode first)." if self.aprs.mode == "radio" else
@@ -5003,6 +5140,11 @@ class Screens:
                 self.aprs.clear()
                 la, lo, _ = self.watch.loc
                 self.aprs.start(nm, la if la is not None else HOME_DEFAULT[0], lo if lo is not None else HOME_DEFAULT[1])
+            elif aprs and ch in (ord("p"), ord("P")):
+                if self.set_position():
+                    self.aprs.clear()
+                    self.aprs.start(self.aprs.mode, self.watch.loc[0], self.watch.loc[1])
+                self.repaint = True
             elif aprs and ch in (ord("c"), ord("C")):
                 self.aprs.clear()
             elif not aprs and ch in (ord("o"), ord("O")):
@@ -5053,10 +5195,12 @@ class Screens:
                     L.append(("GRID       " + grid(lat, lon), 1))
                 else:
                     L += [("LATITUDE   -", 3), ("LONGITUDE  -", 3), ("GRID       -", 3)]
+                    if self.watch.loc[0] is not None and self.watch.loc[2] != "GPS":
+                        L.append(("USING      %.4f, %.4f (%s)" % self.watch.loc, 1 if self.watch.loc[2] == "set by hand" else 0))
                 alt = t.get("altMSL", t.get("alt", t.get("altHAE")))
-                L.append(("ALTITUDE   " + ("%d ft  (%d m)" % (alt * 3.28084, alt) if alt is not None and mode >= 3 else "-"), 0 if alt is not None and mode >= 3 else 3))
+                L.append(("ALTITUDE   " + (("%d m  (%d ft)" % (alt, alt * 3.28084) if metric() else "%d ft  (%d m)" % (alt * 3.28084, alt)) if alt is not None and mode >= 3 else "-"), 0 if alt is not None and mode >= 3 else 3))
                 spd = t.get("speed")
-                L.append(("SPEED      " + ("%.1f mph  (%.1f kn)" % (spd * 2.23694, spd * 1.94384) if spd is not None else "-"), 0))
+                L.append(("SPEED      " + ("%.1f %s  (%.1f kn)" % (spd * (3.6 if metric() else 2.23694), wind_u(), spd * 1.94384) if spd is not None else "-"), 0))
                 trk = t.get("track")
                 L.append(("HEADING    " + ("%d° %s" % (trk, compass(trk)) if trk is not None and (spd or 0) > 0.5 else "- (not moving)"), 0))
                 eph, epv = t.get("eph") or t.get("epx"), t.get("epv")
@@ -5117,11 +5261,14 @@ class Screens:
                 msg = self.msg if self.msg and time.time() - self.msg_t < 8 else ""
                 if msg:
                     self.put(h - 3, max(2, (w - len(msg)) // 2), msg, self.cp(9) | curses.A_BOLD)
-                self.screen_footer("[R] restart GPS")
+                self.screen_footer("[R] restart GPS   [P] set my position by hand")
                 scr.refresh()
                 ch = scr.getch()
                 if self.screen_nav(ch):
                     break
+                if ch in (ord("p"), ord("P")):
+                    self.set_position()
+                    self.repaint = True
                 if ch in (ord("r"), ord("R")):
                     self.say("Restarting the GPS...")
 
@@ -6100,7 +6247,7 @@ HOWTO = [
     ] if PUBLIC else []),
     ("WHAT'S WHERE", [
         ("table", ["SECTION", "WHAT IT HAS"],
-         [["AIR & MAPS", "Aircraft radar and maps, APRS map, Contact Map, GPS status"],
+         [["AIR & MAPS", "Aircraft radar and maps, APRS map, Contact Map, GPS status, Sentry Scanner (what Wi-Fi and Bluetooth devices are around you)"],
           ["RADIO", "APRS Mode, APRS Messages, Packet Mode, Packet Terminal, Winlink, cable Radio Connection, CHIRP. APRS, Packet and Winlink use whichever radio is connected (Bluetooth or DigiRig)"],
           ["BLUETOOTH", "Bluetooth Radio Setup (start here for every Bluetooth radio mode) and the Bluetooth Radio Programmer. One shared Bluetooth connection"],
           ["DIGITAL MODES", "FT8 / FT4 Station, PSK31 / RTTY Station, WSPR Receiver, Fldigi, WSJT-X, JS8Call, FreeDV, QSSTV, CW Station, Digital Modes Info"],
@@ -6116,14 +6263,15 @@ HOWTO = [
     ]),
     *([
     ("EVERY MENU ITEM", [
-        ("p", "Each screen lists its own keys on the bottom line. This is what each item is for."),
+        ("p", "The line along the bottom of the menu says what the highlighted item is for. Each screen lists its own keys on its bottom line. This is what each item is for."),
         ("sub", "AIR & MAPS"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["Aircraft Tracker", "Switches the aircraft tracker (readsb) on or off. Needs an RTL-SDR, a 1090 MHz antenna and readsb (the installer offers it)."],
           ["Aircraft Radar", "A radar-style map of the aircraft the tracker hears. `O` tracker on/off, `+` `-` zoom, `M` map detail, `L` labels, `R` trails, `C` coverage, `I` icons."],
-          ["APRS Map", "Stations heard on APRS. `S` switches between the internet (APRS-IS) and your own radio (start APRS Mode first). `+` `-` zoom, `M` detail, `L` labels, `C` clear."],
+          ["APRS Map", "Stations heard on APRS. `S` switches between the internet (APRS-IS) and your own radio (start APRS Mode first). `P` sets your position by hand when there is no GPS. `+` `-` zoom, `M` detail, `L` labels, `C` clear."],
           ["Contact Map", "Your logged contacts on a map. `V` changes the view, `L` this log or all logs, `P` shows repeaters (then `<` `>` to flip through them)."],
-          ["GPS Status", "Position, satellites and fix quality from your GPS. `R` restarts the GPS service. Needs a GPS receiver."]]),
+          ["GPS Status", "Position, satellites and fix quality from your GPS. `R` restarts the GPS service. Needs a GPS receiver."],
+          ["Set My Position (no GPS)", "Type a town, address, lat,lon or grid square and the maps, lists and beacons use it like a GPS fix. A real GPS fix replaces it."]]),
         ("sub", "RADIO"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["APRS Mode (Direwolf)", "Starts the link to your radio for APRS: Direwolf with a sound card cable, or the Bluetooth or serial TNC link if that is your radio link (the name changes to match). Run RADIO > Radio Connection first. It only listens until you add a beacon."],
@@ -6188,6 +6336,7 @@ HOWTO = [
         ("sub", "SYSTEM"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["Change Colors", "Cycles through the color themes. The HRL logos follow the theme."],
+          ["Metric Units", "Shows kilometers, km/h and °C instead of miles, mph and °F. Aircraft stay in nautical miles and flight levels. PocketRecon follows it too."],
           ["CRT Scan Lines", "Adds old-monitor scan lines. Off by default."],
           ["Auto Lock (5 min idle)", "Locks after 5 minutes without a key. Needs a login (Setup Wizard)."],
           ["Lock Now", "Locks the screen right away."],
@@ -9466,7 +9615,7 @@ class MapScreens:
                 if miss:
                     L.append(("no location for %d" % miss, 3))
                 if far:
-                    L += [("", 0), ("FARTHEST", 1), ("%s  %s mi  %s" % (far[1], "{:,}".format(int(far[0] / 1.609)), far[2]), 0)]
+                    L += [("", 0), ("FARTHEST", 1), ("%s  %s %s  %s" % (far[1], "{:,}".format(int(dist_n(far[0] / 1.609344))), dist_u(), far[2]), 0)]
                 if bands:
                     L += [("", 0), ("BY BAND", 1)] + [("%-6s %d" % (b, n), 0) for b, n in bands.most_common(8)]
                 if rpt_on:
@@ -9474,7 +9623,7 @@ class MapScreens:
                     if rpt_view:
                         d_, rp = rpt_view[rpt_sel]
                         L += [("%s %s" % (rp["call"], rp["city"][:18]), 0), ("%.4f MHz  %s" % (rp["out"], ("%+.1f" % rp["off"]) if abs(rp["off"]) > 0.0001 else "simplex"), 0),
-                              ("tone: %s" % (tone_text(rp, True) or "none"), 0), ("%d mi away" % (d_ / 1.609), 3),
+                              ("tone: %s" % (tone_text(rp, True) or "none"), 0), (dist_t(d_ / 1.609344, "%d") + " away", 3),
                               ("[<] [>] next / previous", 3)]
                 L += [("", 0), ("SUN AT YOUR SPOT  %+.0f°" % el, 1),
                       ("daytime" if el > 0 else "gray line now - good for DX!" if el > -6 else "night", 2 if -6 < el <= 0 else 0)]
@@ -10265,7 +10414,7 @@ class RepeaterScreens:
                           "web list" if web.rows and web.state in ("live", "saved") else
                           "saved web list" if web.rows else "offline file" if offr else "no data")
                 info = "%d repeaters · %s · sorted by %s · from your %s position · %s" % (
-                    len(rows), bn if bn != "ALL" else "all bands", "distance" if sort_by == "dist" else "frequency", src, srctag)
+                    len(rows), bn if bn != "ALL" else "all bands", "distance" if sort_by == "dist" else "frequency", src.replace("set by hand", "hand-set"), srctag)
                 self.put(2, 3, info[: w - 6], self.cp(9) | curses.A_BOLD)
                 if ls.running():
                     lt = "♪ LISTENING %.4f  → %s   [Enter] stop" % (ls.freq, sink_label(sink))
@@ -10289,7 +10438,7 @@ class RepeaterScreens:
                 first = max(0, sel - view + 1)
                 for i, r in enumerate(rows[first: first + view]):
                     k = first + i
-                    d = ("%s%5.1f mi %-2s" % ("~" if r["approx"] else " ", r["dist"], compass(r["brg"]))) if r["dist"] is not None else "   ?"
+                    d = ("%s%5.1f %s %-2s" % ("~" if r["approx"] else " ", dist_n(r["dist"]), dist_u(), compass(r["brg"]))) if r["dist"] is not None else "   ?"
                     off = "simplex" if abs(r["off"]) < 0.0001 else ("%+.3f" % r["off"]) if abs(r["off"]) < 10 else "in %.3f" % r["inp"]
                     line = "  %-11s %-9s %-9s %-26s %-12s %-8s %s" % (d, "%.4f" % r["out"], off, tone_text(r, True)[:26], mode_short(r["mode"])[:12],
                                                                     r["call"][:8], r["city"])
@@ -10395,7 +10544,7 @@ class RepeaterScreens:
                              "Mode:                 %s%s" % (r["mode"] or "FM", ("   " + r["digital"]) if r["digital"] else ""),
                              "Call sign:            %s" % (r["call"] or "-"),
                              "Location:             %s" % (r["city"] or "-"),
-                             "Distance:             %s" % (("%s%.1f miles %s" % ("about " if r["approx"] else "", r["dist"], compass(r["brg"])))
+                             "Distance:             %s" % (("%s%s %s" % ("about " if r["approx"] else "", dist_t(r["dist"], "%.1f", True), compass(r["brg"])))
                                                            if r["dist"] is not None else "unknown"),
                              "Status:               %s" % (r["status"] or "-")]
                     v, why, _ = privileges(r["inp"])
@@ -10825,7 +10974,7 @@ def iso(t):
 def my_position():
     st = settings()
     if st.get("lastfix"):
-        return st["lastfix"][0], st["lastfix"][1], "GPS (last fix)"
+        return st["lastfix"][0], st["lastfix"][1], "position set by hand" if st.get("fix_src") == "hand" else "GPS (last fix)"
     if st.get("home"):
         return st["home"][0], st["home"][1], "home location setting"
     return None, None, "unknown"
@@ -11484,8 +11633,9 @@ def repeaters_geojson_obj():
                       "properties": {"call": r["call"], "out": r["out"], "inp": r["inp"], "off": r["off"], "tone": tone_text(r),
                                      "mode": r["mode"], "city": r["city"], "status": r["status"], "digital": r["digital"],
                                      "comment": (r["comment"] or "")[:200], "band": rpt_band(r["out"]), "approx": bool(r["approx"])}})
-    home = settings().get("home")
-    return {"type": "FeatureCollection", "home": list(home) if home else None, "features": feats}
+    st = settings()
+    home = st["lastfix"] if st.get("fix_src") == "hand" and st.get("lastfix") else st.get("home")
+    return {"type": "FeatureCollection", "home": list(home) if home else None, "metric": metric(), "features": feats}
 
 
 def write_repeater_geojson():
@@ -11503,7 +11653,7 @@ REPEATERS_JS = r'''/* Repeater layer for the Offline Map. Written by Go Bag Comm
   var COLORS = { "2m": "#e8590c", "70cm": "#7b2cbf", "1.25m": "#2b8a3e", "other": "#555555" };
   var NAMES = { "2m": "2 m", "70cm": "70 cm", "1.25m": "220", "other": "other" };
   var on = { "2m": true, "70cm": true, "1.25m": true, "other": false };
-  var showTrip = true, home = null, tripData = null;
+  var showTrip = true, home = null, metric = false, tripData = null;
   var EMPTY = { type: "FeatureCollection", features: [] };
 
   function miles(a, b, c, d) {
@@ -11544,7 +11694,7 @@ REPEATERS_JS = r'''/* Repeater layer for the Offline Map. Written by Go Bag Comm
     line(box, "Digital", p.digital);
     line(box, "Notes", p.comment);
     var m = me();
-    if (m) line(box, "From you", miles(m[0], m[1], c[1], c[0]).toFixed(1) + " mi " + compass(bearing(m[0], m[1], c[1], c[0])));
+    if (m) line(box, "From you", (miles(m[0], m[1], c[1], c[0]) * (metric ? 1.609344 : 1)).toFixed(1) + (metric ? " km " : " mi ") + compass(bearing(m[0], m[1], c[1], c[0])));
     if (p.approx === true || p.approx === "true") line(box, "Location", "approximate (from the town name)");
     new maplibregl.Popup({ maxWidth: "290px" }).setLngLat(c).setDOMContent(box).addTo(map);
   }
@@ -11600,7 +11750,7 @@ REPEATERS_JS = r'''/* Repeater layer for the Offline Map. Written by Go Bag Comm
   }
   function reload() {
     getJSON("repeaters.geojson").then(function (d) {
-      home = d.home || null;
+      home = d.home || null; metric = !!d.metric;
       map.getSource("gb-rpt").setData(d);
       count.textContent = d.features.length + " with a location";
     }).catch(function () { count.textContent = "none yet - open Repeaters in Go Bag Command"; });
@@ -12170,11 +12320,11 @@ def hh_test(force=True):
     if la is not None:
         near = sorted(rows, key=lambda r: hav(la, lo, r["lat"], r["lon"]))
         n100 = sum(1 for r in rows if miles(la, lo, r["lat"], r["lon"]) <= 100)
-        L.append("  %d are within 100 miles of you" % n100)
+        L.append("  %d are within %s of you" % (n100, dist_t(100, "%.0f", True)))
         L += ["", "Closest to you:"]
         for r in near[:4]:
-            L.append("  %-8s %-14s %9.4f %+5.1f  %s  %.0f mi" % (r["call"], r["city"][:14], r["out"], r["off"], r["tone_txt"] or "no tone",
-                                                                miles(la, lo, r["lat"], r["lon"])))
+            L.append("  %-8s %-14s %9.4f %+5.1f  %s  %s" % (r["call"], r["city"][:14], r["out"], r["off"], r["tone_txt"] or "no tone",
+                                                                dist_t(miles(la, lo, r["lat"], r["lon"]))))
     L += ["", "Locations are approximate (about the town). Data from HearHam.com."]
     return L
 
@@ -12536,13 +12686,13 @@ def trip_delete(t):
 def trip_summary(t):
     new = [e for e in t["entries"] if not e["in_radio"]]
     have = [e for e in t["entries"] if e["in_radio"]]
-    L = ["%s: %.0f miles, about %s, via %s" % (t["name"], t["route_miles"], "%dh %02dm" % divmod(int(t["minutes"]), 60),
+    L = ["%s: %s, about %s, via %s" % (t["name"], dist_t(t["route_miles"], "%.0f", True), "%dh %02dm" % divmod(int(t["minutes"]), 60),
                                               ", ".join(t["roads"]) or "?"),
          "%d repeater%s already in your radio cover part of the trip; %d new to add (radio has %d free memories)" % (
              len(have), "" if len(have) == 1 else "s", len(new), t["free"])]
     for g in t["gaps"]:
-        L.append("%s %s: miles %.0f-%.0f%s" % (BAND_LABEL[g["band"]], "no repeater in your list" if g["kind"] == "none" else "more are in range, "
-                                              "raise the limit to add them", g["a"], g["b"], ""))
+        L.append("%s %s: %s %.0f-%.0f%s" % (BAND_LABEL[g["band"]], "no repeater in your list" if g["kind"] == "none" else "more are in range, "
+                                              "raise the limit to add them", dist_u(True), dist_n(g["a"]), dist_n(g["b"]), ""))
     for k, v in t["skipped"].items():
         L.append("left out %d: %s" % (v, k))
     if t.get("source"):
@@ -12557,7 +12707,7 @@ def trip_row(e, w):
     offs = "simp" if abs(off) < 0.0001 else "%+.1f" % off
     tone = {"": "-", "Tone": "%.1f" % e["tone"]["r"], "TSQL": "%.1f" % e["tone"]["r"], "DTCS": "D%03d" % e["tone"]["dcs"]}[e["tone"]["mode"]]
     state = "in radio" if e["in_radio"] else ("ADD" if e.get("keep", True) else "skip")
-    row = "%4.0f %-5s %-6s %-8s %9.4f %5s %-6s %4.1f %s" % (e["at"], BAND_LABEL[e["band"]].replace(" ", ""), e["name"][:6], e["call"][:8], e["out"], offs, tone, e["dmin"], state)
+    row = "%4.0f %-5s %-6s %-8s %9.4f %5s %-6s %4.1f %s" % (dist_n(e["at"]), BAND_LABEL[e["band"]].replace(" ", ""), e["name"][:6], e["call"][:8], e["out"], offs, tone, dist_n(e["dmin"]), state)
     return row[:w]
 
 
@@ -12646,7 +12796,7 @@ class TripScreens:
                  ("Your RepeaterBook files: %d repeaters    (T tests the internet list)" % files_n, 3),
                  ("Bands to pull from: %s    Reach: %s    (B changes bands)" % (
                      ", ".join(BAND_LABEL[b] for b in trip_bands_for(prof)),
-                     ", ".join("%d mi on %s" % (tps("trip_reach") * BAND_SCALE[b], BAND_LABEL[b]) for b in trip_bands_for(prof))), 0)]
+                     ", ".join("%s on %s" % (dist_t(tps("trip_reach") * BAND_SCALE[b]), BAND_LABEL[b]) for b in trip_bands_for(prof))), 0)]
             L = L + [("CHIRP files are saved in: %s    (F changes the folder)" % trip_out_dir().replace(HOME, "~"), 0)]
             desc = __import__("textwrap").wrap("WHAT THIS IS: it plans a drive for your radio. Give it a start and a destination and it finds the repeaters along the way, "
                              "leaves out the ones already programmed in your radio, and writes a CHIRP file you load into the radio before you leave. "
@@ -12660,7 +12810,7 @@ class TripScreens:
             self.put(y, 4, "SAVED TRIPS", self.cp(9) | curses.A_BOLD)
             for i, tr in enumerate(saved):
                 nn = len([e for e in tr["entries"] if not e["in_radio"]])
-                self.put(y + 1 + i, 4, ("[%d] %-30s %4.0f mi  %2d new  %s%s" % (i + 1, tr["name"][:30], tr["route_miles"], nn,
+                self.put(y + 1 + i, 4, ("[%d] %-30s %4.0f %s  %2d new  %s%s" % (i + 1, tr["name"][:30], dist_n(tr["route_miles"]), dist_u(), nn,
                                                                               time.strftime("%b %d", time.localtime(tr["created"])),
                                                                               "   ✓ DONE" if tr.get("done") else ""))[: w - 8],
                          self.cp(10) if tr.get("done") else self.cp(11))
@@ -12736,9 +12886,10 @@ class TripScreens:
                 a = self._ask("Repeater source: INTERNET, FILES or BOTH", tps("trip_source").upper(), 8)
                 if a and a.lower() in ("internet", "files", "both"):
                     save_settings(trip_source=a.lower())
-                a = self._ask("Reach in miles on 2 m (70 cm uses 80%, 220 uses 85%)", str(tps("trip_reach")), 3)
-                if a and a.isdigit() and 3 <= int(a) <= 80:
-                    save_settings(trip_reach=int(a))
+                was = "%.0f" % dist_n(tps("trip_reach"))
+                a = self._ask("Reach in %s on 2 m (70 cm uses 80%%, 220 uses 85%%)" % ("kilometers" if metric() else "miles"), was, 3)
+                if a and a != was and a.isdigit() and 3 <= dist_in(int(a)) <= 80:
+                    save_settings(trip_reach=dist_in(int(a)))
                 a = self._ask("Most new repeaters to add per trip", str(tps("trip_max_new")), 3)
                 if a and a.isdigit() and 1 <= int(a) <= 190:
                     save_settings(trip_max_new=int(a))
@@ -13104,7 +13255,7 @@ class TripScreens:
                 self.put(3, 4, ("%s  →  %s" % (names[0], names[-1]))[: w - 8], self.cp(9) | curses.A_BOLD)
                 y = 5
                 for i, r in enumerate(routes[:3]):
-                    self.put(y, 4, "[%d]  %.0f miles   %dh %02dm" % (i + 1, r["miles"], r["minutes"] // 60, r["minutes"] % 60), self.cp(17) | curses.A_BOLD)
+                    self.put(y, 4, "[%d]  %s   %dh %02dm" % (i + 1, dist_t(r["miles"], "%.0f", True), r["minutes"] // 60, r["minutes"] % 60), self.cp(17) | curses.A_BOLD)
                     self.put(y + 1, 9, ("via " + ", ".join(r["via"]))[: w - 14], self.cp(11))
                     y += 3
                 if len(names) > 2:
@@ -13141,7 +13292,7 @@ class TripScreens:
             S = trip_summary(trip)
             for i, l in enumerate(S[:4]):
                 self.put(3 + i, 3, l[: w - 6], self.cp(9) | curses.A_BOLD if i == 0 else self.cp(11))
-            hdr = "%4s %-5s %-6s %-8s %9s %5s %-6s %4s %s" % ("mile", "band", "name", "call", "MHz", "offs", "tone", "away", "status")
+            hdr = "%4s %-5s %-6s %-8s %9s %5s %-6s %4s %s" % ("km" if metric() else "mile", "band", "name", "call", "MHz", "offs", "tone", "away", "status")
             y0 = 3 + min(4, len(S)) + 1
             self.put(y0, 3, hdr[: w - 6], self.cp(10) | curses.A_BOLD)
             rows = trip["entries"]
@@ -13184,7 +13335,7 @@ class TripScreens:
                 self._view_text("%s %s" % (e["call"], e["city"]), "\n".join(
                     ["%.4f MHz   %s   offset %+.1f MHz (transmit %.4f)" % (e["out"], e["band"], e["inp"] - e["out"], e["inp"]),
                      "Tone: %s" % (e["tone_txt"] or "none"), "Status: %s" % (e["status"] or "not listed"),
-                     "Closest to your route: %.1f miles away, around mile %.0f of the trip" % (e["dmin"], e["at"]),
+                     "Closest to your route: %s away, around %s %.0f of the trip" % (dist_t(e["dmin"], "%.1f", True), "km" if metric() else "mile", dist_n(e["at"])),
                      "Radio name: %s   (%s)" % (e["name"], "already in your radio" if e["in_radio"] else "new"),
                      ("Same frequencies and tone: %s" % ", ".join(e["also"])) if e.get("also") else "", "", e["comment"]]))
             elif ch in (ord("w"), ord("W")):
@@ -13287,7 +13438,7 @@ def trip_cli(argv):
         print(ex)
         return 1
     for i, r in enumerate(routes):
-        print("Route %d: %.0f mi, %dh%02dm via %s" % (i + 1, r["miles"], r["minutes"] // 60, r["minutes"] % 60, ", ".join(r["via"])))
+        print("Route %d: %s, %dh%02dm via %s" % (i + 1, dist_t(r["miles"]), r["minutes"] // 60, r["minutes"] % 60, ", ".join(r["via"])))
     ri = int(opt("--route", 1)) - 1
     trip = trip_build(dest, names[0], routes[min(max(ri, 0), len(routes) - 1)], reach, mx, radio, img or "", names[1:-1], prof)
     print("\n".join(trip_summary(trip)))
@@ -13838,15 +13989,15 @@ class PowerRemoteScreens:
             L.append(("No active NWS alerts", 1))
         o = d.get("obs")
         if o:
-            t = ("%s°F" % o["temp_f"]) if o.get("temp_f") is not None else "-"
-            wind = ("wind %s mph" % o["wind_mph"]) if o.get("wind_mph") is not None else ""
+            t = temp_t(o["temp_f"]) if o.get("temp_f") is not None else "-"
+            wind = ("wind %s %s" % (wind_n(o["wind_mph"]), wind_u())) if o.get("wind_mph") is not None else ""
             if o.get("gust_mph"):
-                wind += " g%s" % o["gust_mph"]
-            L.append(("%s %smi  %s  %s" % (o["call"], "%.0f" % o["miles_away"] if o.get("miles_away") is not None else "?", t, wind), 0))
+                wind += " g%s" % wind_n(o["gust_mph"])
+            L.append(("%s %s%s  %s  %s" % (o["call"], "%.0f" % dist_n(o["miles_away"]) if o.get("miles_away") is not None else "?", dist_u(), t, wind), 0))
             if o.get("pressure_mb"):
                 L.append(("pressure %.0f mb" % o["pressure_mb"], 3))
         if d.get("fc"):
-            L.append((d["fc"], 0))
+            L.append((re.sub(r"(-?\d+)°$", lambda m: temp_t(int(m.group(1))), d["fc"]), 0))      # the weather service sends °F
         if age > 3 * 3600:
             L.append(("(old data - needs internet)", 2))
         return title, L[:nlines]
@@ -13938,6 +14089,8 @@ class PowerRemoteScreens:
 # NOT yet tested on a real radio by the author - see the README ("Bluetooth radios").
 import errno
 BT_STATUS = HOME + "/.cache/gobag/bt-status.json"
+BT_AUDIO_STATUS = HOME + "/.cache/gobag/bt-audio.json"      # the radio audio bridge (BLUETOOTH > Bluetooth Radio Audio) says how it is doing here
+BT_AUDIO_LOG = HOME + "/.cache/gobag/bt-audio.log"
 RP_LINK_FILE = HOME + "/.cache/gobag/radio-link.json"        # written while a program keeps a programming link to the radio open
 RP_RELEASE_REQ = HOME + "/.cache/gobag/radio-release.json"   # the Packet / APRS bridge asks that program to let go of the radio
 RP_PAUSE_REQ = HOME + "/.cache/gobag/bridge-pause.json"      # the programmer asks the bridge to let go of the radio for a while
@@ -15084,6 +15237,12 @@ HUB_LOG = HOME + "/.cache/gobag/hub.log"
 BLE_KISS_SVC = "00000001-ba2a-46c9-ae49-01b0961f68bb"
 
 
+HUB_KISS_ONLY = "this connection only carries packets (KISS), so it can't read or program the radio"
+
+
+HUB_ROAMING = ("UV5RKISS",)      # the OpenUV APRS KISS app: the radio takes a new Bluetooth address each time, so it is found by name
+
+
 class HubUnsupported(BtLinkError):
     """The radio has no command channel the hub knows (a Baofeng Mini): the programmer then connects to it directly."""
 
@@ -15098,11 +15257,12 @@ class HubRadio:
         self.k_write = self.k_notify = None
         self.rlock = threading.Lock()
         self.dead = False
+        self.on_addr = None                          # called with the new address when the radio was found under another one
 
     def _connect_once(self, rb):
         link = rb.BleLink(log=self.log)
         try:
-            sess = link.connect(self.addr, self.name)
+            sess = link.connect(self.addr, self.name, accept=(BLE_KISS_SVC,))
         except BaseException:
             try:
                 link.close()
@@ -15113,6 +15273,23 @@ class HubRadio:
             link.close()
             raise HubUnsupported("this radio talks a different way (serial over Bluetooth LE); the programmer connects to it directly")
         return link
+
+    def _find_by_name(self, rb):
+        """Look for the radio under its name when its saved address is not on the air. Never picks between two."""
+        try:
+            here = sorted({a.upper() for n, a, _r in rb.scan(5.0) if n == self.name})
+        except Exception as ex:
+            raise BtLinkError(rp_why(ex))
+        if self.addr.upper() in here:
+            return
+        if not here:
+            raise BtLinkError("%s isn't on the air. On the radio, open the APRS KISS app and keep it on the screen" % self.name)
+        if len(here) > 1:
+            raise BtLinkError("there are %d radios called %s here. Press S in Bluetooth Radio Setup and choose yours" % (len(here), self.name))
+        self.log("hub: %s has a new address, %s (it was %s)" % (self.name, here[0], self.addr))
+        self.addr = here[0]
+        if self.on_addr:
+            self.on_addr(self.addr)
 
     def open(self):
         import queue
@@ -15126,14 +15303,20 @@ class HubRadio:
         quiet_say = lambda m: self.log("hub: " + str(m))
         bt_trust(self.addr)
         rp_release_classic(self.addr, quiet_say)
+        if self.name in HUB_ROAMING:
+            self._find_by_name(rb)
         try:
             link = self._connect_once(rb)
         except HubUnsupported:
             raise
         except Exception as first:
-            if not (rp_not_found(first) or rp_dbus(first)):
+            stale = isinstance(first, rb.NoRadioService) and bt_paired(self.addr) is False
+            if not (stale or rp_not_found(first) or rp_dbus(first)):
                 raise BtLinkError(rp_why(first))
             self.log("hub: first connect failed: %s" % rp_why(first))
+            if stale:                                  # OpenUV radios run several apps on one address, and Linux may remember another app's services
+                self.log("hub: forgetting what Linux remembers about this radio, and looking again")
+                bt_run(["bluetoothctl", "remove", self.addr], 8)
             if rp_dbus(first):
                 rp_bt_recover(self.addr, quiet_say)
             try:
@@ -15144,9 +15327,11 @@ class HubRadio:
                 link = self._connect_once(rb)
             except HubUnsupported:
                 raise
+            except rb.NoRadioService as second:
+                raise BtLinkError("%s. On an OpenUV radio, install the APRS KISS app, open it and keep it on the screen" % rp_why(second))
             except Exception as second:
                 raise BtLinkError(rp_why(second))
-        self.link, self.rx, self.has_cmd = link, queue.Queue(), True
+        self.link, self.rx, self.has_cmd = link, queue.Queue(), link.write_uuid is not None      # a KISS-only radio takes no radio commands
         svc = None
         try:
             svc = link.client.services.get_service(BLE_KISS_SVC)
@@ -15163,6 +15348,9 @@ class HubRadio:
                     self.log("hub: couldn't start the KISS channel: %s" % rp_why(ex))
         else:
             self.log("hub: this radio has no KISS-over-Bluetooth service")
+        if not self.has_cmd and not self.has_kiss:
+            self.close()
+            raise BtLinkError("couldn't start the radio's KISS channel")
         bt_trust(self.addr)
 
     # -- KISS side (the TNC bridge)
@@ -15184,10 +15372,14 @@ class HubRadio:
 
     # -- command side (the programmer, through the control socket)
     def request(self, msg, timeout):
+        if not self.has_cmd:
+            raise BtLinkError(HUB_KISS_ONLY)
         with self.rlock:
             return self.link.request(msg, timeout)
 
     def send(self, msg):
+        if not self.has_cmd:
+            raise BtLinkError(HUB_KISS_ONLY)
         with self.rlock:
             return self.link.send(msg)
 
@@ -15245,8 +15437,17 @@ def hub_main():
     kiss, agw = bt_ports()
     cur, flags = {"tp": None}, {"unsupported": "", "clients": 0}
 
+    def moved(a):
+        nonlocal addr
+        old, addr = addr, a
+        br.hub_extra["addr"] = a
+        now = settings()
+        if (now.get("bt_addr") or "").upper() == old:      # unless another radio was chosen meanwhile
+            save_settings(bt_addr=a, **({"prog_addr": a} if (now.get("prog_addr") or "").upper() == old else {}))
+
     def make():
         tp = HubRadio(addr, name, log)
+        tp.on_addr = moved
         cur["tp"] = tp
         orig_open = tp.open
 
@@ -15295,7 +15496,7 @@ def hub_main():
                     elif tp is None or not tp.alive():
                         r = dict(ok=False, state=br.state, why=br.detail or "not connected yet")
                     else:
-                        r = dict(ok=True, kiss=tp.has_kiss, name=name, addr=addr)
+                        r = dict(ok=True, kiss=tp.has_kiss, cmd=tp.has_cmd, name=name, addr=addr)
                 elif op == "req":
                     if tp is None or not tp.alive():
                         r = dict(ok=False, why="the radio isn't connected")
@@ -15382,8 +15583,156 @@ def hub_connected():
     return bool(d and d.get("state") == "connected")
 
 
+# ---------- Bluetooth radio audio: the radio's own audio channel, as two virtual sound devices (the code is radio_audio.py next to this file) ----------
+def ra_module():
+    """(radio_audio module, '') or (None, why). The module is a file installed next to this program."""
+    try:
+        d = os.path.dirname(os.path.abspath(__file__))
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import radio_audio
+        return radio_audio, ""
+    except Exception as ex:
+        return None, "The radio audio file (radio_audio.py) isn't installed next to Go Bag Command (%s). Run the installer again." % ex
+
+
+_AUDC = {"t": 0, "d": {}}
+
+
+def audio_status():
+    """The radio audio bridge's status dict while it is running ({} when it isn't)."""
+    c = _AUDC
+    if time.time() - c["t"] < 0.7:
+        return c["d"]
+    d = read_json(BT_AUDIO_STATUS) or {}
+    d = d if d.get("audio") and time.time() - d.get("t", 0) <= 6 and _pid_alive(d.get("pid")) else {}
+    c["t"], c["d"] = time.time(), d
+    return d
+
+
+def audio_running():
+    return bool(audio_status())
+
+
+def audio_start(progress=lambda m: None, wait=45):
+    """Starts the radio audio bridge for the radio chosen in Bluetooth Radio Setup. -> (ok, why). It needs the radio's Bluetooth to itself, so the shared connection (APRS, Packet, the programmer) is closed first."""
+    d = audio_status()
+    if d.get("state") == "connected":
+        return True, ""
+    st = settings()
+    addr = (st.get("bt_addr") or "").upper()
+    if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", addr):
+        return False, "choose your radio first (BLUETOOTH > Bluetooth Radio Setup)"
+    ra, why = ra_module()
+    if ra is None:
+        return False, why
+    if not ra.have_bluetooth_sockets():
+        return False, "this copy of Python can't open Bluetooth connections"
+    miss = ra.audio_tools_missing()
+    if miss:
+        return False, "needs %s:  sudo apt install pulseaudio-utils" % ", ".join(miss)
+    if hub_status():
+        progress("Closing the shared Bluetooth connection first (the radio can only do one thing at a time)...")
+        hub_stop()
+    bt_trust(addr)
+    proc = None
+    if not d:
+        progress("Starting the radio audio...")
+        _rm_quiet(BT_AUDIO_STATUS)
+        try:
+            os.makedirs(os.path.dirname(BT_AUDIO_LOG), exist_ok=True)
+            out = open(BT_AUDIO_LOG, "a")
+            proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--bt-audio"], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        except OSError as ex:
+            return False, "couldn't start it (%s)" % ex
+    end = time.time() + wait
+    last = ""
+    while time.time() < end:
+        _AUDC["t"] = 0
+        d = audio_status()
+        if d.get("state") == "connected":
+            return True, ""
+        if d.get("state") in ("error", "stopped"):
+            return False, d.get("detail") or "it stopped"
+        if not d and proc is not None and proc.poll() is not None:
+            tail = [l.strip() for l in read_lines(BT_AUDIO_LOG, 100000)[-6:] if l.strip()]
+            return False, "the background program stopped right away (%s). Its log is %s" % ((tail[-1] if tail else "no message")[:90], BT_AUDIO_LOG)
+        if d:
+            m = "Connecting to the radio's audio channel..." + ((" (" + d["detail"] + ")") if d.get("detail") else "")
+            if m != last:
+                progress(m)
+                last = m
+        threading.Event().wait(0.5)
+    _AUDC["t"] = 0
+    d = audio_status()
+    return False, (d.get("detail") if d else "") or "the radio didn't answer"
+
+
+def audio_stop(wait=6):
+    """Stops the bridge (it unkeys the radio and removes its virtual sound devices)."""
+    d = audio_status()
+    if not d:
+        return False
+    try:
+        os.kill(int(d["pid"]), 15)
+    except (OSError, ValueError, KeyError):
+        pass
+    end = time.time() + wait
+    while time.time() < end and _pid_alive(d.get("pid")):
+        threading.Event().wait(0.3)
+    if _pid_alive(d.get("pid")) and d.get("pid") != os.getpid():
+        try:
+            os.kill(int(d["pid"]), 9)
+        except OSError:
+            pass
+    _rm_quiet(BT_AUDIO_STATUS)
+    _AUDC["t"] = 0
+    return True
+
+
+def audio_main():
+    """`gobag.py --bt-audio`: runs in the background. Carries the radio's audio to and from two virtual sound devices."""
+    ra, why = ra_module()
+    if ra is None:
+        rp_log("audio: " + why)
+        return 1
+    log = rp_log
+    st = settings()
+    addr = (st.get("bt_addr") or "").upper()
+    log("audio: starting for %s" % addr)
+    return ra.bridge_main(addr, BT_AUDIO_STATUS, log, channel=int(st.get("bt_audio_ch") or 0), hang_ms=int(st.get("bt_audio_hang") or 800),
+                          lead_ms=int(st.get("bt_audio_lead") or 120), thresh=int(st.get("bt_audio_thresh") or 40))
+
+
+def cw_bt_audio(cfg, E):
+    """When the radio audio bridge is up, point CW Station at its two virtual sound devices (only for this program). -> True if it did."""
+    d = audio_status()
+    if not d or d.get("state") != "connected":
+        return False
+    try:
+        ins, outs = E.dev_labels("input"), E.dev_labels("output")
+    except Exception:
+        ins = outs = []
+
+    def pick(labels):
+        return next((l for l in labels if l.lower().startswith("pulse")), "")
+    os.environ["PULSE_SOURCE"] = d.get("rx_dev") or "gbc_uvpro_rx.monitor"
+    os.environ["PULSE_SINK"] = d.get("tx_dev") or "gbc_uvpro_tx"
+    cfg.update(audio_in=pick(ins), audio_out=pick(outs), ptt_method="VOX", ptt_port="", audio_in_ch="Left")
+    return True
+
+
+def cw_bt_hint():
+    """A Bluetooth radio is chosen, no cable radio is plugged in, and the radio audio isn't running: CW Station can't hear that radio yet."""
+    a = (settings().get("bt_addr") or "")
+    return bool(re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", a)) and not audio_running() and not cable_detected()
+
+
 def hub_start(progress=lambda m: None, wait=75):
     """Makes sure the hub is running and has the radio. -> (ok, why). why is 'unsupported' when the radio can't be shared."""
+    if audio_running():
+        progress("Closing the radio audio first (the radio can only do one thing at a time)...")
+        audio_stop()
     d = hub_status()
     if not d:
         progress("Starting the Bluetooth radio connection...")
@@ -15518,6 +15867,9 @@ def hub_open_link(rb, addr, name, progress):
     if not h.get("ok"):
         link.close()
         raise rb.RadioError(h.get("why") or "the radio isn't connected yet")
+    if not h.get("cmd", True):
+        link.close()
+        raise rb.RadioError(HUB_KISS_ONLY)
     return link, rb.Session(link, name, None, rp_log)
 
 
@@ -15652,6 +16004,14 @@ BT_HELP = [
     ("OTHER RADIOS", [
         ("p", "The Baofeng UV-5R / UV-5G Mini can't share its connection (it talks a different way), so the programmer connects to it directly. "
               "Other Bluetooth LE radios with a KISS service may work for APRS and Packet only."),
+        ("p", "UV-5R Mini with the OpenUV firmware: APRS and Packet work through the APRS KISS app, which is not part of the firmware. Install it first from the firmware's Apps page "
+              "(megathelegend.github.io/Open-UV5R-Mini/remote.html, in Chrome or Edge with the programming cable; it needs system 1.0.26 or newer). On the radio open MENU > APPS > APRS KISS and keep it on the screen, "
+              "then press S here, choose UV5RKISS and press C. It needs no pairing, and it is found again by name when the radio changes its address. "
+              "If it won't connect, turn off the radio's own Bluetooth link (BLUETOOTH menu) and press 8 in the app until it says ADDR PUBLIC. Its other Bluetooth address (the radio's own name) is for programming."),
+    ]),
+    ("RADIO AUDIO (CW STATION)", [
+        ("p", "BLUETOOTH > Bluetooth Radio Audio carries the radio's own audio channel to CW Station: no cable and no VOX. It needs the radio's Bluetooth to itself, "
+              "so the shared connection above (APRS, Packet, the programmer) is closed while it runs. Start it there, then open CW Station."),
     ]),
     ("GOOD TO KNOW", [
         ("ul", ["Only one program can hold the radio's Bluetooth at a time. Close BTECH's phone app first. Linux's own automatic reconnect is handled for you.",
@@ -15660,6 +16020,36 @@ BT_HELP = [
                 "Nothing transmits by itself. APRS beacons stay off until you send one.",
                 "If it won't connect: turn the radio off and on, then press C again. Press B to save a Bluetooth report (~/gobag-bluetooth-report.txt) and send it along.",
                 "The log is ~/.cache/gobag/hub.log and ~/.cache/gobag.log."]),
+    ]),
+]
+
+
+AUDIO_HELP = [
+    ("WHAT THIS DOES", [
+        ("p", "BTECH UV-PRO style radios have their own Bluetooth audio channel, separate from the one used for commands and packets. This carries the radio's receive audio to CW Station, "
+              "and CW Station's tone back to the radio. Sending audio keys the radio and the end of the tone unkeys it, so there is no cable and no VOX. "
+              "It works the way PocketHF does it. Built for the BTECH UV-PRO; the UV-50PRO, GMRS-Pro, Radioddity GA-5WB and Vero VR-N76 are the same radio inside."),
+    ]),
+    ("USING IT FOR CW", [
+        ("ol", ["BLUETOOTH > Bluetooth Radio Setup: choose your radio (once). You don't need to press C there.",
+                "Here: press C. The STATUS box shows CONNECTED when the radio's audio channel is up.",
+                "On the radio: set the squelch to 0 so it sends its receive audio all the time (it sends nothing while the squelch is closed). Set the radio to the CW frequency; this program doesn't tune it.",
+                "Open CW Station. It finds the radio's audio by itself and the top line shows 'Bluetooth radio audio'. Press Ctrl+A to arm sending, as always.",
+                "Press D here when you are done, to free the radio."]),
+    ]),
+    ("TRYING IT SAFELY", [
+        ("ul", ["Listen first: with a signal on the frequency, the level bar here moves and CW Station decodes it.",
+                "[T] sends one second of tone. That TRANSMITS on whatever channel the radio is set to. Use a dummy load or a quiet frequency you may transmit on.",
+                "Sending stops by itself when the tone stops (after about a second). A tone stuck for 3 minutes is cut off."]),
+    ]),
+    ("GOOD TO KNOW", [
+        ("ul", ["This uses the radio's Bluetooth by itself. APRS Mode, Packet Mode, Winlink and the programmer pause while it runs, and starting any of them closes this.",
+                "It makes two virtual sound devices (receive and transmit) while it runs. Only Go Bag Command is pointed at them, so your desktop sounds are not sent to the radio.",
+                "Needs the pulseaudio-utils package (the installer adds it; PipeWire works with it too).",
+                "If CW Station says it has no audio: press C here first, then open CW Station again.",
+                "If it says 'Connection refused': it closes the computer's own Bluetooth headset link to the radio and tries again by itself. If it still is refused, a phone (PocketHF, PocketPacket, BTECH's app) or another program is using the radio.",
+                "If it won't connect: turn the radio off and on, close the phone app, and press C again. Press B in Bluetooth Radio Setup for a report that includes this.",
+                "The log is ~/.cache/gobag/bt-audio.log. If the radio's audio channel number can't be found, press N to type it in."]),
     ]),
 ]
 
@@ -16054,6 +16444,8 @@ class BluetoothScreens:
             ok, why = hub_start(lambda m: S.__setitem__("busy", str(m)))
             if ok:
                 d = hub_status()
+                if d.get("tnc") and not d.get("cmd"):
+                    return "Connected. The KISS TNC is ready: use APRS Mode or Packet Mode from the menu. This connection can't program the radio."
                 if d.get("tnc"):
                     return "Connected. Radio commands and the KISS TNC are both ready. Use the programmer, APRS Mode or Packet Mode from the menu."
                 return "Connected. Radio commands are ready, but the KISS TNC isn't: on a UV-PRO turn on Menu > General Settings > KISS TNC > ON, then press [D] and [C]."
@@ -16070,6 +16462,8 @@ class BluetoothScreens:
             cmds = [("bluetoothctl version", ["bluetoothctl", "--version"]), ("adapter", ["bluetoothctl", "show"]),
                     ("the radio", ["bluetoothctl", "info", addr] if addr else None), ("known devices", ["bluetoothctl", "devices"]),
                     ("rfkill", ["rfkill", "list"]), ("bluetooth service log", ["journalctl", "-u", "bluetooth", "--no-pager", "-n", "80"]),
+                    ("sound devices", ["sh", "-c", "pactl list short sinks 2>&1; pactl list short sources 2>&1"]),
+                    ("radio audio log", ["sh", "-c", "tail -40 %s 2>/dev/null" % shlex.quote(BT_AUDIO_LOG)]),
                     ("hub log", ["sh", "-c", "tail -60 %s 2>/dev/null; echo; tail -60 %s 2>/dev/null" % (shlex.quote(HUB_LOG), shlex.quote(LOG))]),
                     ("kernel messages", ["sh", "-c", "dmesg 2>/dev/null | grep -i bluetooth | tail -30"]),
                     ("usb bluetooth", ["sh", "-c", "lsusb 2>/dev/null | grep -i bluetooth"]), ("system", ["uname", "-a"])]
@@ -16102,7 +16496,7 @@ class BluetoothScreens:
             if hs:
                 stt = hs.get("state", "?")
                 bl = [("Connection     %s%s" % (stt.upper(), (" - " + hs["detail"]) if hs.get("detail") else ""), 1 if stt == "connected" else 2),
-                      ("Radio commands %s     (the Bluetooth Radio Programmer)" % ("READY" if hs.get("cmd") else "not ready"), 1 if hs.get("cmd") else 2),
+                      ("Radio commands %s     (the Bluetooth Radio Programmer)" % ("READY" if hs.get("cmd") else "not on this connection (KISS only)" if hs.get("tnc") else "not ready"), 1 if hs.get("cmd") else 3 if hs.get("tnc") else 2),
                       ("KISS TNC      %s     (APRS Mode, Packet Mode, Winlink)" % ("READY" if hs.get("tnc") else "not ready - on a UV-PRO: Menu > General Settings > KISS TNC > ON"), 1 if hs.get("tnc") else 2),
                       ("Heard %d packets, sent %d.  Programs using it: %d.  Last heard: %s" % (hs.get("rx", 0), hs.get("tx", 0), hs.get("clients", 0) + hs.get("programs", 0), hs.get("last") or "nothing yet"), 3)]
             else:
@@ -16166,6 +16560,126 @@ class BluetoothScreens:
                 job("Writing the Bluetooth report...", report)
             elif c == "h":
                 self.doc_view("BLUETOOTH RADIO HELP", lambda wd: [(t, cheat_section(b, wd)) for t, b in BT_HELP])
+                scr.timeout(500)
+                self.repaint = True
+
+    def btaudio_screen(self):
+        """BLUETOOTH > Bluetooth Radio Audio: the radio's own audio channel for CW Station (no cable, no VOX)."""
+        scr = self.scr
+        scr.timeout(500)
+        S = {"msg": "", "busy": "", "st": {}, "last": 0}
+
+        def job(label, fn):
+            if S["busy"]:
+                return
+            S["busy"] = label
+
+            def run():
+                try:
+                    S["msg"] = fn() or ""
+                except Exception as ex:
+                    S["msg"] = "That didn't work: %s" % (str(ex)[:80] or ex.__class__.__name__)
+                S["busy"] = ""
+            threading.Thread(target=run, daemon=True).start()
+
+        def start():
+            ok, why = audio_start(lambda m: S.__setitem__("busy", str(m)))
+            if ok:
+                return "Connected. Open CW Station: it uses the radio's audio by itself. Set the radio's squelch to 0 so it sends its receive audio all the time."
+            return "Couldn't connect: %s. Turn the radio off and on, close the phone app, and press [C] again." % why.rstrip(". ")
+
+        def stop():
+            return "Stopped. The radio is free for the phone app, APRS Mode and Packet Mode." if audio_stop() else "It wasn't running."
+
+        def tone():
+            d = audio_status()
+            if d.get("state") != "connected":
+                return "Connect first (press [C])."
+            n = 32000
+            data = b"".join(struct.pack("<h", int(9000 * math.sin(2 * math.pi * 650 * i / 32000.0))) for i in range(n))
+            try:
+                pr = subprocess.Popen(["pacat", "--playback", "-d", d.get("tx_dev") or "gbc_uvpro_tx", "--format=s16le", "--rate=32000", "--channels=1",
+                                       "--client-name=GoBagTestTone"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                pr.stdin.write(data)
+                pr.stdin.close()
+                pr.wait(timeout=10)
+            except (OSError, subprocess.SubprocessError) as ex:
+                return "Couldn't play the test tone: %s" % ex
+            return "Sent one second of 650 Hz tone. The radio should have transmitted it, and the TRANSMIT line below counts it."
+
+        while True:
+            st = settings()
+            if time.time() - S["last"] > 0.5:
+                _AUDC["t"] = 0
+                S["st"], S["last"] = audio_status(), time.time()
+            self.begin_frame()
+            h, w = scr.getmaxyx()
+            self.frame(h, w, self.cp(12) | curses.A_BOLD)
+            t = " BLUETOOTH RADIO AUDIO "
+            self.put(1, max(1, (w - len(t)) // 2), t, self.cp(13) | curses.A_BOLD)
+            lw = min(w - 6, 96)
+            x, y = (w - lw) // 2, 3
+            addr, nm = (st.get("bt_addr") or ""), (st.get("bt_name") or "")
+            if addr.lower().startswith(("tcp:", "serial:")):
+                addr, nm = "", ""
+            hs = S["st"]
+            lines = [("The radio's own audio channel for CW Station. No cable, no VOX. It uses the radio's Bluetooth by itself, so APRS and Packet pause while it is on.", 9),
+                     ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - BLUETOOTH > Bluetooth Radio Setup, press [S], then [Enter] on your radio"), 0 if addr else 2),
+                     ("Audio channel  %s" % (("number %s (you set it)" % st["bt_audio_ch"]) if st.get("bt_audio_ch") else "found automatically   ([N] to type a number if it can't be found)"), 3)]
+            y += self.box(y, x, lw, "SETTINGS", wrap_box_lines(lines, lw))
+            if hs:
+                stt = hs.get("state", "?")
+                good = stt == "connected"
+                level = min(30, int(30.0 * (hs.get("rx_peak", 0) or 0) / 16000.0))
+                bl = [("Connection     %s%s" % (stt.upper(), (" - " + hs["detail"]) if hs.get("detail") else ""), 1 if good else 2),
+                      ("Receive        %s" % (("hearing the radio  [%-30s]" % ("#" * level)) if hs.get("hearing") else "quiet (the radio sends nothing while its squelch is closed: set the squelch to 0)"), 1 if hs.get("hearing") else 3),
+                      ("TRANSMIT       %s   %d sent, %.1f s in all" % ("ON AIR" if hs.get("keyed") else "idle", hs.get("tx_count", 0), hs.get("tx_secs", 0)), 2 if hs.get("keyed") else 0),
+                      ("Sound devices  CW Station listens to %s and plays into %s (only Go Bag Command uses them)" % (hs.get("rx_dev", "?"), hs.get("tx_dev", "?")), 3),
+                      ("Audio frames   %d good, %d bad.   Up %d s" % (hs.get("frames", 0), hs.get("bad", 0), hs.get("up", 0)), 3)]
+            else:
+                bl = [("Connection     NOT RUNNING" + ("  - press [C] to connect" if addr else "  - choose a radio first"), 2)]
+            y += self.box(y, x, lw, "STATUS", wrap_box_lines(bl, lw))
+            msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
+            if msg:
+                for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:3]):
+                    self.put(y + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
+            self.put(h - 3, max(1, (w - 70) // 2), "[C]onnect  [D]isconnect (frees the radio)  [T]est tone (TRANSMITS)  [N] channel number", self.cp(10))
+            self.screen_footer("[H] help")
+            scr.refresh()
+            ch = scr.getch()
+            if ch == -1:
+                continue
+            if self.screen_nav(ch):
+                break
+            c = chr(ch).lower() if 0 < ch < 256 else ""
+            if c == "c":
+                if not addr:
+                    S["msg"] = "Choose a radio first: BLUETOOTH > Bluetooth Radio Setup."
+                else:
+                    job("Connecting...", start)
+            elif c == "d":
+                job("Stopping...", stop)
+            elif c == "t":
+                i = self._menu("SEND A TEST TONE?", ["No", "Yes - transmit one second of tone on the radio's current channel"],
+                               note="This keys the radio. Use a dummy load or a frequency you may transmit on.")
+                self.repaint = True
+                scr.timeout(500)
+                if i == 1:
+                    job("Sending the test tone...", tone)
+            elif c == "n":
+                v = self._ask("Radio audio channel number (empty = find it automatically)", str(st.get("bt_audio_ch") or ""), 4)
+                if v is not None:
+                    v = v.strip()
+                    if v.isdigit() and 1 <= int(v) <= 30:
+                        save_settings(bt_audio_ch=int(v))
+                        S["msg"] = "Channel %s will be used the next time you connect." % v
+                    elif not v:
+                        save_settings(bt_audio_ch=0)
+                        S["msg"] = "It will find the channel by itself."
+                    else:
+                        S["msg"] = "That isn't a channel number (1 to 30)."
+            elif c == "h":
+                self.doc_view("BLUETOOTH RADIO AUDIO HELP", lambda wd: [(t_, cheat_section(b_, wd)) for t_, b_ in AUDIO_HELP])
                 scr.timeout(500)
                 self.repaint = True
 
@@ -18161,7 +18675,7 @@ class WsprScreens:
                 self.box(top, 2, w - 4, "STATIONS HEARD, newest first   ·   %s" % head, [], fa, height=iy - top - 1)
                 far = max((s for s in spots if s["km"] is not None), key=lambda s: s["km"], default=None)
                 for i, s in enumerate(spots[: iy - top - 3]):
-                    d = ("%d km / %d mi  %s" % (s["km"], s["km"] * 0.621371, COMPASS[int(((s["brg"] + 22.5) % 360) // 45)])) if s["km"] is not None else ""
+                    d = ("%s  %s" % (dist_t(s["km"] / 1.609344, "%d") if metric() else "%d km / %d mi" % (s["km"], s["km"] * 0.621371), COMPASS[int(((s["brg"] + 22.5) % 360) // 45)])) if s["km"] is not None else ""
                     line = "%-6s %5d %4d %10.6f  %-10s %-6s %5s %s" % (time.strftime("%H:%M", time.gmtime(s["t"])), s["snr"], s["drift"], s["freq"], s["call"][:10],
                                                                        s["grid"] or "-", "-" if s["dbm"] is None else s["dbm"], d)
                     self.put(top + 2 + i, 4, line[: w - 8], (self.cp(25) | curses.A_BOLD) if far is s else self.cp(1) | curses.A_BOLD)
@@ -18173,7 +18687,7 @@ class WsprScreens:
                 if ev_ and time.time() - ev_[0][0] < 20:
                     self.put(iy, 4, ev_[0][1][: w - 8], self.cp(17) | curses.A_BOLD if "problem" in ev_[0][1] or "No " in ev_[0][1] or "missing" in ev_[0][1] else self.cp(9) | curses.A_BOLD)
                 if far:
-                    self.put(iy + 1, 4, ("FARTHEST: %s  %s  %d km / %d mi  (yellow)" % (far["call"], far["grid"], far["km"], far["km"] * 0.621371))[: w - 8], self.cp(25))
+                    self.put(iy + 1, 4, ("FARTHEST: %s  %s  %s  (yellow)" % (far["call"], far["grid"], "%d km" % far["km"] if metric() else "%d km / %d mi" % (far["km"], far["km"] * 0.621371)))[: w - 8], self.cp(25))
                 if note and time.time() - note_t < 6:
                     self.put(h - 3, max(1, (w - len(note)) // 2), note[: w - 2], self.cp(9) | curses.A_BOLD)
                 self.screen_footer("[B] band  [A] sound input  [C] clear list  [Z] self-test  [Esc] menu")
@@ -18897,7 +19411,7 @@ class PacketTermScreens:
 CW_DIR = os.environ.get("GOBAG_CW_DIR") or (GB + "/cwtool")
 CW_VENV = GB + "/cwtool-venv"
 CW_CFG = CFG + "/cw.json"
-CW_TESTED = "3.5.9"                                      # the ZBM2 CW Tool version this was built and tested against
+CW_TESTED = "3.8.1"                                      # the ZBM2 CW Tool version this was built and tested against
 CW_LIC = {"technician": "Technician", "general": "General", "advanced": "General", "extra": "Amateur Extra"}
 CW_KEYS = ("audio_in", "audio_in_ch", "rx_gain_db", "audio_out", "cat_backend", "rigctld_host", "rigctld_port", "rig_model",
            "key_method", "key_port", "key_line", "ptt_method", "tone", "auto_tone", "match_wpm", "manual_wpm", "wpm_offset",
@@ -18980,10 +19494,11 @@ class CwScreens:
         lat, lon, _src = self.watch.loc
         gsq = grid(lat, lon) if lat is not None else ""
         cfg = cw_make_cfg(C, me, "", "", gsq, E)
+        via = cw_bt_audio(cfg, E)                           # the Bluetooth radio's audio, when BLUETOOTH > Bluetooth Radio Audio is on
         eng = E.Engine(cfg, lambda kind, val: ev.put((kind, val)))
         lines = []                          # transcript: [kind, text]  kind: rx / tx
         pe = []                             # plain English: (who, text)
-        st = dict(status="starting...", err=False, wpm=0, sn=None, tone=cfg["tone"], blocked="", armed=False, sim=False, alert="")
+        st = dict(status="starting...", err=False, wpm=0, sn=None, tone=cfg["tone"], blocked="", armed=False, sim=False, alert="", via=via)
         buf, macro_buf, scroll = "", None, 0
         ok_new, msg_t = "", 0.0
         scr.timeout(150)
@@ -19150,14 +19665,30 @@ class CwScreens:
                     except Exception as ex:
                         note("Couldn't apply that: %s" % ex, True)
 
+        if not via and cw_bt_hint():
+            note("A Bluetooth radio is chosen. To use its audio: BLUETOOTH > Bluetooth Radio Audio, press C, then open CW Station again.")
         try:
             eng.start()
         except Exception as ex:                       # no sound hardware / PortAudio missing: the practice simulator still works
             st["status"], st["err"] = "No audio input: %s" % str(ex)[:60], True
             note("Can't open the radio's audio yet. Press F9 to pick a device, or Ctrl+P for the practice simulator.", True)
+        bt_chk = 0.0
         try:
             while True:
                 drain()
+                if not st.get("via") and time.time() - bt_chk > 1.0:      # the radio audio connected after CW Station opened: switch to it
+                    bt_chk = time.time()
+                    try:
+                        ch = {}
+                        if cw_bt_audio(ch, E):
+                            eng.cfg.update(ch)
+                            eng.apply_config()
+                            eng.start_audio()
+                            eng.set_tone(eng.cfg["tone"], auto=eng.cfg["auto_tone"])
+                            st["via"] = True
+                            note("Switched to the Bluetooth radio's audio.")
+                    except Exception as ex:
+                        note("Couldn't switch to the radio's audio: %s" % str(ex)[:60], True)
                 self.begin_frame()
                 h, w = scr.getmaxyx()
                 self.frame(h, w, self.cp(12) | curses.A_BOLD)
@@ -19165,7 +19696,7 @@ class CwScreens:
                 self.put(1, max(1, (w - len(t)) // 2), t, self.cp(13) | curses.A_BOLD)
                 self.put(2, 3, ("● " if not st["err"] else "○ ") + st["status"][: w - 8],
                          (self.cp(9) | curses.A_BOLD) if not st["err"] else self.cp(17) | curses.A_BOLD)
-                rig = ("%s %s" % ("{:,.2f}".format(eng.freq / 1000.0), eng.mode)) if getattr(eng, "freq", 0) else "no CAT"
+                rig = ("%s %s" % ("{:,.2f}".format(eng.freq / 1000.0), eng.mode)) if getattr(eng, "freq", 0) else ("Bluetooth audio" if st.get("via") else "no CAT")
                 sn = st["sn"]
                 stats = "THEIR %s WPM   YOURS %d WPM   PITCH %d Hz   SIGNAL %s   RADIO %s   TX %s" % (
                     ("%d" % st["wpm"]) if st["wpm"] else "--", eng.tx_wpm(), st["tone"] or eng.cfg["tone"],
@@ -19205,7 +19736,7 @@ class CwScreens:
                     if q.grid and gsq:
                         try:
                             km, brg = Q.dist_bearing(gsq[:4] if len(gsq) < 6 else gsq, q.grid)
-                            L += [("", 0), ("%d mi / %d km" % (km * 0.621371, km), 3), ("beam heading %d°" % brg, 3)]
+                            L += [("", 0), ("%d km" % km if metric() else "%d mi / %d km" % (km * 0.621371, km), 3), ("beam heading %d°" % brg, 3)]
                         except Exception:
                             pass
                     L += [("", 0), ("QSO state  %s" % q.state, 3)]
@@ -20291,11 +20822,98 @@ def hover_note(e):
         return "Meshy works with MeshCore radios only, not Meshtastic. Mesh Client covers both."
     if e.get("n") == "Bluetooth Radio Setup":
         return "START HERE for all Bluetooth radio connection modes: choose and connect your radio once, and the programmer, APRS Mode and Packet Mode all share that one connection."
+    if e.get("n") == "Bluetooth Radio Audio (CW)":
+        return "The radio's own audio channel for CW Station, with no cable and no VOX. It uses the radio's Bluetooth by itself, so APRS and Packet pause while it is on."
     if e.get("n") == "Bluetooth Radio Programmer":
         return "Uses the one Bluetooth connection made in Bluetooth Radio Setup (start there)."
     if e.get("n") in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)") and e.get("ok_", True):
         return "Starts on whichever radio is connected: the Bluetooth radio (Bluetooth Radio Setup) if it is up, otherwise the DigiRig / cable."
     return None
+
+
+MENU_NOTES = {   # the one-line note along the bottom of the menu for each item
+    'Sentry Scanner': 'Lists the Wi-Fi and Bluetooth devices around you by type, with tracker and drone alerts. Receive only.',
+    'Aircraft Tracker': 'Turns the aircraft tracker on or off. Needs an RTL-SDR and a 1090 MHz antenna.',
+    'Aircraft Radar': 'A radar-style map of the aircraft your tracker hears.',
+    'APRS Map': 'Stations heard on APRS, on a map. S switches between the internet and your own radio.',
+    'Contact Map': 'Your logged contacts on a map.',
+    'GPS Status': 'Position, satellites and fix quality from your GPS.',
+    'APRS Mode (Direwolf)': 'Starts the link to your radio for APRS: position reports, messages and the APRS map.',
+    'APRS Messages': 'Read, send and reply to APRS text messages and bulletins.',
+    'Packet Mode (Direwolf)': 'Starts the link to your radio for 1200 baud packet. Packet Terminal and Winlink need it.',
+    'Packet Terminal': 'A keyboard terminal for connecting to packet nodes and BBSs.',
+    'Pat Winlink': 'Starts Pat, the Winlink email program, in a tab.',
+    'Winlink Mail': 'Read and write Winlink messages, by internet or over the radio.',
+    'Radio Connection (Cable)': 'How this computer talks to your radio by cable. Set it up once here.',
+    'CHIRP (Program Radios)': 'Opens CHIRP to load channels into your radio.',
+    'Bluetooth Radio Setup': 'START HERE for Bluetooth radios: choose and connect your radio once, and everything shares it.',
+    'Bluetooth Radio Programmer': 'Read and program a Bluetooth handheld (UV-Pro, Baofeng Mini).',
+    'Bluetooth Radio Audio (CW)': "The radio's own audio channel for CW Station, with no cable and no VOX.",
+    'FT8 / FT4 Station': 'Receive and make FT8 and FT4 contacts. M switches between them.',
+    'PSK31 / RTTY Station': 'PSK31, PSK63 and RTTY keyboard modes, with a picture of the band.',
+    'WSPR Receiver': 'Listens for WSPR beacons and lists who you hear and how far away. Receive only.',
+    'Fldigi (full-featured)': 'Opens Fldigi for the other digital modes: Olivia, MFSK, THOR and more.',
+    'WSJT-X (JT65, JT9, MSK144)': 'Opens WSJT-X for JT65, JT9, MSK144 and for sending WSPR.',
+    'JS8Call (keyboard chat)': 'Opens JS8Call: keyboard-to-keyboard messaging that works with weak signals.',
+    'FreeDV (HF digital voice)': 'Opens FreeDV, digital voice on HF.',
+    'QSSTV (slow-scan TV)': 'Opens QSSTV to send and receive slow-scan TV pictures.',
+    'CW Station': 'Decode Morse code off the air into plain English and send replies.',
+    'Digital Modes Info': 'Every digital mode on every band. B picks a band.',
+    'SDR Receiver': 'Scan, tune and listen with the RTL-SDR: spectrum and waterfall.',
+    'SDR Packet Monitor': 'Decodes packet and APRS with an RTL-SDR, no radio interface needed. Receive only.',
+    'Satellite Station': 'Pass predictions, a sky view of each pass, and weather-satellite recording.',
+    'SatDump': 'Opens SatDump, which decodes weather-satellite recordings.',
+    'Meshy': 'A MeshCore mesh-radio app (MeshCore only, not Meshtastic).',
+    'Mesh Client': 'One app for Meshtastic, MeshCore and Reticulum radios.',
+    'Emergency Mode': 'One red screen with your position, power, what is running and your frequencies.',
+    'Field Day Info': 'ARRL Field Day rules: classes, power limits, your section and the exchange.',
+    'Weather Alerts': 'Turns NOAA Weather Radio alert listening on or off. Needs an RTL-SDR.',
+    'Update Online Data': 'Downloads satellite orbits and band conditions right now.',
+    'Battery Monitor': "The laptop's battery and what is using power.",
+    'Can I Transmit Here?': 'Type a frequency to see whether your license allows it, with mode and power limits.',
+    'Battery & Solar Calc': 'How long a battery lasts, and how much solar you need.',
+    'Repeaters Near Me': 'The repeaters closest to you, from the internet or your saved copy.',
+    'Repeater Trip Planner': 'Picks repeaters along a route and writes a CHIRP file for your radio.',
+    'Wi-Fi': 'Turns the Wi-Fi radio on or off.',
+    'Hotspot': 'Starts or stops your Wi-Fi hotspot. While it is on, the laptop leaves your other Wi-Fi.',
+    'Hotspot Name & Password': 'Choose the name and password of your Wi-Fi hotspot.',
+    'Offline Library': 'Starts the Kiwix library: articles, maps and manuals you downloaded.',
+    'Remote Access': 'Shows whether remote desktop is ready, to reach this laptop from a phone or computer.',
+    'Logbook': 'Your contact log, with Field Day and contest support.',
+    'Q Codes & Ham Lingo': 'Q codes, CW shorthand and common ham words.',
+    'Audio Mixer': 'Opens the sound volume panel.',
+    'Terminal': 'A plain command-line window.',
+    'Web Browser': 'Opens your web browser.',
+    'Add-ons: how to add one': 'How to drop your own add-on into this menu, and the ones found now.',
+    'Change Colors': 'Cycles through the color themes.',
+    'CRT Scan Lines': 'Adds old-monitor scan lines. Off by default.',
+    'Auto Lock (5 min idle)': 'Locks the screen after 5 minutes without a key. Needs a login.',
+    'Lock Now': 'Locks the screen right away.',
+    'Setup Wizard': 'Your call sign, license, location, weather channel and login.',
+    'Instructions': 'How to get around Go Bag Command and use its main screens.',
+    'About & Contact': 'Version, contact, license and credits.',
+    'Backup Now': 'Makes a backup file of your settings and logbook right away.',
+    'Backup Setup': 'Choose the backup folder, how often, and how many to keep.',
+    'Restart Laptop': 'Restarts the laptop. Asks first.',
+    'Shut Down': 'Shuts the laptop down. Asks first.',
+    'Exit to Desktop': 'Leaves Go Bag Command. The desktop icon brings it back.',
+    'Minimize to Desktop': 'Minimizes this window to the desktop.',
+    'Update Go Bag Command': 'Checks GitHub for a newer version. Y downloads it and runs the installer.',
+    'Daily Update Check': 'On: once a day, a note tells you when a new version is out.',
+    "What's New": 'What changed in each recent version.',
+}
+
+
+def item_note(e):
+    """The one-line note along the bottom for the highlighted menu item: what it is for (None when it has no note)."""
+    if not e or e.get("t") != "i":
+        return None
+    t = MENU_NOTES.get(e.get("n"))
+    if not t:
+        return None
+    if not e.get("ok_", True):
+        t = "(Not installed) " + t
+    return t
 
 
 def greyed_hint(e):
@@ -20853,6 +21471,12 @@ def rp_bt_recover(addr, progress):
         except (OSError, subprocess.SubprocessError) as ex:
             rp_log("bluetoothctl %s failed: %s" % (" ".join(args), ex))
         threading.Event().wait(1.5 if args[0] == "power" else 0.5)
+    if "Powered: yes" not in bt_run([bt, "show"], 8) and shutil.which("rfkill"):      # on some laptops "off" also blocks the adapter, and "on" can't undo that
+        rp_log("Bluetooth stayed off after the reset: unblocking it")
+        bt_run(["rfkill", "unblock", "bluetooth"], 8)
+        threading.Event().wait(3)
+        if "Powered: yes" not in bt_run([bt, "show"], 8):
+            bt_run([bt, "power", "on"], 10)
     threading.Event().wait(1.5)
     return True
 
@@ -21707,10 +22331,10 @@ class RadioProgScreens:
             out = []
             for r in rows:
                 nm = names.get(rp_key(r)) or ticked.get(rp_key(r), "")
-                out.append("%s %5.1f mi %-2s %9.4f %+7.3f  %-8s %-8s %-10s %s" % ("[x]" if rp_key(r) in ticked else "[ ]", r["dist"], compass(r["brg"]), r["out"], r["inp"] - r["out"],
+                out.append("%s %5.1f %s %-2s %9.4f %+7.3f  %-8s %-8s %-10s %s" % ("[x]" if rp_key(r) in ticked else "[ ]", dist_n(r["dist"]), dist_u(), compass(r["brg"]), r["out"], r["inp"] - r["out"],
                                                                               rp_tone_text(r), (r.get("call") or "")[:8], nm, r.get("city") or ""))
             n = len(lst)
-            return out, "%d repeaters within %d mi of %s  ·  %s  ·  %d ticked" % (len(rows), S["radius"], lbl, " + ".join(BAND_LABEL.get(b, b) for b in S["bands"]), n)
+            return out, "%d repeaters within %s of %s  ·  %s  ·  %d ticked" % (len(rows), dist_t(S["radius"]), lbl, " + ".join(BAND_LABEL.get(b, b) for b in S["bands"]), n)
 
         def on_key(ch, sel, st):
             rows, _ = rows_now()
@@ -21757,9 +22381,10 @@ class RadioProgScreens:
                     S["bands"] = RP_BAND_CHOICES[i][1]
                     save_settings(prog_bands=S["bands"])
             elif k == "d":
-                a = self._ask("How many miles around the place? (5-300)", str(S["radius"]), 3)
-                if a and a.isdigit() and 5 <= int(a) <= 300:
-                    S["radius"] = int(a)
+                was = "%.0f" % dist_n(S["radius"])
+                a = self._ask("How many %s around the place? (%d-%d)" % (("kilometers", 9, 482) if metric() else ("miles", 5, 300)), was, 3)
+                if a and a != was and a.isdigit() and 5 <= dist_in(int(a)) <= 300:
+                    S["radius"] = dist_in(int(a))
                     save_settings(prog_radius=S["radius"])
             elif k == "w":
                 _, err = self._rp_run("DOWNLOADING THE REPEATER LIST", lambda p: (p("Downloading the latest list..."), hh_fetch())[1])
@@ -22342,7 +22967,486 @@ class RadioProgScreens:
         self.scr.timeout(1000)
 
 
-class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
+# ---------- Sentry Scanner: a receive-only Wi-Fi and Bluetooth LE scanner (the engine is sentry_scanner.py next to this file) ----------
+def sentry_module():
+    """(sentry_scanner module, '') or (None, why). The module is a file installed next to this program."""
+    try:
+        d = os.path.dirname(os.path.abspath(__file__))
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import sentry_scanner
+        return sentry_scanner, ""
+    except Exception as ex:
+        return None, "The Sentry Scanner file (sentry_scanner.py) isn't installed next to Go Bag Command (%s). Run the installer again." % ex
+
+
+def sentry_age(sec):
+    sec = int(max(0, sec))
+    if sec < 5:
+        return "now"
+    if sec < 90:
+        return "%ds" % sec
+    if sec < 5400:
+        return "%dm" % (sec // 60)
+    return "%dh" % (sec // 3600)
+
+
+SENTRY_HELP = [
+    ("WHAT THIS DOES", [
+        ("p", "Sentry Scanner listens to the Wi-Fi networks and Bluetooth devices this laptop can already hear, and sorts them into categories: trackers, drones, cameras, vehicles, "
+              "smart home gear, ham radios and more. It tells you when something worth a look shows up, such as a tracker away from its owner or a drone broadcasting its Remote ID. "
+              "It is receive-only: it never connects to, or sends anything to, the devices it hears."),
+    ]),
+    ("READING THE LIST", [
+        ("table", ["COLUMN", "MEANS"],
+         [["NEW / MINE", "NEW: not in your baseline (see below). MINE: you marked it as yours, so it never alerts"],
+          ["TRK, UAS, CTV...", "The category, from the rules. TRK trackers, UAS drones, CTV cameras and plate readers, EMV emergency vehicles, HAK hacking tools, NET networks, HAM radio gear. ??? means no rule matched"],
+          ["B / W", "B = Bluetooth, W = Wi-Fi network"],
+          ["Signal", "dBm. Closer to 0 is stronger: -40 is very close, -90 is faint"],
+          ["Age", "How long ago it was last heard. Rows turn dim after a minute"],
+          ["Red rows", "Devices in a category you have alerts on (O for options)"]]),
+    ]),
+    ("KEYS", [
+        ("table", ["KEY", "DOES"],
+         [["Up Down PgUp PgDn", "Move through the list. Enter opens the details of the highlighted device"],
+          ["C", "Show one category only. R: Bluetooth only, Wi-Fi only, or both"],
+          ["S", "Change the sort: signal, newest, name, category"],
+          ["/", "Find: type part of a name, vendor, address or category"],
+          ["N", "Show only the NEW devices (when a baseline is on)"],
+          ["M", "Mark the highlighted device as yours (or unmark it)"],
+          ["L", "Baseline: learn what is normal here, use one, turn it off"],
+          ["A", "The alert log. O: options (alert categories, sound, your own rules)"],
+          ["P", "Pause or resume scanning. E: save everything heard to a CSV file"]]),
+    ]),
+    ("BASELINE", [
+        ("ol", ["Press L, then Learn what's normal here, and give it a name such as Home. Leave Sentry Scanner running a few minutes while your usual devices are on.",
+                "Press L again and choose Stop learning. It saves the devices with fixed addresses and switches itself on.",
+                "From then on, anything that was not there is marked NEW. N shows only those. Devices with random addresses (most phones) are left out, because their address changes all the time."]),
+    ]),
+    ("ALERTS", [
+        ("ul", ["A tracker (AirTag, Find Hub tag and the shared tracker format) that is away from its owner. One alert per tracker every 30 minutes.",
+                "A drone broadcasting Remote ID, with its ID, height and speed when it sends them. A drone declaring an emergency is flagged.",
+                "A device in any other category you switch on under O > Alert categories (emergency vehicles and hacking tools are on to start with).",
+                "Alerts beep once (switch that off under O) and the newest one shows in a bar above the list. A, the alert log, keeps the last 300.",
+                "Devices you marked as yours never alert."]),
+    ]),
+    ("WHAT IT CAN'T DO", [
+        ("ul", ["A normal Wi-Fi card only sees access points (routers, hotspots, cameras that make their own network). It cannot see phones and other Wi-Fi clients without a special monitor-mode adapter.",
+                "It sits still, so it cannot tell you that something is following you. It tells you what is new where you are.",
+                "Categories and vendor names are best guesses from what a device broadcasts. Routers, cameras and vehicles can share names, and gear can be switched off. The tracker decoding is a best guess too: check it against your own tag.",
+                "It needs Bluetooth turned on and the python3-bleak package for Bluetooth, and NetworkManager (nmcli) for Wi-Fi. It scans while the Bluetooth radio connection is idle; scanning while a Bluetooth radio is connected may disturb that connection."]),
+    ]),
+    ("YOUR OWN RULES", [
+        ("p", "O > Add my own rule: give it a name, a category, and one condition (a name that contains some text, a vendor, an address starting with some hex digits, a Bluetooth company ID or service). "
+              "Your rules are checked before the built-in ones. They are kept in ~/.config/gobag/sentry.json together with your baselines and the devices you marked."),
+    ]),
+    ("PLEASE USE IT RESPONSIBLY", [
+        ("p", "Sentry Scanner is for awareness of your own surroundings and your own safety. Don't use it to follow, monitor or harass anyone. "
+              "If you think a tracker is following you and you feel unsafe, go somewhere public and contact the police."),
+    ]),
+]
+
+
+class SentryScreens:
+    def sentry_screen(self):
+        """AIR & MAPS > Sentry Scanner: what is broadcasting around you, sorted by type, with tracker and drone alerts."""
+        scr = self.scr
+        SM, why = sentry_module()
+        if not SM:
+            self._view_text("SENTRY SCANNER", why)
+            return
+        sc = SM.Sentry()
+        sc.start()
+        scr.timeout(400)
+        V = {"cat": None, "radio": None, "sort": "category", "text": "", "only_new": False, "sel": 0, "top": 0, "selkey": None,
+             "snap": [], "snap_t": 0.0, "msg": "", "msg_t": 0.0}
+        SORTS = ["category", "signal", "newest", "name"]
+        SORT_NAMES = {"signal": "strongest first", "newest": "newest first", "name": "by name", "category": "by category"}
+
+        def say(m):
+            V["msg"], V["msg_t"] = m, time.time()
+
+        def refresh_now():
+            V["snap_t"] = 0.0
+
+        def detail(d):
+            now = time.time()
+            L = [d.label(), ""]
+            L.append("Radio        %s" % ("Bluetooth LE" if d.kind == "ble" else "Wi-Fi network"))
+            L.append("Address      %s  (%s)" % (d.addr, "random / private, changes often" if d.random_mac else "fixed"))
+            L.append("Vendor       %s" % (d.vendor or "unknown"))
+            L.append("Category     %s" % (", ".join(d.cats) or "Unknown (no rule matched)"))
+            if d.sigs:
+                L.append("Matched      %s" % "; ".join(d.sigs))
+            L.append("Signal       %d dBm now, %d dBm strongest" % (d.rssi, d.best))
+            L.append("Heard        %d times. First %s ago, last %s ago" % (d.count, sentry_age(now - d.first), sentry_age(now - d.last)))
+            if d.detail:
+                L.append("Details      %s" % d.detail)
+            if d.company >= 0:
+                L.append("BLE company  0x%04X%s" % (d.company, (", data type 0x%02X" % d.company_type) if d.company_type >= 0 else ""))
+            if d.tags:
+                L.append("Hints        %s" % " ".join(sorted(d.tags)))
+            if d.mine:
+                L.append("Marked as yours: it never alerts.")
+            if d.new:
+                L.append("NEW: it is not in your baseline.")
+            for k_, v_ in d.readings.items():
+                L.append("%-12s %s" % (k_.title(), v_))
+            if d.rid:
+                r = d.rid
+                L += ["", SM.rid_summary(r)]
+                L.append("Drone ID     %s (%s)" % (r.get("uas_id") or "not sent yet", SM.RID_TYPES[r["ua_type"]] if 0 <= r.get("ua_type", -1) < len(SM.RID_TYPES) else "unknown type"))
+                if r.get("status", -1) >= 0:
+                    L.append("Status       %s" % SM.RID_STATUS[r["status"]] if r["status"] < len(SM.RID_STATUS) else "Status       unknown")
+                if r.get("lat") is not None:
+                    L.append("Position     %.5f, %.5f" % (r["lat"], r["lon"]))
+                if r.get("height") is not None:
+                    L.append("Height       %d ft (%d m) above takeoff" % (round(r["height"] * 3.28084), round(r["height"])))
+                if r.get("speed") is not None:
+                    L.append("Speed        %d mph" % round(r["speed"] * 2.23694))
+                if r.get("dir") is not None:
+                    L.append("Heading      %d degrees" % r["dir"])
+                if r.get("op_lat") is not None:
+                    L.append("Pilot        %.5f, %.5f" % (r["op_lat"], r["op_lon"]))
+                if r.get("operator_id"):
+                    L.append("Operator ID  %s" % r["operator_id"])
+                if r.get("self_id"):
+                    L.append("Pilot's note %s" % r["self_id"])
+            sv = sorted(d.services)
+            if sv:
+                L += ["", "Bluetooth services:"] + ["  " + s_ for s_ in sv[:12]] + (["  ..."] if len(sv) > 12 else [])
+            return "\n".join(L)
+
+        def pick_category():
+            cc = sc.category_counts()
+            names = [None] + [c for c in SM.display_order() + [SM.UNKNOWN] if cc.get(c)]
+            opts = ["All categories"] + ["%s  %s (%d)" % (SM.CODES.get(c, "???"), c, cc[c]) for c in names[1:]]
+            i = self._menu("SHOW WHICH CATEGORY?", opts, names.index(V["cat"]) if V["cat"] in names else 0,
+                           "Categories with nothing heard yet are not listed.")
+            if i is not None:
+                V["cat"] = names[i]
+                V["sel"] = V["top"] = 0
+                V["selkey"] = None
+                refresh_now()
+
+        def baseline_menu():
+            names = sorted(sc.cfg["baselines"])
+            opts, acts = [], []
+            if sc.learning:
+                opts.append("Stop learning '%s' and save it" % sc.learning)
+                acts.append(("stop", None))
+            else:
+                opts.append("Learn what's normal here (starts a new baseline)")
+                acts.append(("learn", None))
+            for n in names:
+                tag = "  [ON]" if sc.cfg.get("active") == n else ""
+                opts.append("Use '%s' (%d devices)%s" % (n, len(sc.cfg["baselines"][n].get("keys", [])), tag))
+                acts.append(("use", n))
+            if sc.cfg.get("active"):
+                opts.append("Turn the baseline off (nothing is marked NEW)")
+                acts.append(("off", None))
+            if names:
+                opts.append("Delete a baseline...")
+                acts.append(("del", None))
+            i = self._menu("BASELINE: WHAT IS NORMAL HERE", opts, 0,
+                           "While learning, every fixed-address device heard is added. Random addresses are left out.")
+            if i is None:
+                return
+            kind, arg = acts[i]
+            if kind == "learn":
+                n = self._ask("Name this place (for example Home)", "Home", 20)
+                if n:
+                    sc.start_learning(n)
+                    say("Learning '%s'. Leave it running a few minutes, then press L and choose Stop learning." % n)
+            elif kind == "stop":
+                n = sc.learning
+                sc.stop_learning()
+                say("Saved '%s' (%d devices) and switched it on. Anything else is marked NEW." % (n, len(sc.cfg["baselines"].get(n, {}).get("keys", []))))
+            elif kind == "use":
+                sc.set_active(arg)
+                say("Using the '%s' baseline." % arg)
+            elif kind == "off":
+                sc.set_active(None)
+                V["only_new"] = False
+                say("Baseline off.")
+            elif kind == "del":
+                j = self._menu("DELETE WHICH BASELINE?", names, 0)
+                if j is not None:
+                    sc.delete_baseline(names[j])
+                    say("Deleted '%s'." % names[j])
+            refresh_now()
+
+        def alert_cats_menu():
+            sel = 0
+            order = SM.display_order()
+            while True:
+                on = set(sc.cfg.get("alert_cats") or [])
+                opts = ["[%s] %s" % ("x" if c in on else " ", c) for c in order] + ["Done"]
+                i = self._menu("ALERT ON WHICH CATEGORIES?", opts, sel, "Enter switches one on or off. Trackers alert only when away from their owner.")
+                if i is None or i >= len(order):
+                    break
+                sel = i
+                c = order[i]
+                on = set(sc.cfg.get("alert_cats") or [])
+                on.symmetric_difference_update({c})
+                sc.cfg["alert_cats"] = [x for x in order if x in on]
+                sc.save_config()
+
+        def add_rule():
+            nm = self._ask("What is it? (the rule's name)", "", 40)
+            if not nm:
+                return
+            ci = self._menu("WHICH CATEGORY?", SM.CATEGORIES, 0)
+            if ci is None:
+                return
+            ri = self._menu("WHICH RADIO?", ["Both", "Bluetooth only", "Wi-Fi only"], 0)
+            if ri is None:
+                return
+            ki = self._menu("MATCH ON...", [k for k, _p in SM.KIND_PREFIX], 2,
+                            "Address: hex digits such as AA:BB:CC. BLE company: hex such as 004C or 004C:12. Service: hex such as FD5A.")
+            if ki is None:
+                return
+            val = self._ask("%s..." % SM.KIND_PREFIX[ki][0], "", 40)
+            if not val:
+                return
+            rule = SM.make_rule(nm, SM.CATEGORIES[ci], ["any", "ble", "wifi"][ri], ki, val)
+            if not rule:
+                say("That rule didn't make sense (check the value).")
+                return
+            sc.cfg["rules"] = (sc.cfg.get("rules") or []) + [rule]
+            sc.rules.set_custom(sc.cfg["rules"])
+            sc.save_config()
+            say("Rule added: %s." % nm)
+            refresh_now()
+
+        def del_rule():
+            rules = sc.cfg.get("rules") or []
+            if not rules:
+                say("You have no rules of your own yet.")
+                return
+            i = self._menu("DELETE WHICH OF YOUR RULES?", ["%s  (%s)" % (r["name"], r["match"][0]) for r in rules], 0)
+            if i is not None:
+                nm = rules.pop(i)["name"]
+                sc.cfg["rules"] = rules
+                sc.rules.set_custom(rules)
+                sc.save_config()
+                say("Deleted rule: %s." % nm)
+                refresh_now()
+
+        def options_menu():
+            opts = ["Alert categories...", "Sound on alerts: %s (Enter switches)" % ("ON" if sc.cfg.get("beep", True) else "OFF"),
+                    "Add my own rule...", "Delete one of my rules..."]
+            i = self._menu("SENTRY SCANNER OPTIONS", opts, 0)
+            if i == 0:
+                alert_cats_menu()
+            elif i == 1:
+                sc.cfg["beep"] = not sc.cfg.get("beep", True)
+                sc.save_config()
+                say("Sound %s." % ("on" if sc.cfg["beep"] else "off"))
+            elif i == 2:
+                add_rule()
+            elif i == 3:
+                del_rule()
+
+        def alert_log():
+            if not sc.alerts:
+                self._view_text("ALERT LOG", "Nothing yet. Alerts for trackers, drones and your chosen categories appear here.")
+                return
+            lines = []
+            for a in reversed(sc.alerts):
+                lines.append("%s  %s  %s" % (time.strftime("%H:%M:%S", time.localtime(a["t"])), "!!!" if a["level"] >= 3 else "!! " if a["level"] == 2 else "!  ", a["text"]))
+            self._view_text("ALERT LOG (newest first)", "\n".join(lines), "[Up Down] scroll   [Esc] back")
+
+        try:
+            while True:
+                now = time.time()
+                if now - V["snap_t"] > 1.5:
+                    V["snap"] = sc.snapshot(V["cat"], V["radio"], V["text"], V["sort"], V["only_new"], now)
+                    V["snap_t"] = now
+                    if V["selkey"]:
+                        for i_, d_ in enumerate(V["snap"]):
+                            if d_.key == V["selkey"]:
+                                V["sel"] = i_
+                                break
+                    V["sel"] = max(0, min(V["sel"], len(V["snap"]) - 1))
+                snap = V["snap"]
+                if sc.new_alerts:
+                    if sc.cfg.get("beep", True):
+                        try:
+                            curses.beep()
+                        except curses.error:
+                            pass
+                    sc.new_alerts = 0
+                self.begin_frame()
+                h, w = scr.getmaxyx()
+                self.frame(h, w, self.cp(12) | curses.A_BOLD)
+                t = " SENTRY SCANNER "
+                self.put(1, max(1, (w - len(t)) // 2), t, self.cp(13) | curses.A_BOLD)
+                nb, nw_ = sc.counts()
+                notes = "  ".join(n_ for n_ in (("Bluetooth: " + sc.ble_note) if sc.ble_note else "", ("Wi-Fi: " + sc.wifi_note) if sc.wifi_note else "") if n_)
+                self.put(3, 2, ("Heard: %d Bluetooth, %d Wi-Fi.  %s" % (nb, nw_, notes))[: w - 4], self.cp(9) | curses.A_BOLD if not notes else self.cp(17) | curses.A_BOLD)
+                act = sc.cfg.get("active")
+                newn = len(sc.new_keys()) if act else 0
+                parts = ["Showing: %s" % (V["cat"] or "all categories"), {None: "both radios", "ble": "Bluetooth only", "wifi": "Wi-Fi only"}[V["radio"]],
+                         SORT_NAMES[V["sort"]]]
+                if V["text"]:
+                    parts.append("find '%s'" % V["text"])
+                if V["only_new"]:
+                    parts.append("NEW only")
+                if sc.learning:
+                    parts.append("LEARNING '%s'" % sc.learning)
+                elif act:
+                    parts.append("baseline '%s': %d NEW" % (act, newn))
+                if sc.paused:
+                    parts.append("PAUSED")
+                self.put(4, 2, "  ·  ".join(parts)[: w - 4], self.cp(10) | curses.A_BOLD)
+                latest = sc.alerts[-1] if sc.alerts else None
+                if V["msg"] and now - V["msg_t"] < 10:
+                    self.put(5, 2, V["msg"][: w - 4], self.cp(13) | curses.A_BOLD)
+                elif latest and now - latest["t"] < 90:
+                    self.put(5, 2, (" ALERT: " + latest["text"] + " ")[: w - 4], self.cp(17) | curses.A_BOLD | curses.A_REVERSE)
+                nwid = max(12, min(32, (w - 34) // 3))
+                self.put(6, 2, ("%-4s %-3s %s %4s %4s  %-*s  %s" % ("", "CAT", "R", "dBm", "age", nwid, "NAME", "MATCHED / VENDOR"))[: w - 4], self.cp(6) | curses.A_BOLD)
+                rows = max(1, h - 5 - 7)
+                disp = []                                       # screen rows: section headers (grouped view) and devices
+                if V["sort"] == "category":
+                    secs, last = {}, None
+                    for d_ in snap:
+                        s_ = "My devices" if d_.mine else d_.category()
+                        secs[s_] = secs.get(s_, 0) + 1
+                    for j_, d_ in enumerate(snap):
+                        s_ = "My devices" if d_.mine else d_.category()
+                        if s_ != last:
+                            disp.append(("H", "%s (%d)" % (s_, secs[s_]), s_))
+                            last = s_
+                        disp.append(("D", j_))
+                else:
+                    disp = [("D", j_) for j_ in range(len(snap))]
+                selrow = next((i_ for i_, e_ in enumerate(disp) if e_[0] == "D" and e_[1] == V["sel"]), 0)
+                if selrow < V["top"]:
+                    V["top"] = selrow
+                if selrow >= V["top"] + rows:
+                    V["top"] = selrow - rows + 1
+                if V["top"] > selrow - 1 >= 0 and disp[selrow - 1][0] == "H":
+                    V["top"] = selrow - 1                       # keep the section name above the first device
+                V["top"] = max(0, min(V["top"], max(0, len(disp) - rows)))
+                acats = set(sc.cfg.get("alert_cats") or [])
+                if not snap:
+                    self.put(7, 3, "Nothing to show yet. The first Wi-Fi scan takes a few seconds, Bluetooth devices appear as they broadcast.", self.cp(10))
+                for i_, ent_ in enumerate(disp[V["top"]: V["top"] + rows]):
+                    if ent_[0] == "H":
+                        hot_ = ent_[2] in acats and ent_[2] != "Trackers" or ent_[2] == "Trackers" and "Trackers" in acats
+                        self.put(7 + i_, 2, ("-- %s " % ent_[1]).ljust(w - 4, "-")[: w - 4], (self.cp(17) if hot_ else self.cp(6)) | curses.A_BOLD)
+                        continue
+                    d = snap[ent_[1]]
+                    flag = "NEW" if d.new else "MINE" if d.mine else ""
+                    extra = SM.rid_summary(d.rid) if d.rid else ((d.sigs[0] + ("  ·  " + d.vendor if d.vendor else "")) if d.sigs else d.vendor)
+                    line = "%-4s %-3s %s %4d %4s  %-*s  %s" % (flag, SM.CODES.get(d.category(), "???"), "B" if d.kind == "ble" else "W", d.rssi,
+                                                              sentry_age(now - d.last), nwid, d.label()[:nwid], extra)
+                    chosen = ent_[1] == V["sel"]
+                    if chosen:
+                        attr = self.cp(13) | curses.A_BOLD | curses.A_REVERSE
+                    elif not d.mine and (set(d.cats) & acats) and (d.cats != ["Trackers"] or any(x in d.tags for x in SM.TRACKER_AWAY_TAGS)):
+                        attr = self.cp(17) | curses.A_BOLD
+                    elif d.new:
+                        attr = self.cp(9) | curses.A_BOLD
+                    elif d.mine or now - d.last > 60:
+                        attr = self.cp(10)
+                    else:
+                        attr = self.cp(11)
+                    self.put(7 + i_, 2, line.ljust(w - 4)[: w - 4], attr)
+                if snap:
+                    d = snap[V["sel"]]
+                    self.put(h - 4, 2, ("%s  ·  %s  ·  %s  ·  best %d dBm  ·  heard %d times" % (d.addr, ", ".join(d.cats) or "Unknown", d.vendor or "vendor unknown", d.best, d.count))[: w - 4], self.cp(10) | curses.A_BOLD)
+                    V["selkey"] = d.key
+                k1 = "[Enter] details  [C]ategory  [R]adio  [S]ort  [/] find  [N]ew only  [M]ine  [L] baseline  [A]lerts  [O]ptions  [P]ause  [E]xport"
+                self.put(h - 3, max(1, (w - len(k1)) // 2), k1[: w - 2], self.cp(10))
+                self.screen_footer("[H] help")
+                scr.refresh()
+                ch = scr.getch()
+                if ch == -1:
+                    continue
+                if self.screen_nav(ch):
+                    break
+                c = chr(ch).lower() if 0 < ch < 256 else ""
+                if ch == curses.KEY_DOWN and snap:
+                    V["sel"] = min(len(snap) - 1, V["sel"] + 1)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_UP and snap:
+                    V["sel"] = max(0, V["sel"] - 1)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_NPAGE and snap:
+                    V["sel"] = min(len(snap) - 1, V["sel"] + rows)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_PPAGE and snap:
+                    V["sel"] = max(0, V["sel"] - rows)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_HOME and snap:
+                    V["sel"] = 0
+                    V["selkey"] = snap[0].key
+                elif ch == curses.KEY_END and snap:
+                    V["sel"] = len(snap) - 1
+                    V["selkey"] = snap[-1].key
+                elif ch in (10, 13, curses.KEY_ENTER) and snap:
+                    self._view_text("DEVICE DETAILS", detail(snap[V["sel"]]), "[Up Down] scroll   [Esc] back")
+                    scr.timeout(400)
+                elif c == "c":
+                    pick_category()
+                    scr.timeout(400)
+                elif c == "r":
+                    V["radio"] = {None: "ble", "ble": "wifi", "wifi": None}[V["radio"]]
+                    V["sel"] = V["top"] = 0
+                    V["selkey"] = None
+                    refresh_now()
+                elif c == "s":
+                    V["sort"] = SORTS[(SORTS.index(V["sort"]) + 1) % len(SORTS)]
+                    refresh_now()
+                elif c == "/":
+                    v = self._ask("Find (name, vendor, address or category; empty clears)", V["text"], 30)
+                    if v is not None:
+                        V["text"] = v
+                        V["sel"] = V["top"] = 0
+                        V["selkey"] = None
+                        refresh_now()
+                    scr.timeout(400)
+                elif c == "n":
+                    if not sc.cfg.get("active"):
+                        say("No baseline is on yet. Press L to learn what's normal here.")
+                    else:
+                        V["only_new"] = not V["only_new"]
+                        V["sel"] = V["top"] = 0
+                        V["selkey"] = None
+                        refresh_now()
+                elif c == "m" and snap:
+                    d = snap[V["sel"]]
+                    say(("%s is marked as yours: it never alerts." if sc.toggle_mine(d.key) else "%s is no longer marked as yours.") % d.label())
+                    refresh_now()
+                elif c == "l":
+                    baseline_menu()
+                    scr.timeout(400)
+                elif c == "a":
+                    alert_log()
+                    scr.timeout(400)
+                elif c == "o":
+                    options_menu()
+                    scr.timeout(400)
+                elif c == "p":
+                    sc.set_paused(not sc.paused)
+                    say("Scanning paused." if sc.paused else "Scanning again.")
+                elif c == "e":
+                    try:
+                        say("Saved %d devices to %s" % (len(sc.devs), sc.export_csv().replace(HOME, "~")))
+                    except OSError as ex:
+                        say("Couldn't save: %s" % ex)
+                elif c == "h":
+                    self.doc_view("SENTRY SCANNER HELP", lambda wd: [(t_, cheat_section(b_, wd)) for t_, b_ in SENTRY_HELP])
+                    scr.timeout(400)
+                    self.repaint = True
+        finally:
+            sc.stop()
+
+
+class App(SentryScreens, RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
     def __init__(self, scr):
         self.scr, self.msg, self.msg_t, self.confirm = scr, "", 0, None
         st = settings()
@@ -22381,7 +23485,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
         net = self.watch.net or {}
         return {"adsb": self.watch.adsb, "tak": self.watch.tak, "wx": self.wx.on, "saver": self.saver_on, "crt": self.crt,
                 "pat": self.watch.pat, "wifi": bool(net.get("radio")), "hotspot": bool(net.get("ap")),
-                "library": self.watch.kiwix, "updcheck": settings().get("upd_auto", True)}.get(tg, False)
+                "library": self.watch.kiwix, "updcheck": settings().get("upd_auto", True), "units": metric()}.get(tg, False)
 
     def put(self, y, x, text, attr=0):
         h, w = self.scr.getmaxyx()
@@ -22804,7 +23908,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
         else:
             L.append(("GPS   NO FIX  ·  %d/%d sats" % (g["used"], g["seen"]), 2))
         if lat is not None:
-            L.append(("GRID  %s   (%s)" % (grid(lat, lon), src), 0))
+            L.append(("GRID  %s   (%s)" % (grid(lat, lon), src.replace("set by hand", "by hand")), 0))
             si = sun_info(lat, lon)
             if si:
                 L.append(("SUN   ↑%s   ↓%s" % (si[0], si[1]), 0))
@@ -22838,7 +23942,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
     def p_system(self, inner):
         w = self.watch
         bw = max(5, min(10, inner - 16))
-        L = [("CPU   %s %3d%%%s" % (bar(w.cpu / 100.0, bw), w.cpu, "  %d°F" % round(w.temp * 9 / 5 + 32) if w.temp else ""), 2 if (w.temp or 0) >= 85 else 0)]
+        L = [("CPU   %s %3d%%%s" % (bar(w.cpu / 100.0, bw), w.cpu, "  " + temp_t(w.temp * 9 / 5 + 32) if w.temp else ""), 2 if (w.temp or 0) >= 85 else 0)]
         try:
             mi = {l.split(":")[0]: int(l.split()[1]) for l in open("/proc/meminfo")}
             used = 1 - mi["MemAvailable"] / mi["MemTotal"]
@@ -23021,11 +24125,18 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
             self.put(h - 3, max(1, (w - len(hn)) // 2), hn[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
         elif self.msg and time.time() - self.msg_t < 6:
             self.put(h - 3, max(1, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
-        elif radio_nag_visible():
-            nag = " Your radio is not set up yet. Open RADIO > Radio Connection (R then 7) to get APRS and Packet working.   [X] hide this note "
-            if len(nag) > w - 2:
-                nag = " Radio not set up: RADIO > Radio Connection.  [X] hide "
-            self.put(h - 3, max(1, (w - len(nag)) // 2), nag[: w - 2], self.cp(17) | curses.A_BOLD | curses.A_REVERSE)
+        else:
+            inote = item_note(self.entries[self.sel]) if self.sel is not None else None
+            if inote:
+                inote = " " + inote + " "
+                if len(inote) > w - 2:
+                    inote = inote[: w - 7].rstrip() + "... "
+                self.put(h - 3, max(1, (w - len(inote)) // 2), inote[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
+            if radio_nag_visible() and not (inote and ban):
+                nag = " Your radio is not set up yet. Open RADIO > Radio Connection (R then 7) to get APRS and Packet working.   [X] hide this note "
+                if len(nag) > w - 2:
+                    nag = " Radio not set up: RADIO > Radio Connection.  [X] hide "
+                self.put(h - 4 if inote else h - 3, max(1, (w - len(nag)) // 2), nag[: w - 2], self.cp(17) | curses.A_BOLD | curses.A_REVERSE)
         if self.tabs:
             help_ = "Letter = section, number = item (R then 1 = APRS Mode)   ↑↓←→ + ENTER   Tab = next tab   M = minimize   W = browser   ? = What's New   Q = exit"
         else:
@@ -23502,7 +24613,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
               "log": self.log_screen, "cheat": self.cheat_screen, "map": self.contact_map, "winlink": self.winlink_screen,
               "scan": self.scan_screen, "family": self.family_screen, "power": self.power_screen, "bands": self.privileges_screen,
               "about": self.about_screen, "packets": self.packet_screen, "rptr": self.repeater_screen, "radiosetup": self.radiosetup_screen, "backupcfg": self.backupcfg_screen, "trip": self.trip_screen, "radioprog": self.radioprog_screen,
-              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
+              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "btaudio": self.btaudio_screen, "sentry": self.sentry_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
         if self.tabs:
             cmd = "%s %s --screen %s" % (shlex.quote(sys.executable), shlex.quote(os.path.abspath(__file__)), e["a"])
             r = open_tab(e["tab"], cmd, own=True)
@@ -23962,6 +25073,13 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
                     self.say("Auto lock " + ("ON - locks after 5 idle minutes" if self.saver_on else "OFF"))
                 elif a == "setup":
                     self.setup_wizard(False)
+                elif a == "mypos":
+                    self.set_position()
+                    self.repaint = True
+                elif a == "units":
+                    set_metric(not metric())
+                    self.in_thread(write_repeater_geojson)                      # the Offline Map in the browser follows it too
+                    self.say("Showing " + ("kilometers, km/h and °C" if metric() else "miles, mph and °F"))
                 elif a == "progupdate":
                     self.say("Checking GitHub for a newer Go Bag Command...")
                     self.in_thread(lambda: self.update_check(True))
@@ -24128,7 +25246,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
                             if not self.activate(i):
                                 return
                             break
-                elif c in ("u", "c") and any(self.entries[i]["hot"] == c.upper() for i in self.items):     # U = update, C = daily update check
+                elif c in ("u", "c", "k") and any(self.entries[i]["hot"] == c.upper() for i in self.items):     # U = update, C = daily update check, K = metric
                     i = next(i for i in self.items if self.entries[i]["hot"] == c.upper())
                     self.sel = i
                     if not self.activate(i):
@@ -24216,6 +25334,8 @@ APP_INFO = {   # what each screen is, in one line (shown under its name)
     "cw_screen": ("Decode Morse code off the air into plain English and send replies", None),
     "btradio_screen": ("How this computer talks to your radio by cable", None),
     "btsetup_screen": ("Choose and connect your Bluetooth radio once; everything shares it", None),
+    "btaudio_screen": ("Use your Bluetooth radio's own audio for CW Station: no cable, no VOX", None),
+    "sentry_screen": ("See the Wi-Fi and Bluetooth devices around you, sorted by type, with tracker and drone alerts", None),
     "pterm_screen": ("Talk to other packet stations through Direwolf", None),
     "aprsmsg_screen": ("Send and read APRS text messages", None),
     "fieldday_screen": ("Field Day rules and quick reference", None),
@@ -24232,7 +25352,7 @@ def _title_screens():
     titles = {"gps_screen": "GPS Status", "log_screen": "Logbook", "cheat_screen": "Digital Modes Info", "howto_screen": "Instructions", "lingo_screen": "Q Codes & Lingo", "satstn_screen": "Satellite Station",
               "contact_map": "Contact Map", "winlink_screen": "Winlink Mail", "scan_screen": "SDR Receiver",
               "family_screen": "Family Emergency Plan", "power_screen": "Battery & Solar Calc",
-              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection (Cable)", "btsetup_screen": "Bluetooth Radio Setup",
+              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection (Cable)", "btsetup_screen": "Bluetooth Radio Setup", "btaudio_screen": "Bluetooth Radio Audio", "sentry_screen": "Sentry Scanner",
               "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner", "radioprog_screen": "Bluetooth Radio Programmer",
               "battery_screen": "Battery Monitor", "remote_screen": "Remote Access", "ft8_screen": "FT8 / FT4 Station", "kb_screen": "PSK31 / RTTY Station", "wspr_screen": "WSPR Receiver",
               "aprsmsg_screen": "APRS Messages", "fieldday_screen": "Field Day Info", "sats_screen": "Satellite Passes",
@@ -24294,7 +25414,7 @@ def main(scr):
          "gps": app.gps_screen, "log": app.log_screen, "cheat": app.cheat_screen, "map": app.contact_map,
          "winlink": app.winlink_screen, "scan": app.scan_screen, "family": app.family_screen, "power": app.power_screen,
          "bands": app.privileges_screen, "about": app.about_screen, "packets": app.packet_screen, "rptr": app.repeater_screen, "radiosetup": app.radiosetup_screen, "backupcfg": app.backupcfg_screen, "trip": app.trip_screen, "radioprog": app.radioprog_screen,
-         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
+         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "btaudio": app.btaudio_screen, "sentry": app.sentry_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
         return
     if PUBLIC and not settings().get("setup_done"):
         app.setup_wizard(True)
@@ -24315,6 +25435,8 @@ if __name__ == "__main__":
         sys.exit(run_lock("--boot" in sys.argv))
     if "--bt-hub" in sys.argv:
         sys.exit(hub_main())
+    if "--bt-audio" in sys.argv:
+        sys.exit(audio_main())
     if "--bt-tnc" in sys.argv:
         i = sys.argv.index("--bt-tnc")
         sys.exit(bt_tab_main(sys.argv[i + 1] if i + 1 < len(sys.argv) else "aprs"))
@@ -25624,6 +26746,10 @@ def scan(seconds: float = 6.0) -> List[tuple]:
     return sorted(out, key=lambda x: (not x[2], x[0]))
 
 
+class NoRadioService(RadioError):
+    """Connected, but the device offers nothing this program can use."""
+
+
 class BleLink(Transport, Port):
     """
     One radio over BLE. connect() works out which kind it is:
@@ -25651,7 +26777,11 @@ class BleLink(Transport, Port):
 
     # ---------------------------------------------------------------- connect
 
-    def connect(self, address: str, name: str = "") -> Session:
+    def connect(self, address: str, name: str = "", accept: tuple = ()) -> Optional[Session]:
+        """
+        accept: service UUIDs the caller can use by itself (a KISS TNC). A device with one of those and no Benshi service
+        stays connected and returns None: it has no radio commands, so there is no Session.
+        """
         from bleak import BleakClient
         self.name = name
 
@@ -25668,6 +26798,8 @@ class BleLink(Transport, Port):
                 self.write_response = "write" in ch.properties
                 await self.client.start_notify(BENSHI_INDICATE, self._on_benshi)
                 return "benshi"
+            if any(svcs.get_service(u) for u in accept):
+                return "other"
             for nu, wu in SERIAL_PAIRS:
                 n, w = svcs.get_characteristic(nu), svcs.get_characteristic(wu)
                 if n and w and {"notify", "indicate"} & set(n.properties) and \
@@ -25682,7 +26814,9 @@ class BleLink(Transport, Port):
         kind = self._run(go(), 40.0)
         if kind is None:
             self.close()
-            raise RadioError("this device isn't a radio this knows (no radio or serial service)")
+            raise NoRadioService("this device isn't a radio this knows (no radio, KISS or serial service)")
+        if kind == "other":
+            return None
         self.chunk = max(20, (getattr(self.client, "mtu_size", 23) or 23) - 3)
         if kind == "serial":
             self.mini = MiniRadio(self, name)
@@ -25833,6 +26967,1770 @@ def main(argv=None):
 if __name__ == "__main__":
     main()
 RBEOF
+cat > "$DIR/radio_audio.py" <<'RAEOF'
+"""Radio audio over Bluetooth for the BTECH UV-Pro family (UV-Pro, UV-50Pro, GMRS-Pro, Radioddity GA-5WB, Vero VR-N76).
+
+Part of Go Bag Command. The radio has its own audio channel next to the command and KISS ones: an RFCOMM link that carries
+SBC audio both ways (32 kHz mono, 16 blocks, 8 subbands, loudness allocation, bitpool 18) in 0x7e-framed packets. Sending
+audio keys the radio and an END frame unkeys it, so no VOX and no cable are needed.
+
+The codec and framing are a Python port of PocketHF's Sbc.java (GPL-3.0, by the same author), which is a fixed-point port of
+HTCommander's radio_audio_codec.cpp (Copyright 2026 Ylian Saint-Hilaire, Apache-2.0, github.com/Ylianst/HTCommander) with the
+framing documented by benlink (Kyle Husmann, Apache-2.0). The output was checked byte for byte against the Java version.
+
+Python standard library only. The two virtual sound devices need pactl, pacat and parec (the pulseaudio-utils package;
+PipeWire provides them too).
+"""
+import array
+import json
+import os
+import re
+import select
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+# ---- codec tables (from HTCommander's radio_audio_codec_tables.h) ----
+ENC_WINDOW8 = [ [0, 185, 2228, -2228, -185, 0, 185, 2228, -2228, -185], [27, 480, 4039, -480, 30, 27, 480, 4039, -480, 30], [5, 263, 2719, -1743, -115, 5, 263, 2719, -1743, -115], [58, 502, 4764, 290, 69, 58, 502, 4764, 290, 69], [11, 343, 3197, -1280, -54, 11, 343, 3197, -1280, -54], [48, 532, 4612, 96, 65, 48, 532, 4612, 96, 65], [18, 418, 3644, -856, -6, 18, 418, 3644, -856, -6], [37, 521, 4367, -161, 53, 37, 521, 4367, -161, 53], ]
+ENC_WINDOW8B = [ [66, 424, 4815, 424, 66, 66, 424, 4815, 424, 66], [30, -480, 4039, 480, 27, 30, -480, 4039, 480, 27], [69, 290, 4764, 502, 58, 69, 290, 4764, 502, 58], [-115, -1743, 2719, 263, 5, -115, -1743, 2719, 263, 5], [65, 96, 4612, 532, 48, 65, 96, 4612, 532, 48], [-54, -1280, 3197, 343, 11, -54, -1280, 3197, 343, 11], [53, -161, 4367, 521, 37, 53, -161, 4367, 521, 37], [-6, -856, 3644, 418, 18, -6, -856, 3644, 418, 18], ]
+ENC_COSMATRIX8 = [ [5793, 6811, 7568, 8035, 4551, 3135, 1598, 8192], [-5793, -1598, 3135, 6811, -8035, -7568, -4551, 8192], [-5793, -8035, -3135, 4551, 1598, 7568, 6811, 8192], [5793, -4551, -7568, 1598, 6811, -3135, -8035, 8192], [5793, 4551, -7568, -1598, -6811, -3135, 8035, 8192], [-5793, 8035, -3135, -4551, -1598, 7568, -6811, 8192], [-5793, 1598, 3135, -6811, 8035, -7568, 4551, 8192], [5793, -6811, 7568, -8035, -4551, 3135, -1598, 8192], ]
+DEC_WINDOW8 = [ [0, -132, -371, -848, -4456, -9631, 4456, -848, 371, -132, 0, -132, -371, -848, -4456, -9631, 4456, -848, 371, -132], [-10, -138, -526, -580, -5438, -9528, 3486, -1004, 229, -117, -10, -138, -526, -580, -5438, -9528, 3486, -1004, 229, -117], [-22, -131, -685, -192, -6395, -9224, 2561, -1063, 108, -97, -22, -131, -685, -192, -6395, -9224, 2561, -1063, 108, -97], [-36, -106, -835, 322, -7287, -8734, 1711, -1042, 12, -75, -36, -106, -835, 322, -7287, -8734, 1711, -1042, 12, -75], [-54, -59, -960, 959, -8078, -8078, 959, -960, -59, -54, -54, -59, -960, 959, -8078, -8078, 959, -960, -59, -54], [-75, 12, -1042, 1711, -8734, -7287, 322, -835, -106, -36, -75, 12, -1042, 1711, -8734, -7287, 322, -835, -106, -36], [-97, 108, -1063, 2561, -9224, -6395, -192, -685, -131, -22, -97, 108, -1063, 2561, -9224, -6395, -192, -685, -131, -22], [-117, 229, -1004, 3486, -9528, -5438, -580, -526, -138, -10, -117, 229, -1004, 3486, -9528, -5438, -580, -526, -138, -10], ]
+CRC8 = [ 0x00, 0x1d, 0x3a, 0x27, 0x74, 0x69, 0x4e, 0x53, 0xe8, 0xf5, 0xd2, 0xcf, 0x9c, 0x81, 0xa6, 0xbb, 0xcd, 0xd0, 0xf7, 0xea, 0xb9, 0xa4, 0x83, 0x9e, 0x25, 0x38, 0x1f, 0x02, 0x51, 0x4c, 0x6b, 0x76, 0x87, 0x9a, 0xbd, 0xa0, 0xf3, 0xee, 0xc9, 0xd4, 0x6f, 0x72, 0x55, 0x48, 0x1b, 0x06, 0x21, 0x3c, 0x4a, 0x57, 0x70, 0x6d, 0x3e, 0x23, 0x04, 0x19, 0xa2, 0xbf, 0x98, 0x85, 0xd6, 0xcb, 0xec, 0xf1, 0x13, 0x0e, 0x29, 0x34, 0x67, 0x7a, 0x5d, 0x40, 0xfb, 0xe6, 0xc1, 0xdc, 0x8f, 0x92, 0xb5, 0xa8, 0xde, 0xc3, 0xe4, 0xf9, 0xaa, 0xb7, 0x90, 0x8d, 0x36, 0x2b, 0x0c, 0x11, 0x42, 0x5f, 0x78, 0x65, 0x94, 0x89, 0xae, 0xb3, 0xe0, 0xfd, 0xda, 0xc7, 0x7c, 0x61, 0x46, 0x5b, 0x08, 0x15, 0x32, 0x2f, 0x59, 0x44, 0x63, 0x7e, 0x2d, 0x30, 0x17, 0x0a, 0xb1, 0xac, 0x8b, 0x96, 0xc5, 0xd8, 0xff, 0xe2, 0x26, 0x3b, 0x1c, 0x01, 0x52, 0x4f, 0x68, 0x75, 0xce, 0xd3, 0xf4, 0xe9, 0xba, 0xa7, 0x80, 0x9d, 0xeb, 0xf6, 0xd1, 0xcc, 0x9f, 0x82, 0xa5, 0xb8, 0x03, 0x1e, 0x39, 0x24, 0x77, 0x6a, 0x4d, 0x50, 0xa1, 0xbc, 0x9b, 0x86, 0xd5, 0xc8, 0xef, 0xf2, 0x49, 0x54, 0x73, 0x6e, 0x3d, 0x20, 0x07, 0x1a, 0x6c, 0x71, 0x56, 0x4b, 0x18, 0x05, 0x22, 0x3f, 0x84, 0x99, 0xbe, 0xa3, 0xf0, 0xed, 0xca, 0xd7, 0x35, 0x28, 0x0f, 0x12, 0x41, 0x5c, 0x7b, 0x66, 0xdd, 0xc0, 0xe7, 0xfa, 0xa9, 0xb4, 0x93, 0x8e, 0xf8, 0xe5, 0xc2, 0xdf, 0x8c, 0x91, 0xb6, 0xab, 0x10, 0x0d, 0x2a, 0x37, 0x64, 0x79, 0x5e, 0x43, 0xb2, 0xaf, 0x88, 0x95, 0xc6, 0xdb, 0xfc, 0xe1, 0x5a, 0x47, 0x60, 0x7d, 0x2e, 0x33, 0x14, 0x09, 0x7f, 0x62, 0x45, 0x58, 0x0b, 0x16, 0x31, 0x2c, 0x97, 0x8a, 0xad, 0xb0, 0xe3, 0xfe, 0xd9, 0xc4 ]
+RANGESCALE = [ 0x0FFFFFFF, 0x05555556, 0x02492492, 0x01111111, 0x00842108, 0x00410410, 0x00204081, 0x00101010, 0x00080402, 0x00040100, 0x00020040, 0x00010010, 0x00008004, 0x00004001, 0x00002000, 0x00001000 ]
+COS16 = [ 8192, 8035, 7568, 6811, 5793, 4551, 3135, 1598 ]
+LOUDNESS4 = [[-1, 0, 0, 0], [-2, 0, 0, 1], [-2, 0, 0, 1], [-2, 0, 0, 1]]
+LOUDNESS8 = [[-2, 0, 0, 0, 0, 0, 0, 1], [-3, 0, 0, 0, 0, 0, 1, 2], [-4, 0, 0, 0, 0, 0, 1, 2], [-4, 0, 0, 0, 0, 0, 1, 2]]
+
+# ---- SBC codec ----
+RATE = 32000
+SAMPLES_PER_FRAME = 128          # 16 blocks x 8 subbands = 4 ms
+FRAME_BYTES = 44
+FRAMES_PER_PACKET = 6
+END = bytes([0x7e, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0x7e])   # tells the radio to stop transmitting
+
+
+def _sat(v):
+    return -32768 if v < -32768 else 32767 if v > 32767 else v
+
+
+def _wrap(v):
+    return ((v + 32768) & 0xFFFF) - 32768
+
+
+def _crc(p, o, subbands=8, channels=1):
+    n = channels * subbands * 4
+    c = CRC8[CRC8[0x0f ^ p[o + 1]] ^ p[o + 2]]
+    for i in range(4, 4 + n // 8):
+        c = CRC8[c ^ p[o + i]]
+    if n % 8:
+        c = ((c << 4) & 0xFF) ^ CRC8[(c >> 4) ^ (p[o + 4 + n // 8] >> 4)]
+    return c & 0xFF
+
+
+class _Frame:
+    __slots__ = ("frequency", "mode", "allocation", "blocks", "subbands", "bitpool")
+
+    def __init__(self):
+        self.frequency, self.mode, self.allocation, self.blocks, self.subbands, self.bitpool = 1, 0, 0, 16, 8, 18
+
+    def channels(self):
+        return 1 if self.mode == 0 else 2
+
+    def size(self):
+        return 4 + (4 * self.subbands * self.channels() + self.blocks * self.bitpool * (2 if self.mode == 1 else 1)
+                    + (self.subbands if self.mode == 3 else 0) + 7) // 8
+
+    def valid(self):
+        max_bits = 16 * self.subbands * self.blocks * self.channels() - 32 - 4 * self.subbands * self.channels() \
+            - (self.subbands if self.mode == 3 else 0)
+        return self.bitpool <= min(max_bits // (self.blocks * (2 if self.mode == 1 else 1)),
+                                   (32 if self.mode >= 2 else 16) * self.subbands)
+
+
+def _header(p, o, size):
+    if size < 4:
+        return None
+    f = _Frame()
+    b0, b1 = p[o], p[o + 1]
+    if b0 == 0xad:                       # mSBC
+        f.frequency, f.blocks, f.bitpool = 0, 15, 26
+    elif b0 == 0x9c:
+        f.frequency = b1 >> 6
+        f.blocks = (1 + ((b1 >> 4) & 3)) * 4
+        f.mode = (b1 >> 2) & 3
+        f.allocation = (b1 >> 1) & 1
+        f.subbands = (1 + (b1 & 1)) * 4
+        f.bitpool = p[o + 2]
+    else:
+        return None
+    if not f.valid() or size < f.size():
+        return None
+    if _crc(p, o, f.subbands, f.channels()) != p[o + 3]:
+        return None
+    return f
+
+
+def _allocate(f, scf, bits):
+    """Bit allocation for one channel (mono); scf and bits are lists of 8."""
+    offsets = (LOUDNESS4 if f.subbands == 4 else LOUDNESS8)[f.frequency]
+    needs = [0] * 8
+    max_need = 0
+    for sb in range(f.subbands):
+        n = scf[sb]
+        if f.allocation == 0:
+            n = n - offsets[sb] if n != 0 else -5
+            if n > 0:
+                n //= 2
+        needs[sb] = n
+        if n > max_need:
+            max_need = n
+    count = 0
+    slice_ = max_need + 1
+    bc = 0
+    while bc < f.bitpool:
+        bs = slice_
+        slice_ -= 1
+        count = bc
+        for sb in range(f.subbands):
+            n = needs[sb]
+            bc += (1 if bs <= n < bs + 15 else 0) + (1 if n == bs else 0)
+    for sb in range(f.subbands):
+        n = needs[sb] - slice_
+        bits[sb] = 0 if n < 2 else min(n, 16)
+    for sb in range(f.subbands):
+        if count >= f.bitpool:
+            break
+        b = bits[sb]
+        n = 1 if 0 < b < 16 else (2 if needs[sb] == slice_ + 1 and f.bitpool > count + 1 else 0)
+        bits[sb] += n
+        count += n
+    for sb in range(f.subbands):
+        if count >= f.bitpool:
+            break
+        if bits[sb] < 16:
+            bits[sb] += 1
+            count += 1
+
+
+_ORDER = (7, 3, 6, 0, 5, 1, 4, 2)
+
+
+class Encoder:
+    """32 kHz mono PCM (ints, -32768..32767) -> framed SBC packets for the radio."""
+
+    def __init__(self):
+        self.index = 0
+        self.x = [[[0] * 5 for _ in range(8)] for _ in range(2)]
+        self.sy = [0, 0, 0, 0]
+        self.pending = []
+
+    def _analyze8(self, pcm, off, out, oo):
+        idx, odd = self.index // 2, self.index & 1
+        in_idx = 5 - idx if idx else 0
+        x = self.x[odd]
+        temp = [0] * 8
+        for i in range(8):
+            xi = x[i]
+            xi[in_idx] = pcm[off + _ORDER[i]]
+            w = ENC_WINDOW8[i]
+            temp[i] = xi[0] * w[idx] + xi[1] * w[idx + 1] + xi[2] * w[idx + 2] + xi[3] * w[idx + 3] + xi[4] * w[idx + 4]
+        sy = self.sy
+        y = [temp[0] + sy[0], temp[2] + temp[3], temp[4] + temp[5], temp[6] + temp[7], sy[1], sy[2], sy[3], temp[1]]
+        sy[0] = sy[1] = sy[2] = sy[3] = 0
+        w0 = ENC_WINDOW8B[0]
+        x0 = x[0]
+        for j in range(5):
+            sy[0] += x0[j] * w0[idx + j]
+            for i in (1, 2, 3):
+                sy[i] += x[2 * i][j] * ENC_WINDOW8B[2 * i][idx + j] - x[2 * i + 1][j] * ENC_WINDOW8B[2 * i + 1][idx + j]
+        y16 = [_sat((v + 16384) >> 15) for v in y]
+        for i in range(8):
+            row = ENC_COSMATRIX8[i]
+            s = (y16[0] * row[0] + y16[1] * row[1] + y16[2] * row[2] + y16[3] * row[3]
+                 + y16[4] * row[4] + y16[5] * row[5] + y16[6] * row[6] + y16[7] * row[7])
+            out[oo + i] = _sat((s + 4096) >> 13)
+        self.index = self.index + 1 if self.index < 9 else 0
+
+    def encode_frame(self, pcm, off=0, allocation=0):
+        f = _Frame()
+        f.allocation = allocation
+        samples = [0] * 128
+        for block in range(16):
+            self._analyze8(pcm, off + block * 8, samples, block * 8)
+        scf = [0] * 8
+        bits = [0] * 8
+        for sb in range(8):
+            maximum = 0
+            for block in range(16):
+                v = samples[block * 8 + sb]
+                maximum |= ~v if v < 0 else v
+            factor = 0
+            v = maximum
+            while v > 1:
+                v >>= 1
+                factor += 1
+            scf[sb] = factor
+        _allocate(f, scf, bits)
+        out = bytearray(FRAME_BYTES)
+        out[0] = 0x9c
+        out[1] = 0x71 | (allocation << 1)
+        out[2] = 18
+        pos, count, buf = 4, 0, 0
+        for sb in range(8):
+            buf = ((buf << 4) | (scf[sb] & 0xF)) & 0xFFFFFFFFFFFF
+            count += 4
+            while count >= 8:
+                count -= 8
+                out[pos] = (buf >> count) & 0xFF
+                pos += 1
+        for block in range(16):
+            base = block * 8
+            for sb in range(8):
+                n = bits[sb]
+                if n == 0:
+                    continue
+                rng = (1 << n) - 1
+                q = (((samples[base + sb] * rng) >> (scf[sb] + 1)) + rng) >> 1
+                buf = ((buf << n) | (q & ((1 << n) - 1))) & 0xFFFFFFFFFFFF
+                count += n
+                while count >= 8:
+                    count -= 8
+                    out[pos] = (buf >> count) & 0xFF
+                    pos += 1
+        if count:
+            out[pos] = (buf << (8 - count)) & 0xFF
+        out[3] = _crc(out, 0)
+        return bytes(out)
+
+    def packets(self, pcm):
+        """PCM (any length; a partial frame waits for the next call) -> radio packet bytes
+        ("7e 00 [up to 6 escaped frames] 7e"), and the number of samples they carry."""
+        out = bytearray()
+        frames = 0
+        in_packet = 0
+        pend = self.pending
+        pend.extend(pcm)
+        pos = 0
+        while len(pend) - pos >= SAMPLES_PER_FRAME:
+            if in_packet == 0:
+                out += b"\x7e\x00"
+            for v in self.encode_frame(pend, pos):
+                if v == 0x7d or v == 0x7e:
+                    out.append(0x7d)
+                    out.append(v ^ 0x20)
+                else:
+                    out.append(v)
+            pos += SAMPLES_PER_FRAME
+            frames += 1
+            in_packet += 1
+            if in_packet == FRAMES_PER_PACKET:
+                out.append(0x7e)
+                in_packet = 0
+        del pend[:pos]
+        if in_packet:
+            out.append(0x7e)
+        return bytes(out), frames * SAMPLES_PER_FRAME
+
+
+class Decoder:
+    """The radio's byte stream -> 32 kHz mono PCM. feed() returns a list of (samples, rate)."""
+
+    def __init__(self):
+        self.index = 0
+        self.v = [[0] * 80, [0] * 80]
+        self.packet = bytearray()
+        self.started = False
+        self.escaped = False
+        self.bad_frames = 0
+        self.good_frames = 0
+        self.last_command = -1       # 0 = receive audio, 1 = end, 2 = ack, 9 = our own TX echo
+
+    def _synthesize8(self, inp, io, scale, out, oo):
+        index = self.index
+        idx = 10 - index if index else 0
+        odd = idx & 1
+        o, p = self.v[odd], self.v[1 - odd]
+        shr = 12 + scale
+        rnd = 1 << (shr - 1)
+        c = COS16
+        s07 = (inp[io] + inp[io + 7]) >> 1
+        d07 = (inp[io] - inp[io + 7]) >> 1
+        s16 = (inp[io + 1] + inp[io + 6]) >> 1
+        d16 = (inp[io + 1] - inp[io + 6]) >> 1
+        s25 = (inp[io + 2] + inp[io + 5]) >> 1
+        d25 = (inp[io + 2] - inp[io + 5]) >> 1
+        s34 = (inp[io + 3] + inp[io + 4]) >> 1
+        d34 = (inp[io + 3] - inp[io + 4]) >> 1
+        a0 = ((s07 + s34) - (s25 + s16)) * c[4]
+        b3 = (-(s07 + s34) - (s25 + s16)) * 8192
+        a2 = (s07 - s34) * c[6] + (s25 - s16) * c[2]
+        b1 = (s34 - s07) * c[2] + (s25 - s16) * c[6]
+        a1 = d07 * c[5] - d16 * c[1] + d25 * c[7] + d34 * c[3]
+        b2 = -d07 * c[1] - d16 * c[3] - d25 * c[5] - d34 * c[7]
+        a3 = d07 * c[7] - d16 * c[5] + d25 * c[3] - d34 * c[1]
+        b0 = -d07 * c[3] + d16 * c[7] + d25 * c[1] + d34 * c[5]
+        a = [(a0 + rnd) >> shr, (a1 + rnd) >> shr, (a2 + rnd) >> shr, (a3 + rnd) >> shr]
+        b = [(b0 + rnd) >> shr, (b1 + rnd) >> shr, (b2 + rnd) >> shr, (b3 + rnd) >> shr]
+        o[idx] = _sat(a[0])
+        p[idx] = _sat(-a[0])
+        for i in (1, 2, 3):
+            o[i * 10 + idx] = _sat(a[i])
+            o[(8 - i) * 10 + idx] = _sat(-a[i])
+        o[40 + idx] = 0
+        for i in (1, 2, 3, 4):
+            p[i * 10 + idx] = _sat(b[i - 1])
+            p[(8 - i) * 10 + idx] = _sat(b[i - 1])
+        for i in range(8):
+            w = DEC_WINDOW8[i]
+            base = i * 10
+            s = 0
+            for j in range(10):
+                s += o[base + j] * w[index + j]
+            out[oo + i] = _sat((s + 4096) >> 13)
+        self.index = index + 1 if index < 9 else 0
+
+    def _decode_frame(self, f, data, o, out, oo):
+        pos, count, buf = o + 4, 0, 0
+        scf = [0] * 8
+        bits = [0] * 8
+        for sb in range(f.subbands):
+            while count < 4:
+                buf = ((buf << 8) | data[pos]) & 0xFFFFFFFFFFFF
+                pos += 1
+                count += 8
+            count -= 4
+            scf[sb] = (buf >> count) & 0xF
+        _allocate(f, scf, bits)
+        maximum = max(scf[:f.subbands])
+        scale = 14 - maximum
+        samples = [0] * (f.blocks * f.subbands)
+        for block in range(f.blocks):
+            for sb in range(f.subbands):
+                n = bits[sb]
+                if n == 0:
+                    continue
+                while count < n:
+                    buf = ((buf << 8) | data[pos]) & 0xFFFFFFFFFFFF
+                    pos += 1
+                    count += 8
+                count -= n
+                q = (buf >> count) & ((1 << n) - 1)
+                value = (q * 2 + 1) * RANGESCALE[n - 1]
+                samples[block * f.subbands + sb] = _wrap((value - (1 << 28)) >> (28 - (scf[sb] + 1 + scale)))
+        for block in range(f.blocks):
+            self._synthesize8(samples, block * 8, scale, out, oo + block * 8)
+        return f.blocks * f.subbands
+
+    def feed(self, data):
+        res = []
+        pk = self.packet
+        for b in data:
+            if b == 0x7e:
+                if self.started and pk and not self.escaped:
+                    self._packet(res)
+                self.escaped = False
+                self.started = True
+                del pk[:]
+                continue
+            if not self.started:
+                continue
+            if not self.escaped and b == 0x7d:
+                self.escaped = True
+                continue
+            pk.append(b ^ 0x20 if self.escaped else b)
+            self.escaped = False
+            if len(pk) >= 65536:             # runaway: drop and resync
+                self.started = False
+                del pk[:]
+        return res
+
+    def _packet(self, res):
+        pk = self.packet
+        size = len(pk)
+        self.last_command = pk[0]
+        if self.last_command not in (0, 3):
+            return                            # 0/3 = receive audio
+        pos = 1
+        pcm = []
+        rate = RATE
+        while pos < size:
+            f = _header(pk, pos, size - pos)
+            if f is None or f.mode != 0 or f.subbands != 8:
+                self.bad_frames += 1
+                break
+            buf = [0] * (f.blocks * f.subbands)
+            n = self._decode_frame(f, pk, pos, buf, 0)
+            pcm.extend(buf[:n])
+            rate = (16000, 32000, 44100, 48000)[f.frequency]
+            self.good_frames += 1
+            pos += f.size()
+        if pcm:
+            res.append((pcm, rate))
+
+
+# ======================================================================================
+# Finding the radio's audio channel (a Bluetooth SDP lookup, done with the standard library)
+# ======================================================================================
+AUDIO_UUID = "39144315-32fa-40db-85ed-fbfeba2d86e6"       # the radio's own audio service ("BS AOC")
+RX_SINK = "gbc_uvpro_rx"                                  # the radio's receive audio comes out of this virtual device's monitor
+TX_SINK = "gbc_uvpro_tx"                                  # whatever is played into this virtual device is sent to the radio
+
+
+def have_bluetooth_sockets():
+    return hasattr(socket, "AF_BLUETOOTH") and hasattr(socket, "BTPROTO_RFCOMM") and hasattr(socket, "BTPROTO_L2CAP")
+
+
+def _el(typ, size_idx, payload):
+    return bytes([(typ << 3) | size_idx]) + payload
+
+
+def _seq(content):
+    if len(content) < 256:
+        return bytes([0x35, len(content)]) + content
+    return bytes([0x36]) + struct.pack(">H", len(content)) + content
+
+
+def sdp_request(uuid_str, tid, cont=b""):
+    """A ServiceSearchAttributeRequest for one 128-bit UUID, asking for its ProtocolDescriptorList (attribute 4)."""
+    u = bytes.fromhex(uuid_str.replace("-", ""))
+    body = _seq(_el(3, 4, u)) + struct.pack(">H", 0x0FFF) + _seq(_el(1, 1, struct.pack(">H", 4))) + bytes([len(cont)]) + cont
+    return bytes([0x06]) + struct.pack(">HH", tid, len(body)) + body
+
+
+def _parse_el(b, o):
+    """One SDP data element at b[o:] -> (value, next offset). Sequences come back as lists, numbers as ints, the rest as bytes."""
+    h = b[o]
+    typ, sz = h >> 3, h & 7
+    o += 1
+    if typ == 0:
+        return None, o
+    if sz < 5:
+        n = (1, 2, 4, 8, 16)[sz]
+    elif sz == 5:
+        n = b[o]
+        o += 1
+    elif sz == 6:
+        n = struct.unpack(">H", b[o:o + 2])[0]
+        o += 2
+    else:
+        n = struct.unpack(">I", b[o:o + 4])[0]
+        o += 4
+    raw = b[o:o + n]
+    if len(raw) < n:
+        raise ValueError("short SDP data")
+    if typ in (6, 7):
+        out, p = [], 0
+        while p < n:
+            v, p = _parse_el(raw, p)
+            out.append(v)
+        return out, o + n
+    if typ in (1, 2, 5):
+        return int.from_bytes(raw, "big", signed=(typ == 2)), o + n
+    if typ == 3:
+        return ("uuid", raw.hex()), o + n
+    return raw, o + n
+
+
+def sdp_find_channel(pdu_data):
+    """The RFCOMM channel in a ServiceSearchAttributeResponse's attribute lists, or 0."""
+    v, _ = _parse_el(pdu_data, 0)
+
+    def uu(x):                                          # a UUID as an int whatever its length
+        return int(x[1], 16) if isinstance(x, tuple) and x and x[0] == "uuid" else None
+
+    def walk(x):
+        if isinstance(x, list):
+            if len(x) >= 2 and uu(x[0]) in (0x0003,) and isinstance(x[1], int):
+                return x[1]
+            for y in x:
+                r = walk(y)
+                if r:
+                    return r
+        return 0
+    return walk(v)
+
+
+def sdp_lookup(addr, uuid_str=AUDIO_UUID, timeout=8.0):
+    """Asks the radio which RFCOMM channel carries its audio. -> channel number (1..30), or 0 if it didn't say."""
+    s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)
+    s.settimeout(timeout)
+    try:
+        s.connect((addr, 1))                            # PSM 1 = SDP
+        cont, data, tid = b"", b"", 1
+        for _ in range(12):
+            s.send(sdp_request(uuid_str, tid, cont))
+            r = s.recv(4096)
+            if len(r) < 9 or r[0] != 0x07:
+                return 0
+            n = struct.unpack(">H", r[5:7])[0]               # bytes of attribute data in this reply
+            data += r[7:7 + n]
+            cl = r[7 + n] if len(r) > 7 + n else 0           # continuation state: more to fetch if non-empty
+            cont = r[8 + n:8 + n + cl]
+            tid += 1
+            if not cl:
+                break
+        return sdp_find_channel(data)
+    finally:
+        try:
+            s.close()
+        except OSError:
+            pass
+
+
+def sdptool_channel(addr, uuid_str=AUDIO_UUID):
+    """Fallback: the old sdptool program, if it is installed. -> channel or 0."""
+    exe = shutil.which("sdptool")
+    if not exe:
+        return 0
+    try:
+        out = subprocess.run([exe, "browse", addr], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    for rec in re.split(r"\n\s*\n", out):
+        if uuid_str.lower() in rec.lower():
+            m = re.search(r"Channel:\s*(\d+)", rec)
+            if m:
+                return int(m.group(1))
+    return 0
+
+
+def find_channel(addr, override=0):
+    """-> (channel, how). Tries the number you set, then asking the radio, then sdptool."""
+    if override:
+        return int(override), "set by you"
+    ch = 0
+    try:
+        ch = sdp_lookup(addr)
+    except (OSError, ValueError, struct.error, IndexError):
+        ch = 0
+    if ch:
+        return ch, "asked the radio"
+    ch = sdptool_channel(addr)
+    return (ch, "sdptool") if ch else (0, "")
+
+
+def open_rfcomm(addr, channel, timeout=12.0):
+    """The radio wants a plain connection (PocketHF asks for an insecure socket first); if that is refused, ask the usual way."""
+    last = None
+    for low in (True, False):
+        s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        if low:
+            try:
+                s.setsockopt(274, 4, struct.pack("BB", 1, 0))    # SOL_BLUETOOTH / BT_SECURITY = low
+            except OSError:
+                pass
+        s.settimeout(timeout)
+        try:
+            s.connect((addr, channel))
+        except OSError as ex:
+            last = ex
+            s.close()
+            time.sleep(0.25)
+            continue
+        s.settimeout(1.0)
+        return s
+    raise last
+
+
+# ======================================================================================
+# Virtual sound devices (PulseAudio / PipeWire) and the bridge
+# ======================================================================================
+def _run(cmd, timeout=8):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
+    except (OSError, subprocess.SubprocessError) as ex:
+        return 1, "", str(ex)
+
+
+def audio_tools_missing():
+    return [t for t in ("pactl", "pacat", "parec") if not shutil.which(t)]
+
+
+def pulse_sinks():
+    rc, out, _ = _run(["pactl", "list", "short", "sinks"])
+    return [l.split("\t")[1] for l in out.splitlines() if "\t" in l] if rc == 0 else []
+
+
+def release_classic(addr, log=lambda m: None):
+    """Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else.
+    If that link is up, closes it. -> True if one was closed."""
+    bt = shutil.which("bluetoothctl")
+    if not bt or not re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", addr or ""):
+        return False
+
+    def connected():
+        rc, out, _ = _run([bt, "info", addr], 6)
+        return "Connected: yes" in out
+    if not connected():
+        return False
+    rc, out, err = _run([bt, "disconnect", addr], 10)
+    log("audio: closed the computer's own Bluetooth link to the radio (%s)" % (out or err).replace("\n", " | ")[-100:])
+    for _ in range(8):                                   # up to 4 seconds for it to let go
+        if not connected():
+            break
+        time.sleep(0.5)
+    time.sleep(0.8)                                      # let the radio settle
+    return True
+
+
+class Bridge:
+    """Carries sound both ways between the radio's audio channel and two virtual sound devices.
+    The radio's receive audio is played into the sink RX_SINK (read it from RX_SINK.monitor);
+    whatever is played into TX_SINK is encoded and sent to the radio, which transmits while it arrives."""
+
+    def __init__(self, addr, status_path, log=lambda m: None, channel=0, hang_ms=800, lead_ms=120, thresh=40, max_tx_s=180, connect=None):
+        self.addr = (addr or "").upper()
+        self.status_path = status_path
+        self.log = log
+        self.override = int(channel or 0)
+        self.hang_ms, self.lead_ms, self.thresh, self.max_tx_s = int(hang_ms), int(lead_ms), int(thresh), int(max_tx_s)
+        self.connect_fn = connect                           # tests give their own connection
+        self.stop_ev = threading.Event()
+        self.lock = threading.Lock()
+        self.sock = None
+        self.state, self.detail = "starting", ""
+        self.channel, self.how = 0, ""
+        self.modules = []
+        self.pacat = self.parec = None
+        self.rxbuf = bytearray()
+        self.dec = Decoder()
+        self.enc = Encoder()
+        self.keyed = False
+        self.key_t0 = 0.0
+        self.locked_out = False
+        self.last_rx = 0.0
+        self.rx_peak = 0
+        self.tx_peak = 0
+        self.tx_count = 0
+        self.tx_secs = 0.0
+        self.rx_secs = 0.0
+        self.t0 = time.time()
+
+    # ---------------------------------------------------------------- status
+    def set_state(self, state, detail=""):
+        if (state, detail) != (self.state, self.detail):
+            self.log("audio: %s %s" % (state, detail))
+        self.state, self.detail = state, detail
+        self.write_status()
+
+    def write_status(self):
+        d = {"audio": True, "pid": os.getpid(), "t": time.time(), "state": self.state, "detail": self.detail, "addr": self.addr,
+             "channel": self.channel, "how": self.how, "keyed": self.keyed, "hearing": time.time() - self.last_rx < 3,
+             "rx_peak": self.rx_peak, "tx_peak": self.tx_peak, "frames": self.dec.good_frames, "bad": self.dec.bad_frames,
+             "tx_count": self.tx_count, "tx_secs": round(self.tx_secs, 1), "rx_secs": round(self.rx_secs, 1), "up": int(time.time() - self.t0),
+             "rx_dev": RX_SINK + ".monitor", "tx_dev": TX_SINK}
+        self.rx_peak = self.tx_peak = 0
+        try:
+            os.makedirs(os.path.dirname(self.status_path) or ".", exist_ok=True)
+            tmp = self.status_path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(d, f)
+            os.replace(tmp, self.status_path)
+        except OSError:
+            pass
+
+    # ---------------------------------------------------------------- sound devices
+    def setup_pulse(self):
+        miss = audio_tools_missing()
+        if miss:
+            return "needs " + ", ".join(miss) + "  (sudo apt install pulseaudio-utils)"
+        have = pulse_sinks()
+        for name, desc in ((RX_SINK, "GBC_UV-Pro_radio_receive"), (TX_SINK, "GBC_UV-Pro_radio_transmit")):
+            if name in have:
+                continue
+            rc, out, err = _run(["pactl", "load-module", "module-null-sink", "sink_name=" + name, "rate=32000", "channels=1",
+                                 "sink_properties=device.description=" + desc])
+            if rc != 0:
+                return "couldn't make the virtual sound device %s (%s)" % (name, (err or out)[:80])
+            self.modules.append(out.strip())
+        try:
+            self.pacat = subprocess.Popen(["pacat", "--playback", "-d", RX_SINK, "--format=s16le", "--rate=32000", "--channels=1", "--latency-msec=60",
+                                           "--client-name=GoBagRadioAudio", "--stream-name=receive"], stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.parec = subprocess.Popen(["parec", "-d", TX_SINK + ".monitor", "--format=s16le", "--rate=32000", "--channels=1", "--latency-msec=20",
+                                           "--client-name=GoBagRadioAudio", "--stream-name=transmit"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError as ex:
+            return "couldn't start the sound helpers (%s)" % ex
+        return ""
+
+    def teardown_pulse(self):
+        for p in (self.pacat, self.parec):
+            if p is not None:
+                try:
+                    p.kill()
+                except OSError:
+                    pass
+        for m in self.modules:
+            _run(["pactl", "unload-module", m])
+        self.modules = []
+
+    # ---------------------------------------------------------------- the radio link
+    def send(self, data):
+        s = self.sock
+        if s is None:
+            return False
+        try:
+            with self.lock:
+                s.sendall(data)
+            return True
+        except OSError as ex:
+            self.log("audio: send failed: %s" % ex)
+            self.drop()
+            return False
+
+    def drop(self):
+        s, self.sock = self.sock, None
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
+
+    def connect(self):
+        if self.connect_fn:
+            return self.connect_fn()
+        if not have_bluetooth_sockets():
+            raise OSError("this Python can't make Bluetooth connections")
+        ch, how = find_channel(self.addr, self.override)
+        if not ch:
+            raise OSError("the radio didn't say which channel carries its audio (is it on, in range and not busy with a phone app?)")
+        self.channel, self.how = ch, how
+        try:
+            return open_rfcomm(self.addr, ch)
+        except OSError as first:
+            if release_classic(self.addr, self.log):     # the computer's own headset link was holding the radio's audio: let go of it and try again
+                return open_rfcomm(self.addr, ch)
+            raise OSError("%s (the radio refused its audio channel %d: is a phone or another program using the radio?)" % (first, ch))
+
+    # ---------------------------------------------------------------- receive: radio -> virtual device
+    def rx_loop(self):
+        s = self.sock
+        while not self.stop_ev.is_set() and self.sock is s and s is not None:
+            try:
+                data = s.recv(2048)
+            except socket.timeout:
+                continue
+            except OSError as ex:
+                self.log("audio: read failed: %s" % ex)
+                break
+            if not data:
+                self.log("audio: the radio closed the audio link")
+                break
+            for pcm, rate in self.dec.feed(data):
+                if rate != RATE:
+                    continue
+                self.last_rx = time.time()
+                self.rx_secs += len(pcm) / float(RATE)
+                a = array.array("h", pcm)
+                pk = max(max(a), -min(a))
+                if pk > self.rx_peak:
+                    self.rx_peak = pk
+                with self.lock:
+                    self.rxbuf += a.tobytes()
+                    if len(self.rxbuf) > 2 * RATE * 2 // 2:      # more than ~1 s behind: drop the oldest
+                        del self.rxbuf[:len(self.rxbuf) - RATE * 2 // 2]
+        self.drop()
+
+    def play_loop(self):
+        """Every 20 ms: give the receive device what has arrived, or silence. (The radio sends nothing while its squelch is closed.)"""
+        n = RATE // 50 * 2
+        nxt = time.monotonic()
+        while not self.stop_ev.is_set():
+            nxt += 0.02
+            with self.lock:
+                chunk = bytes(self.rxbuf[:n])
+                del self.rxbuf[:n]
+            if len(chunk) < n:
+                chunk += bytes(n - len(chunk))
+            try:
+                self.pacat.stdin.write(chunk)
+                self.pacat.stdin.flush()
+            except (OSError, ValueError, AttributeError):
+                self.log("audio: the receive sound helper stopped")
+                self.set_state("error", "the receive sound device stopped")
+                self.stop_ev.set()
+                return
+            d = nxt - time.monotonic()
+            if d > 0:
+                time.sleep(d)
+            else:
+                nxt = time.monotonic()
+
+    # ---------------------------------------------------------------- transmit: virtual device -> radio
+    def unkey(self):
+        if self.keyed:
+            time.sleep(self.lead_ms / 1000.0)                    # let the radio play out what it holds
+            self.send(END)
+            time.sleep(0.06)
+            self.send(END)
+            self.keyed = False
+            self.tx_secs += time.time() - self.key_t0
+            self.log("audio: transmit ended after %.1f s" % (time.time() - self.key_t0))
+
+    def tx_loop(self):
+        n = RATE // 50 * 2
+        quiet_ms = 0
+        while not self.stop_ev.is_set():
+            try:
+                raw = b""
+                fd = self.parec.stdout.fileno()
+                while len(raw) < n:
+                    r, _, _ = select.select([fd], [], [], 0.1)
+                    if not r:                                     # the sound system paused the idle device and sends nothing: that is silence
+                        raw += bytes(n - len(raw))
+                        break
+                    part = os.read(fd, n - len(raw))
+                    if not part:
+                        raise OSError("the transmit sound helper stopped")
+                    raw += part
+            except (OSError, ValueError, AttributeError) as ex:
+                self.log("audio: %s" % ex)
+                self.set_state("error", "the transmit sound device stopped")
+                self.stop_ev.set()
+                return
+            a = array.array("h")
+            a.frombytes(raw)
+            pk = max(max(a), -min(a))
+            if pk > self.tx_peak:
+                self.tx_peak = pk
+            loud = pk > self.thresh
+            quiet_ms = 0 if loud else quiet_ms + 20
+            if self.locked_out:
+                if quiet_ms >= 2000:
+                    self.locked_out = False
+                continue
+            if self.sock is None:
+                if self.keyed:
+                    self.keyed = False
+                continue
+            if not self.keyed:
+                if not loud:
+                    continue
+                self.keyed = True
+                self.key_t0 = time.time()
+                self.tx_count += 1
+                self.log("audio: transmit started")
+                pre = max(0, self.lead_ms * RATE // 1000 // SAMPLES_PER_FRAME * SAMPLES_PER_FRAME)
+                if pre:
+                    self.send(self.enc.packets([0] * pre)[0])
+            if self.keyed:
+                if not self.send(self.enc.packets(a.tolist())[0]):
+                    self.keyed = False
+                    continue
+                if time.time() - self.key_t0 > self.max_tx_s:
+                    self.log("audio: transmit stopped after %d s (safety limit)" % self.max_tx_s)
+                    self.unkey()
+                    self.locked_out = True
+                    continue
+                if quiet_ms >= self.hang_ms:
+                    self.unkey()
+
+    # ---------------------------------------------------------------- run
+    def run(self):
+        self.set_state("starting", "making the virtual sound devices")
+        err = self.setup_pulse()
+        if err:
+            self.set_state("error", err)
+            self.teardown_pulse()
+            return 1
+        for fn in (self.play_loop, self.tx_loop):
+            threading.Thread(target=fn, daemon=True).start()
+        wait = 2.0
+        try:
+            while not self.stop_ev.is_set():
+                self.set_state("connecting", "to the radio's audio channel")
+                try:
+                    self.sock = self.connect()
+                except (OSError, ValueError) as ex:
+                    self.set_state("connecting", str(ex)[:120])
+                    if self.stop_ev.wait(wait):
+                        break
+                    wait = min(wait * 1.5, 12.0)
+                    continue
+                wait = 2.0
+                self.dec = Decoder()
+                self.set_state("connected", "")
+                rx = threading.Thread(target=self.rx_loop, daemon=True)
+                rx.start()
+                while rx.is_alive() and not self.stop_ev.is_set():
+                    self.write_status()
+                    rx.join(1.0)
+                if self.keyed:
+                    self.keyed = False
+                self.drop()
+                if not self.stop_ev.is_set():
+                    self.set_state("connecting", "the link dropped; trying again")
+                    self.stop_ev.wait(2.0)
+        finally:
+            if self.keyed:
+                self.send(END)
+                self.send(END)
+            self.drop()
+            self.teardown_pulse()
+            self.set_state("stopped", "")
+        return 0
+
+    def stop(self):
+        self.stop_ev.set()
+
+
+def bridge_main(addr, status_path, log, **kw):
+    """Runs the bridge until SIGTERM / SIGINT. Used by `gobag.py --bt-audio`."""
+    b = Bridge(addr, status_path, log, **kw)
+
+    def bye(*_a):
+        b.stop()
+    signal.signal(signal.SIGTERM, bye)
+    signal.signal(signal.SIGINT, bye)
+    return b.run()
+RAEOF
+cat > "$DIR/sentry_scanner.py" <<'SCEOF'
+"""Sentry Scanner: a receive-only Wi-Fi and Bluetooth LE scanner for Go Bag Command.
+
+It lists what this computer can already hear, sorts each device into a category with simple rules,
+decodes a few broadcasts (Apple Find My, Google Find Hub, the shared tracker format, tire sensors,
+drone Remote ID), remembers what is normal at a place (a baseline) and raises alerts.
+
+Standard library only. Bluetooth scanning uses `bleak` when it is installed; Wi-Fi uses NetworkManager (nmcli).
+Nothing here ever connects to, or sends anything to, the devices it hears.
+
+Written by Hamer Radio Labs. The rules (sentry_rules.json) match on public identifiers and are best guesses.
+"""
+import asyncio
+import csv
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import threading
+import time
+
+HOME = os.path.expanduser("~")
+CFG_DIR = HOME + "/.config/gobag"
+CONFIG_PATH = CFG_DIR + "/sentry.json"
+SESSION_DIR = CFG_DIR + "/sentry-sessions"
+
+CATEGORIES = [
+    "Trackers", "Beacons", "Store tech", "Wearables", "CCTV & ALPR", "Drones",
+    "Hacking tools", "Emergency vehicles", "Vehicles", "Fleet", "Infrastructure", "Smart glasses", "Audio",
+    "Cameras", "Thermostats", "Smart locks", "Health", "Smart home", "Power & solar", "Mobility",
+    "Pets & kids", "Gaming & VR", "Networks", "Mesh & LoRa", "Ham & radio gear",
+    "Tactical gear", "Phones & computers", "Other",
+]
+UNKNOWN = "Unknown"
+SAFETY_FIRST = ["Trackers", "Emergency vehicles", "CCTV & ALPR", "Drones", "Fleet", "Hacking tools", "Tactical gear"]
+CODES = {
+    "Trackers": "TRK", "Beacons": "BCN", "Store tech": "STR", "Wearables": "WBL", "CCTV & ALPR": "CTV", "Drones": "UAS",
+    "Hacking tools": "HAK", "Emergency vehicles": "EMV", "Vehicles": "VEH", "Fleet": "FLT", "Infrastructure": "INF",
+    "Smart glasses": "GLS", "Audio": "AUD", "Cameras": "CAM", "Thermostats": "THR", "Smart locks": "LCK", "Health": "HLT",
+    "Smart home": "HOM", "Power & solar": "PWR", "Mobility": "MOB", "Pets & kids": "PET", "Gaming & VR": "GAM",
+    "Networks": "NET", "Mesh & LoRa": "MSH", "Ham & radio gear": "HAM", "Tactical gear": "TAC",
+    "Phones & computers": "PHN", "Other": "OTH", UNKNOWN: "UNK",
+}
+DEFAULT_ALERT_CATS = ["Trackers", "Drones", "Emergency vehicles", "Hacking tools"]
+TRACKER_AWAY_TAGS = ("findmy-airtag-away", "findmy-accessory-away", "findhub-away", "dult-away")
+
+
+def display_order():
+    rest = sorted((c for c in CATEGORIES if c not in SAFETY_FIRST), key=str.lower)
+    return SAFETY_FIRST + rest
+
+
+# ---------------------------------------------------------------- BLE company names (a short list of common ones)
+
+COMPANIES = {
+    0x0006: "Microsoft", 0x000F: "Broadcom", 0x001D: "Qualcomm", 0x0002: "Intel", 0x0003: "IBM", 0x004C: "Apple",
+    0x0059: "Nordic Semiconductor", 0x0075: "Samsung", 0x0087: "Garmin", 0x00E0: "Google", 0x0157: "Huami (Amazfit)",
+    0x0171: "Amazon", 0x01D7: "Qingdao Yeelink (Xiaomi)", 0x038F: "Xiaomi", 0x02E5: "Espressif", 0x0499: "Ruuvi",
+    0x0969: "Woan Technology (SwitchBot)", 0x0100: "TPMS sensor", 0x00D2: "Dialog Semiconductor",
+    0x0131: "Cypress", 0x0046: "MediaTek", 0x0030: "ST Microelectronics", 0x000D: "Texas Instruments",
+    0x0077: "Nike", 0x0078: "Nike", 0x0182: "Logitech", 0x01DA: "Logitech", 0x0301: "Tile", 0x067C: "Tile",
+    0x0A12: "Cambridge Silicon Radio", 0x00FF: "Sennheiser", 0x012D: "Sony",
+    0x0310: "Sonos", 0x0194: "Fitbit", 0x01F2: "Fitbit", 0x0553: "Bose", 0x009E: "Bose", 0x0105: "Bluetooth SIG",
+    0xEC88: "Govee", 0x0822: "Adafruit", 0x0A8B: "Meta",
+}
+
+# ---------------------------------------------------------------- rules
+
+K_NAME_EXACT, K_NAME_PREFIX, K_NAME_CONTAINS, K_NAME_WORD, K_VENDOR, K_ADDR, K_COMPANY, K_SERVICE, K_TAG = range(9)
+KIND_PREFIX = [("Name is exactly", "name="), ("Name starts with", "name^"), ("Name contains", "name*"),
+               ("Name has the word", "word:"), ("Vendor contains", "vendor:"), ("Address starts with", "addr:"),
+               ("BLE company ID", "company:"), ("BLE service UUID", "service:")]
+
+
+def norm_uuid(s):
+    t = s.strip().lower().replace("0x", "")
+    if re.fullmatch(r"[0-9a-f]{4}", t):
+        return "0000" + t + "-0000-1000-8000-00805f9b34fb"
+    if re.fullmatch(r"[0-9a-f]{8}", t):
+        return t + "-0000-1000-8000-00805f9b34fb"
+    if re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", t):
+        return t
+    return None
+
+
+def parse_cond(s):
+    """(kind, text, company, first_byte, raw) or None when the condition can't be understood."""
+    if not isinstance(s, str):
+        return None
+    low = s.lower()
+    try:
+        for pre, kind in (("name=", K_NAME_EXACT), ("name^", K_NAME_PREFIX), ("name*", K_NAME_CONTAINS),
+                          ("word:", K_NAME_WORD), ("vendor:", K_VENDOR), ("tag:", K_TAG)):
+            if low.startswith(pre):
+                t = s[len(pre):].strip().lower()
+                return (kind, t, 0, -1, s) if t else None
+        if low.startswith("addr:"):
+            h = s[5:].strip().lower().replace(":", "").replace("-", "").replace(" ", "")
+            return (K_ADDR, h, 0, -1, s) if len(h) >= 2 and re.fullmatch(r"[0-9a-f]+", h) else None
+        if low.startswith("company:"):
+            p = s[8:].strip().split(":")
+            cid = int(p[0].strip().lower().replace("0x", ""), 16)
+            fb = int(p[1].strip(), 16) if len(p) > 1 else -1
+            return (K_COMPANY, "", cid, fb, s)
+        if low.startswith("service:"):
+            u = norm_uuid(s[8:])
+            return (K_SERVICE, u, 0, -1, s) if u else None
+    except ValueError:
+        return None
+    return None
+
+
+class Rule:
+    __slots__ = ("name", "cat", "radio", "fallback", "custom", "on", "conds", "raw")
+
+    def __init__(self, o, custom=False):
+        self.name = str(o["name"])
+        self.cat = o.get("cat", "Other")
+        self.radio = o.get("radio", "any")
+        self.fallback = bool(o.get("fallback", False))
+        self.on = bool(o.get("on", True))
+        self.custom = custom
+        self.conds, self.raw = [], []
+        for s in o.get("match", []):
+            c = parse_cond(s)
+            if c:
+                self.conds.append(c)
+                self.raw.append(s)
+
+
+def _word(hay, w):
+    start = 0
+    while True:
+        i = hay.find(w, start)
+        if i < 0:
+            return False
+        end = i + len(w)
+        if (i == 0 or not hay[i - 1].isalnum()) and (end >= len(hay) or not hay[end].isalnum()):
+            return True
+        start = i + 1
+
+
+class RuleSet:
+    def __init__(self):
+        self.builtin, self.custom = [], []
+        self.version = 1
+
+    def load_builtin(self, path):
+        try:
+            for o in json.load(open(path, encoding="utf-8")).get("rules", []):
+                try:
+                    r = Rule(o)
+                    if r.conds:
+                        self.builtin.append(r)
+                except (KeyError, TypeError):
+                    pass
+        except (OSError, ValueError):
+            pass
+        self.version += 1
+
+    def set_custom(self, lst):
+        self.custom = []
+        for o in lst or []:
+            try:
+                r = Rule(o, True)
+                if r.conds:
+                    self.custom.append(r)
+            except (KeyError, TypeError):
+                pass
+        self.version += 1
+
+    @staticmethod
+    def _match(r, d, name, vendor, addr):
+        if not r.on:
+            return False
+        if r.radio == "wifi" and d.kind != "wifi":
+            return False
+        if r.radio == "ble" and d.kind != "ble":
+            return False
+        for kind, text, company, fb, _raw in r.conds:
+            if kind == K_NAME_EXACT and name == text:
+                return True
+            if kind == K_NAME_PREFIX and name.startswith(text):
+                return True
+            if kind == K_NAME_CONTAINS and text in name:
+                return True
+            if kind == K_NAME_WORD and name and _word(name, text):
+                return True
+            if kind == K_VENDOR and text in vendor:
+                return True
+            if kind == K_ADDR and not d.random_mac and addr.startswith(text):
+                return True
+            if kind == K_COMPANY and d.company == company and (fb < 0 or d.company_type == fb):
+                return True
+            if kind == K_SERVICE and text in d.services:
+                return True
+            if kind == K_TAG and text in d.tags:
+                return True
+        return False
+
+    def classify(self, d):
+        key = "%s|%s|%s|%s|%s|%s|%s|%s" % (self.version, d.name, d.vendor, d.company, d.company_type,
+                                          len(d.services), d.random_mac, sorted(d.tags))
+        if key == d._classkey:
+            return
+        d._classkey = key
+        name = (d.name or "").lower()
+        vendor = (d.vendor or "").lower()
+        addr = d.addr.lower().replace(":", "")
+        sigs, cats = [], set()
+        for pool in (self.custom, self.builtin):
+            for r in pool:
+                if not r.fallback and self._match(r, d, name, vendor, addr):
+                    sigs.append(r.name)
+                    cats.add(r.cat)
+        if not sigs:
+            for pool in (self.custom, self.builtin):
+                for r in pool:
+                    if r.fallback and self._match(r, d, name, vendor, addr):
+                        sigs.append(r.name)
+                        cats.add(r.cat)
+        if not sigs and d.kind == "wifi":
+            sigs, cats = ["Wi-Fi network"], {"Networks"}          # every Wi-Fi network belongs somewhere
+        d.sigs = sigs
+        d.cats = sorted(cats)
+
+
+def make_rule(name, cat, radio, kind_index, value):
+    """A custom rule from editor fields, or None when the value doesn't make sense."""
+    raw = KIND_PREFIX[kind_index][1] + value.strip()
+    if not name.strip() or parse_cond(raw) is None:
+        return None
+    return {"name": name.strip(), "cat": cat, "radio": radio, "match": [raw], "on": True}
+
+
+# ---------------------------------------------------------------- devices
+
+class Device:
+    def __init__(self, kind, addr, now):
+        self.kind = kind                    # "wifi" or "ble"
+        self.addr = addr
+        self.key = ("W:" if kind == "wifi" else "B:") + addr
+        self.name = ""
+        self.vendor = ""
+        self.detail = ""
+        self.random_mac = False
+        self.rssi = -127
+        self.best = -127
+        self.first = self.last = now
+        self.count = 0
+        self.company = -1
+        self.company_type = -1
+        self.services = set()
+        self.tags = set()
+        self.readings = {}
+        self.rid = None
+        self.sigs, self.cats = [], []
+        self.mine = False
+        self.new = False
+        self._classkey = ""
+        self.alerted = {}
+
+    def label(self):
+        if self.name:
+            return self.name
+        if self.rid and self.rid.get("uas_id"):
+            return self.rid["uas_id"]
+        return "(hidden network)" if self.kind == "wifi" else "(no name)"
+
+    def category(self):
+        return self.cats[0] if self.cats else UNKNOWN
+
+    def heard(self, rssi, now):
+        self.rssi = rssi
+        self.best = max(self.best, rssi)
+        self.last = now
+        self.count += 1
+
+
+# ---------------------------------------------------------------- decoders (from the published layouts)
+
+def decode_apple(d, data):
+    """Apple Find My broadcasts: type 0x12, a length, then a status byte. Best guess; check against your own AirTag."""
+    if not data or len(data) < 3 or data[0] != 0x12:
+        return
+    length, status = data[1], data[2]
+    kind = {1: "airtag", 2: "accessory", 3: "airpods"}.get((status >> 4) & 3, "apple")
+    where = "away" if length >= 0x19 else "near"
+    d.tags = {t for t in d.tags if not t.startswith("findmy-")}
+    d.tags |= {"findmy-%s-%s" % (kind, where), "findmy-" + kind, "findmy-" + where}
+
+
+def decode_eddystone(d, b):
+    """Google Find Hub tags share Eddystone's UUID: frame 0x40, or 0x41 once away from the owner."""
+    if b and b[0] in (0x40, 0x41):
+        d.tags = {t for t in d.tags if not t.startswith("findhub-")}
+        d.tags |= {"findhub-away" if b[0] == 0x41 else "findhub-near", "findhub"}
+
+
+def decode_dult(d, b):
+    """The shared tracker format: [network id][near-owner bit in the lowest bit of byte 1]."""
+    if b and len(b) >= 2:
+        d.tags = {t for t in d.tags if not t.startswith("dult-")}
+        d.tags |= {"dult-near" if b[1] & 1 else "dult-away", "dult-net%d" % b[0]}
+
+
+def decode_tpms(d, b):
+    """Common aftermarket tire sensors: wheel byte, EA CA, address bytes, pressure (Pa) and temperature (0.01 C), battery."""
+    if len(b) < 15 or b[1] != 0xEA or b[2] != 0xCA:
+        return
+    wheel = b[0] - 0x80
+    out = {}
+    if 0 <= wheel < 4:
+        out["WHEEL"] = ["front left", "front right", "rear left", "rear right"][wheel]
+    pa, cs = struct.unpack_from("<II", b, 6)
+    kpa = pa / 1000.0
+    out["PRESSURE"] = "%.1f psi (%.0f kPa)" % (kpa * 0.145038, kpa)
+    c = struct.unpack_from("<i", b, 10)[0] / 100.0
+    out["TEMP"] = "%.0f F (%.1f C)" % (c * 9 / 5 + 32, c)
+    out["BATTERY"] = "%d%%" % b[14]
+    d.readings.update(out)
+    d.tags.add("tpms")
+
+
+RID_STATUS = ["undeclared", "on the ground", "airborne", "EMERGENCY", "Remote ID failure"]
+RID_TYPES = ["unknown", "airplane", "multirotor / helicopter", "gyroplane", "VTOL hybrid", "ornithopter", "glider", "kite",
+             "free balloon", "tethered balloon", "airship", "parachute", "rocket", "tethered aircraft", "ground obstacle", "other"]
+
+
+def _ascii(b, o, n):
+    s = ""
+    for c in b[o:o + n]:
+        if c == 0:
+            break
+        if 0x20 <= c < 0x7F:
+            s += chr(c)
+    return s.strip()
+
+
+def _alt(b, o):
+    v = b[o] | (b[o + 1] << 8)
+    return None if v == 0 else v * 0.5 - 1000
+
+
+def _rid_single(d, b, o, now):
+    if len(b) - o < 25:
+        return False
+    t = (b[o] & 0xF0) >> 4
+    r = d.rid or {"uas_id": "", "ua_type": -1, "status": -1, "lat": None, "lon": None, "height": None, "alt_geo": None,
+                  "speed": None, "dir": None, "op_lat": None, "op_lon": None, "self_id": "", "operator_id": "", "emerg_at": 0}
+    if t == 0:                                          # Basic ID
+        r["ua_type"] = b[o + 1] & 0x0F
+        i = _ascii(b, o + 2, 20)
+        if i:
+            r["uas_id"] = i
+    elif t == 1:                                        # Location / vector
+        flags = b[o + 1]
+        r["status"] = (flags & 0xF0) >> 4
+        west, big = bool(flags & 2), bool(flags & 1)
+        dr = b[o + 2]
+        if dr <= 179:
+            r["dir"] = dr + (180 if west else 0)
+        sp = b[o + 3]
+        r["speed"] = None if sp == 255 else (sp * 0.75 + 255 * 0.25 if big else sp * 0.25)
+        la, lo = struct.unpack_from("<ii", b, o + 5)
+        if la or lo:
+            r["lat"], r["lon"] = la * 1e-7, lo * 1e-7
+        r["alt_geo"] = _alt(b, o + 15)
+        r["height"] = _alt(b, o + 17)
+        if r["status"] == 3 and not r["emerg_at"]:
+            r["emerg_at"] = now
+    elif t == 3:                                        # Self-ID (free text)
+        r["self_id"] = _ascii(b, o + 2, 23)
+    elif t == 4:                                        # System: where the pilot is
+        la, lo = struct.unpack_from("<ii", b, o + 2)
+        if la or lo:
+            r["op_lat"], r["op_lon"] = la * 1e-7, lo * 1e-7
+    elif t == 5:                                        # Operator ID
+        r["operator_id"] = _ascii(b, o + 2, 20)
+    elif t != 2:
+        return False
+    d.rid = r
+    d.tags.add("remoteid")
+    return True
+
+
+def decode_remote_id(d, sd, now=None):
+    """Bluetooth service data on UUID 0xFFFA = [0x0D][counter][one message or a message pack]."""
+    now = now or time.time()
+    if not sd or len(sd) < 4 or sd[0] != 0x0D:
+        return False
+    off = 2
+    if (sd[off] & 0xF0) >> 4 == 0xF:                    # message pack: size, count, then messages
+        if len(sd) - off < 3 or sd[off + 1] != 25:
+            return False
+        any_ = False
+        for i in range(sd[off + 2]):
+            at = off + 3 + i * 25
+            if at + 25 > len(sd):
+                break
+            any_ |= _rid_single(d, sd, at, now)
+        return any_
+    return _rid_single(d, sd, off, now)
+
+
+def rid_summary(r):
+    s = "DRONE EMERGENCY" if r.get("status") == 3 else "DRONE"
+    if r.get("height") is not None:
+        s += " - %d ft up" % round(r["height"] * 3.28084)
+    elif r.get("status") == 1:
+        s += " - on the ground"
+    if r.get("speed") and r["speed"] >= 0.5:
+        s += " - %d mph" % round(r["speed"] * 2.23694)
+    if r.get("lat") is None:
+        s += " - no position yet"
+    return s
+
+
+# ---------------------------------------------------------------- Wi-Fi vendor names (IEEE list, if this computer has it)
+
+_OUI = {}
+_OUI_TRIED = [False]
+
+
+def oui_vendor(addr):
+    if not _OUI_TRIED[0]:
+        _OUI_TRIED[0] = True
+        for p in ("/usr/share/ieee-data/oui.txt", "/var/lib/ieee-data/oui.txt", "/usr/share/misc/oui.txt"):
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        m = re.match(r"^([0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2})\s+\(hex\)\s+(.+?)\s*$", line)
+                        if m:
+                            _OUI[m.group(1).replace("-", "").upper()] = m.group(2)
+                break
+            except OSError:
+                continue
+    return _OUI.get(addr.replace(":", "").upper()[:6], "")
+
+
+def is_random_mac(addr):
+    try:
+        return bool(int(addr[:2], 16) & 2)            # locally administered = private / randomized
+    except ValueError:
+        return False
+
+
+# ---------------------------------------------------------------- nmcli
+
+def split_nmcli(line):
+    parts = re.split(r"(?<!\\):", line)
+    return [p.replace("\\:", ":").replace("\\\\", "\\") for p in parts]
+
+
+def parse_wifi_list(text):
+    """Rows of `nmcli -t -f BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY dev wifi list`."""
+    out = []
+    for line in text.splitlines():
+        p = split_nmcli(line)
+        if len(p) < 6 or not re.fullmatch(r"[0-9A-Fa-f:]{17}", p[0]):
+            continue
+        try:
+            sig = int(p[4])
+        except ValueError:
+            continue
+        try:
+            mhz = int(re.sub(r"\D", "", p[3]) or 0)
+        except ValueError:
+            mhz = 0
+        band = "6 GHz" if mhz >= 5925 else "5 GHz" if mhz >= 4900 else "2.4 GHz" if mhz else ""
+        out.append({"bssid": p[0].upper(), "ssid": p[1], "chan": p[2], "band": band,
+                    "rssi": int(sig / 2 - 100), "sec": p[5] or "open"})
+    return out
+
+
+# ---------------------------------------------------------------- the scanner
+
+class Sentry:
+    MAX_DEVICES = 4000
+
+    def __init__(self, rules_path=None, config_path=CONFIG_PATH):
+        self.config_path = config_path
+        self.lock = threading.RLock()
+        self.devs = {}
+        self.rules = RuleSet()
+        self.rules.load_builtin(rules_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "sentry_rules.json"))
+        self.stop_ev = threading.Event()
+        self.paused = False
+        self.threads = []
+        self.ble_note = "not started"
+        self.wifi_note = "not started"
+        self.ble_heard = 0
+        self.wifi_scans = 0
+        self.alerts = []                   # newest last: {"t","level","text","key"}
+        self.new_alerts = 0                # since the screen last looked
+        self.started = time.time()
+        self.cfg = {"baselines": {}, "active": None, "mine": [], "rules": [], "alert_cats": list(DEFAULT_ALERT_CATS),
+                    "beep": True, "wifi_every": 12}
+        self.learning = None
+        self._ls_name = None
+        self._ls = set()
+        self.load_config()
+
+    # ---- settings
+    def load_config(self):
+        try:
+            d = json.load(open(self.config_path))
+            if isinstance(d, dict):
+                self.cfg.update(d)
+        except (OSError, ValueError):
+            pass
+        self.rules.set_custom(self.cfg.get("rules"))
+
+    def save_config(self):
+        try:
+            os.makedirs(os.path.dirname(self.config_path), exist_ok=True)
+            tmp = self.config_path + ".tmp"
+            json.dump(self.cfg, open(tmp, "w"), indent=1)
+            os.replace(tmp, self.config_path)
+        except OSError:
+            pass
+
+    # ---- devices
+    def upsert(self, kind, addr, now=None):
+        now = now or time.time()
+        key = ("W:" if kind == "wifi" else "B:") + addr
+        with self.lock:
+            d = self.devs.get(key)
+            if d is None:
+                if len(self.devs) >= self.MAX_DEVICES:
+                    self._prune(now, force=True)
+                d = self.devs[key] = Device(kind, addr, now)
+                d.mine = key in set(self.cfg.get("mine", []))
+            return d
+
+    def _prune(self, now, force=False):
+        gone = [k for k, d in self.devs.items() if d.random_mac and not d.mine and now - d.last > (300 if force else 1200)]
+        for k in gone:
+            del self.devs[k]
+        if force and len(self.devs) >= self.MAX_DEVICES:
+            for k, d in sorted(self.devs.items(), key=lambda kv: kv[1].last)[:200]:
+                if not d.mine:
+                    del self.devs[k]
+
+    def on_wifi(self, rows, now=None):
+        now = now or time.time()
+        with self.lock:
+            for r in rows:
+                d = self.upsert("wifi", r["bssid"], now)
+                d.name = r["ssid"]
+                d.random_mac = is_random_mac(r["bssid"])
+                d.vendor = oui_vendor(r["bssid"]) or d.vendor
+                d.detail = "%s ch %s %s" % (r["band"], r["chan"], r["sec"])
+                d.heard(r["rssi"], now)
+                self._after(d, now)
+            self.wifi_scans += 1
+
+    def on_ble(self, addr, name, rssi, mfr, svc_data, svc_uuids, random_addr=None, now=None):
+        """One advertisement: mfr = {company id: bytes}, svc_data = {uuid: bytes}, svc_uuids = [uuid]."""
+        now = now or time.time()
+        with self.lock:
+            self.ble_heard += 1
+            d = self.upsert("ble", addr.upper(), now)
+            d.heard(rssi, now)
+            if random_addr is None:
+                random_addr = bool(re.match(r"[0-9A-Fa-f]{2}", addr)) and (int(addr[:2], 16) & 0xC0) in (0x40, 0xC0)   # best guess when the system doesn't say
+            d.random_mac = bool(random_addr)
+            if name and name.strip():
+                d.name = name.strip()
+            if mfr:
+                cid = next(iter(mfr))
+                data = bytes(mfr[cid] or b"")
+                d.company, d.company_type = cid, (data[0] if data else -1)
+                if cid == 0x004C:
+                    decode_apple(d, data)
+                if cid == 0x0100:
+                    decode_tpms(d, data)
+                for c2, dat2 in mfr.items():
+                    if c2 == 0x0100 and c2 != cid:
+                        decode_tpms(d, bytes(dat2 or b""))
+                d.vendor = COMPANIES.get(cid, d.vendor)
+            for u in svc_uuids or []:
+                d.services.add(str(u).lower())
+            for u, b in (svc_data or {}).items():
+                u = str(u).lower()
+                d.services.add(u)
+                b = bytes(b or b"")
+                if u.startswith("0000feaa"):
+                    decode_eddystone(d, b)
+                elif u.startswith("0000fcb2"):
+                    decode_dult(d, b)
+                elif u.startswith("0000fffa"):
+                    decode_remote_id(d, b, now)
+            self._after(d, now)
+
+    def _after(self, d, now):
+        self.rules.classify(d)
+        if self.learning and not d.random_mac:
+            self._learn_set().add(d.key)
+        self._evaluate(d, now)
+
+    # ---- baseline
+    def _learn_set(self):
+        if self._ls_name != self.learning:
+            self._ls_name = self.learning
+            self._ls = set(self.cfg["baselines"].get(self.learning, {}).get("keys", []))
+        return self._ls
+
+    def start_learning(self, name):
+        with self.lock:
+            self.cfg["baselines"].setdefault(name, {"keys": [], "at": time.time()})
+            self.learning = name
+            self._ls_name = None
+            for d in list(self.devs.values()):
+                if not d.random_mac:
+                    self._learn_set().add(d.key)
+
+    def stop_learning(self):
+        with self.lock:
+            if self.learning:
+                b = self.cfg["baselines"].get(self.learning)
+                if b is not None:
+                    b["keys"] = sorted(self._learn_set())
+                    b["at"] = time.time()
+                if not self.cfg.get("active"):
+                    self.cfg["active"] = self.learning
+            self.learning = None
+            self._ls_name = None
+            self.save_config()
+
+    def set_active(self, name):
+        with self.lock:
+            self.cfg["active"] = name if name in self.cfg["baselines"] else None
+            self.save_config()
+
+    def delete_baseline(self, name):
+        with self.lock:
+            self.cfg["baselines"].pop(name, None)
+            if self.cfg.get("active") == name:
+                self.cfg["active"] = None
+            if self.learning == name:
+                self.learning = None
+            self.save_config()
+
+    def new_keys(self):
+        """Keys of devices that are not in the active baseline (fixed addresses only)."""
+        with self.lock:
+            b = self.cfg["baselines"].get(self.cfg.get("active") or "")
+            if not b:
+                return set()
+            known = set(b["keys"])
+            return {k for k, d in self.devs.items() if not d.random_mac and k not in known}
+
+    # ---- mine
+    def toggle_mine(self, key):
+        with self.lock:
+            d = self.devs.get(key)
+            mine = set(self.cfg.get("mine", []))
+            if key in mine:
+                mine.discard(key)
+            else:
+                mine.add(key)
+            self.cfg["mine"] = sorted(mine)
+            if d:
+                d.mine = key in mine
+            self.save_config()
+            return key in mine
+
+    # ---- alerts
+    def alert(self, d, kind, level, text, cooldown, now):
+        last = d.alerted.get(kind, 0)
+        if now - last < cooldown:
+            return
+        d.alerted[kind] = now
+        self.alerts.append({"t": now, "level": level, "text": text, "key": d.key})
+        del self.alerts[:-300]
+        self.new_alerts += 1
+
+    def _evaluate(self, d, now):
+        if d.mine:
+            return                                      # your own devices never alert
+        acats = set(self.cfg.get("alert_cats") or [])
+        who = "%s%s" % (d.label(), (" (" + d.vendor + ")") if d.vendor else "")
+        if "Trackers" in acats and any(t in d.tags for t in TRACKER_AWAY_TAGS):
+            self.alert(d, "tracker", 2, "TRACKER away from its owner: %s, %d dBm" % (who, d.rssi), 1800, now)
+        if "Drones" in acats and d.rid:
+            lvl = 3 if d.rid.get("status") == 3 else 2
+            self.alert(d, "drone", lvl, "%s: %s" % (rid_summary(d.rid), d.rid.get("uas_id") or d.addr), 300, now)
+        for c in d.cats:
+            if c in acats and c not in ("Trackers", "Drones"):
+                self.alert(d, "cat:" + c, 1, "%s: %s, %d dBm" % (c, who, d.rssi), 3600, now)
+
+    # ---- views
+    def snapshot(self, cat=None, radio=None, text="", sort="signal", only_new=False, now=None):
+        now = now or time.time()
+        new = self.new_keys()
+        with self.lock:
+            out = []
+            t = text.lower()
+            for d in self.devs.values():
+                d.new = d.key in new
+                if cat and (bool(d.cats) if cat == UNKNOWN else cat not in d.cats):
+                    continue
+                if radio and d.kind != radio:
+                    continue
+                if only_new and not d.new:
+                    continue
+                if t and t not in (d.label() + " " + d.vendor + " " + d.addr + " " + " ".join(d.sigs) + " " + " ".join(d.cats)).lower():
+                    continue
+                out.append(d)
+            order = {c: i for i, c in enumerate(display_order() + [UNKNOWN])}
+            if sort == "newest":
+                out.sort(key=lambda d: -d.first)
+            elif sort == "name":
+                out.sort(key=lambda d: (d.label().lower(), -d.rssi))
+            elif sort == "category":
+                out.sort(key=lambda d: (-1 if d.mine else order.get(d.category(), 99), -d.rssi))
+            else:
+                out.sort(key=lambda d: (now - d.last > 60, -d.rssi))
+            return out
+
+    def counts(self):
+        with self.lock:
+            b = sum(1 for d in self.devs.values() if d.kind == "ble")
+            return b, len(self.devs) - b
+
+    def category_counts(self):
+        c = {}
+        with self.lock:
+            for d in self.devs.values():
+                for k in (d.cats or [UNKNOWN]):
+                    c[k] = c.get(k, 0) + 1
+        return c
+
+    # ---- sessions
+    def export_csv(self, name=None, now=None):
+        now = now or time.time()
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", name or time.strftime("sentry-%Y%m%d-%H%M%S", time.localtime(now)))
+        os.makedirs(SESSION_DIR, exist_ok=True)
+        path = os.path.join(SESSION_DIR, name + ".csv")
+        with self.lock, open(path, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["radio", "address", "name", "vendor", "category", "matched", "rssi", "best_rssi", "first_seen", "last_seen",
+                        "times_heard", "random_address", "mine", "detail", "tags"])
+            for d in sorted(self.devs.values(), key=lambda d: -d.best):
+                w.writerow(["Bluetooth" if d.kind == "ble" else "Wi-Fi", d.addr, d.name, d.vendor, "; ".join(d.cats) or UNKNOWN,
+                            "; ".join(d.sigs), d.rssi, d.best, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d.first)),
+                            time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d.last)), d.count, int(d.random_mac), int(d.mine),
+                            d.detail, " ".join(sorted(d.tags))])
+        return path
+
+    # ---- threads
+    def start(self):
+        self.stop_ev.clear()
+        for fn in (self._wifi_main, self._ble_main):
+            t = threading.Thread(target=fn, daemon=True)
+            t.start()
+            self.threads.append(t)
+
+    def stop(self):
+        self.stop_ev.set()
+        if self.learning:
+            self.stop_learning()
+        self.save_config()
+
+    def set_paused(self, on):
+        self.paused = bool(on)
+
+    def _wifi_main(self):
+        nm = shutil.which("nmcli")
+        if not nm:
+            self.wifi_note = "Wi-Fi scanning needs NetworkManager (nmcli), which wasn't found"
+            return
+        n = 0
+        while not self.stop_ev.is_set():
+            if self.paused:
+                self.wifi_note = "paused"
+                self.stop_ev.wait(1)
+                continue
+            try:
+                r = subprocess.run([nm, "-t", "-f", "BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY", "dev", "wifi", "list",
+                                    "--rescan", "yes" if n % 2 == 0 else "no"], capture_output=True, text=True, timeout=30)
+                n += 1
+                rows = parse_wifi_list(r.stdout)
+                if rows:
+                    self.on_wifi(rows)
+                    self.wifi_note = ""
+                elif r.returncode != 0:
+                    self.wifi_note = (r.stderr.strip().splitlines() or ["Wi-Fi scan failed"])[0][:80]
+                else:
+                    self.wifi_note = "no Wi-Fi networks heard (is Wi-Fi turned on?)"
+            except (OSError, subprocess.SubprocessError) as ex:
+                self.wifi_note = "Wi-Fi scan failed: %s" % str(ex)[:60]
+            self.stop_ev.wait(max(5, int(self.cfg.get("wifi_every", 12))))
+
+    def _ble_main(self):
+        try:
+            from bleak import BleakScanner
+        except Exception:
+            self.ble_note = "Bluetooth scanning needs the bleak package (the Go Bag installer adds it)"
+            return
+
+        def cb(dev, adv):
+            props = {}
+            try:
+                props = (dev.details or {}).get("props", {}) if isinstance(dev.details, dict) else {}
+            except Exception:
+                props = {}
+            at = props.get("AddressType")
+            rnd = None if at is None else (at != "public")
+            try:
+                self.on_ble(dev.address, adv.local_name or dev.name or "", adv.rssi, dict(adv.manufacturer_data or {}),
+                            dict(adv.service_data or {}), list(adv.service_uuids or []), rnd)
+            except Exception:
+                pass
+
+        async def run():
+            while not self.stop_ev.is_set():
+                if self.paused:
+                    self.ble_note = "paused"
+                    await asyncio.sleep(0.5)
+                    continue
+                try:
+                    async with BleakScanner(cb):
+                        self.ble_note = ""
+                        t0 = time.time()
+                        while not self.stop_ev.is_set() and not self.paused and time.time() - t0 < 240:
+                            await asyncio.sleep(0.5)
+                except Exception as ex:
+                    self.ble_note = "Bluetooth scan failed: %s" % (str(ex)[:70] or ex.__class__.__name__)
+                    await asyncio.sleep(6)
+
+        try:
+            asyncio.run(run())
+        except Exception as ex:
+            self.ble_note = "Bluetooth scan stopped: %s" % str(ex)[:70]
+SCEOF
+cat > "$DIR/sentry_rules.json" <<'SREOF'
+{"version":1,"note":"Sentry Scanner built-in rules. Written by Hamer Radio Labs from public identifiers (Bluetooth SIG assigned numbers, IEEE vendor names, product names). Matches are best guesses.","rules":[{"name":"AirTag away from its owner","cat":"Trackers","radio":"ble","match":["tag:findmy-airtag-away"]},{"name":"AirTag (owner nearby)","cat":"Trackers","radio":"ble","match":["tag:findmy-airtag-near"]},{"name":"Find My tag away from its owner","cat":"Trackers","radio":"ble","match":["tag:findmy-accessory-away"]},{"name":"Find My tag (owner nearby)","cat":"Trackers","radio":"ble","match":["tag:findmy-accessory-near"]},{"name":"Find My device","cat":"Trackers","radio":"ble","match":["company:004C:12"],"fallback":true},{"name":"Samsung SmartTag","cat":"Trackers","radio":"ble","match":["service:FD5A","word:SmartTag"]},{"name":"Tile","cat":"Trackers","radio":"ble","match":["service:FEED","service:FEEC","name=Tile"]},{"name":"Chipolo","cat":"Trackers","radio":"ble","match":["word:Chipolo"]},{"name":"Pebblebee","cat":"Trackers","radio":"ble","match":["word:Pebblebee"]},{"name":"moto tag","cat":"Trackers","radio":"ble","match":["name*moto tag"]},{"name":"Google Find Hub tag away from its owner","cat":"Trackers","radio":"ble","match":["tag:findhub-away"]},{"name":"Google Find Hub tag (not separated)","cat":"Trackers","radio":"ble","match":["tag:findhub-near"]},{"name":"Tracker away from its owner","cat":"Trackers","radio":"ble","match":["tag:dult-away"]},{"name":"Tracker (owner nearby)","cat":"Trackers","radio":"ble","match":["tag:dult-near"]},{"name":"Tracker beacon (shared standard)","cat":"Trackers","radio":"ble","match":["service:FCB2"],"fallback":true},{"name":"iBeacon","cat":"Beacons","radio":"ble","match":["company:004C:02"]},{"name":"Eddystone beacon","cat":"Beacons","radio":"ble","match":["service:FEAA"],"fallback":true},{"name":"Estimote beacon","cat":"Beacons","radio":"ble","match":["word:Estimote"]},{"name":"Kontakt beacon","cat":"Beacons","radio":"ble","match":["word:Kontakt"]},{"name":"Minew beacon","cat":"Beacons","radio":"ble","match":["word:Minew"]},{"name":"MiniBeacon beacon","cat":"Beacons","radio":"ble","match":["word:MiniBeacon"]},{"name":"Teltonika EYE beacon","cat":"Beacons","radio":"ble","match":["name*Teltonika EYE"]},{"name":"BlueCharm beacon","cat":"Beacons","radio":"ble","match":["word:BlueCharm"]},{"name":"Electronic shelf label","cat":"Store tech","radio":"any","match":["vendor:Hanshow","vendor:SES-imagotag","vendor:Pricer","name^ESL_"]},{"name":"Garmin","cat":"Wearables","radio":"ble","match":["company:0087","word:Forerunner","word:fenix","word:Venu","word:Instinct","word:vivoactive","name^Edge "]},{"name":"Fitbit","cat":"Wearables","radio":"ble","match":["word:Fitbit"]},{"name":"Oura ring","cat":"Wearables","radio":"ble","match":["word:Oura"]},{"name":"Polar","cat":"Wearables","radio":"ble","match":["company:006B","word:Polar"]},{"name":"WHOOP","cat":"Wearables","radio":"ble","match":["word:WHOOP"]},{"name":"Amazfit / Zepp","cat":"Wearables","radio":"ble","match":["word:Amazfit","word:Zepp"]},{"name":"Xiaomi band","cat":"Wearables","radio":"ble","match":["name*Mi Band","name*Mi Smart Band","name*Xiaomi Smart Band"]},{"name":"Galaxy Watch","cat":"Wearables","radio":"ble","match":["name*Galaxy Watch","name^Gear S"]},{"name":"COROS","cat":"Wearables","radio":"ble","match":["word:COROS"]},{"name":"Suunto","cat":"Wearables","radio":"ble","match":["word:Suunto"]},{"name":"Pokemon GO Plus","cat":"Wearables","radio":"ble","match":["name*Pokemon GO Plus"]},{"name":"Pebble watch","cat":"Wearables","radio":"ble","match":["name^Pebble "]},{"name":"Flock camera part (by name)","cat":"CCTV & ALPR","radio":"any","match":["name*FS Ext Battery","name^Penguin","name*Pigvision","name*flock"]},{"name":"Possible Flock part (shared chip maker, weak guess)","cat":"CCTV & ALPR","radio":"any","match":["addr:58:8E:81","addr:CC:CC:CC","addr:EC:1B:BD","addr:90:35:EA","addr:04:0D:84","addr:F0:82:C0","addr:1C:34:F1","addr:38:5B:44","addr:94:34:69","addr:B4:E3:F9","addr:70:C9:4E","addr:3C:91:80","addr:D8:F3:BC","addr:80:30:49","addr:14:5A:FC","addr:74:4C:A1","addr:08:3A:88","addr:9C:2F:9D","addr:94:08:53","addr:E4:AA:EA"],"fallback":true},{"name":"Flock Safety (registered maker)","cat":"CCTV & ALPR","radio":"any","match":["addr:B4:1E:52"]},{"name":"Fleet router (Inseego / Novatel)","cat":"Fleet","radio":"wifi","match":["vendor:Inseego","vendor:Novatel","addr:00:15:FF","addr:18:EE:86","addr:28:80:A2","addr:78:0C:71","addr:E0:86:14"]},{"name":"Flock Safety","cat":"CCTV & ALPR","radio":"any","match":["vendor:Flock","word:Flock"]},{"name":"Hikvision","cat":"CCTV & ALPR","radio":"any","match":["vendor:Hikvision","word:Hikvision"]},{"name":"Dahua","cat":"CCTV & ALPR","radio":"any","match":["vendor:Dahua","word:Dahua"]},{"name":"Axis","cat":"CCTV & ALPR","radio":"any","match":["vendor:Axis Communications","word:Axis"]},{"name":"Hanwha / Wisenet","cat":"CCTV & ALPR","radio":"any","match":["vendor:Hanwha","word:Hanwha"]},{"name":"Verkada","cat":"CCTV & ALPR","radio":"any","match":["vendor:Verkada","word:Verkada"]},{"name":"Avigilon","cat":"CCTV & ALPR","radio":"any","match":["vendor:Avigilon","word:Avigilon"]},{"name":"Uniview","cat":"CCTV & ALPR","radio":"any","match":["vendor:Uniview","word:Uniview"]},{"name":"Genetec","cat":"CCTV & ALPR","radio":"any","match":["vendor:Genetec","word:Genetec"]},{"name":"Rhombus","cat":"CCTV & ALPR","radio":"any","match":["vendor:Rhombus","word:Rhombus"]},{"name":"Motorola Solutions video","cat":"CCTV & ALPR","radio":"any","match":["vendor:Motorola Solutions"]},{"name":"Rekor","cat":"CCTV & ALPR","radio":"any","match":["vendor:Rekor","word:Rekor"]},{"name":"Drone Remote ID","cat":"Drones","radio":"any","match":["service:FFFA","tag:remoteid"]},{"name":"DJI","cat":"Drones","radio":"any","match":["name^DJI","vendor:SZ DJI","word:Mavic"]},{"name":"Tello","cat":"Drones","radio":"wifi","match":["name^TELLO-"]},{"name":"Skydio","cat":"Drones","radio":"any","match":["word:Skydio"]},{"name":"Autel","cat":"Drones","radio":"any","match":["word:Autel","vendor:Autel"]},{"name":"Parrot","cat":"Drones","radio":"any","match":["name^ANAFI","vendor:Parrot"]},{"name":"HOVERAir","cat":"Drones","radio":"any","match":["word:HOVERAir"]},{"name":"Potensic / Holy Stone / Hubsan","cat":"Drones","radio":"wifi","match":["word:Potensic","word:HolyStone","name*Holy Stone","word:Hubsan"]},{"name":"WiFi Pineapple","cat":"Hacking tools","radio":"wifi","match":["name^Pineapple_","vendor:Hak5","addr:00:13:37"]},{"name":"Flipper Zero","cat":"Hacking tools","radio":"ble","match":["word:Flipper","service:3081","service:3082","service:3083","addr:0C:FA:22","addr:80:E1:26","addr:80:E1:27"]},{"name":"Bluetooth serial module (HC-05 type, skimmers use these)","cat":"Hacking tools","radio":"ble","match":["name=HC-03","name=HC-05","name=HC-06"]},{"name":"Pwnagotchi","cat":"Hacking tools","radio":"any","match":["word:pwnagotchi"]},{"name":"ESP32 Marauder / Deauther","cat":"Hacking tools","radio":"any","match":["word:Marauder","word:Deauther","name=pwned"]},{"name":"GhostESP","cat":"Hacking tools","radio":"any","match":["word:GhostESP"]},{"name":"Bruce firmware","cat":"Hacking tools","radio":"ble","match":["name=Bruce"]},{"name":"Axon / TASER (body cam, Taser, Signal)","cat":"Emergency vehicles","radio":"any","match":["vendor:Axon Enterprise","vendor:Taser","word:Axon","addr:00:25:DF"]},{"name":"WatchGuard in-car video","cat":"Emergency vehicles","radio":"any","match":["vendor:WatchGuard","word:WatchGuard"]},{"name":"Getac in-car video","cat":"Emergency vehicles","radio":"any","match":["vendor:Getac","word:Getac"]},{"name":"Motorola body cam / in-car video","cat":"Emergency vehicles","radio":"any","match":["word:Si500","word:V300","name^MSI-VB","word:VideoManager"]},{"name":"Vehicle router (Cradlepoint)","cat":"Emergency vehicles","radio":"wifi","match":["vendor:Cradlepoint","word:Cradlepoint","addr:00:30:44","addr:00:E0:1C"]},{"name":"Cradlepoint S700 vehicle router (likely)","cat":"Emergency vehicles","radio":"wifi","match":["tag:cp-s700"]},{"name":"Vehicle router (Sierra AirLink)","cat":"Emergency vehicles","radio":"wifi","match":["vendor:Sierra Wireless","word:AirLink"]},{"name":"Rugged laptop / tablet","cat":"Emergency vehicles","radio":"any","match":["word:Toughbook","name*Getac","word:Durabook"]},{"name":"Emergency lighting / siren control","cat":"Emergency vehicles","radio":"ble","match":["word:Whelen","name*Federal Signal","word:SoundOff","word:Code3"]},{"name":"GM car hotspot","cat":"Vehicles","radio":"wifi","match":["name^myChevrolet","name^myGMC","name^myBuick","name^myCadillac"]},{"name":"Tesla","cat":"Vehicles","radio":"any","match":["word:Tesla"]},{"name":"Rivian","cat":"Vehicles","radio":"any","match":["word:Rivian"]},{"name":"Ford","cat":"Vehicles","radio":"any","match":["word:Ford"]},{"name":"Lincoln","cat":"Vehicles","radio":"any","match":["word:Lincoln"]},{"name":"Toyota","cat":"Vehicles","radio":"any","match":["word:Toyota"]},{"name":"Lexus","cat":"Vehicles","radio":"any","match":["word:Lexus"]},{"name":"Honda","cat":"Vehicles","radio":"any","match":["word:Honda"]},{"name":"Acura","cat":"Vehicles","radio":"any","match":["word:Acura"]},{"name":"Hyundai","cat":"Vehicles","radio":"any","match":["word:Hyundai"]},{"name":"Kia","cat":"Vehicles","radio":"any","match":["word:Kia"]},{"name":"Nissan","cat":"Vehicles","radio":"any","match":["word:Nissan"]},{"name":"Infiniti","cat":"Vehicles","radio":"any","match":["word:Infiniti"]},{"name":"Subaru","cat":"Vehicles","radio":"any","match":["word:Subaru"]},{"name":"Mazda","cat":"Vehicles","radio":"any","match":["word:Mazda"]},{"name":"BMW","cat":"Vehicles","radio":"any","match":["word:BMW"]},{"name":"Audi","cat":"Vehicles","radio":"any","match":["word:Audi"]},{"name":"Volkswagen","cat":"Vehicles","radio":"any","match":["word:Volkswagen"]},{"name":"Porsche","cat":"Vehicles","radio":"any","match":["word:Porsche"]},{"name":"Mercedes","cat":"Vehicles","radio":"any","match":["word:Mercedes"]},{"name":"Volvo","cat":"Vehicles","radio":"any","match":["word:Volvo"]},{"name":"Jeep","cat":"Vehicles","radio":"any","match":["word:Jeep"]},{"name":"Chrysler","cat":"Vehicles","radio":"any","match":["word:Chrysler"]},{"name":"Dodge","cat":"Vehicles","radio":"any","match":["word:Dodge"]},{"name":"Polestar","cat":"Vehicles","radio":"any","match":["word:Polestar"]},{"name":"Lucid","cat":"Vehicles","radio":"any","match":["word:Lucid"]},{"name":"Genesis","cat":"Vehicles","radio":"any","match":["word:Genesis"]},{"name":"Mitsubishi","cat":"Vehicles","radio":"any","match":["word:Mitsubishi"]},{"name":"Uconnect (Stellantis)","cat":"Vehicles","radio":"any","match":["word:Uconnect"]},{"name":"Tire pressure sensor","cat":"Vehicles","radio":"ble","match":["tag:tpms"]},{"name":"Mercedes MBUX","cat":"Vehicles","radio":"any","match":["word:MBUX"]},{"name":"Wireless CarPlay / Android Auto","cat":"Vehicles","radio":"any","match":["word:CarPlay","name*Android Auto"]},{"name":"Samsara","cat":"Fleet","radio":"any","match":["word:Samsara","vendor:Samsara"]},{"name":"Motive (KeepTruckin)","cat":"Fleet","radio":"any","match":["word:Motive","word:KeepTruckin"]},{"name":"Geotab","cat":"Fleet","radio":"any","match":["word:Geotab","vendor:Geotab"]},{"name":"PeopleNet / Trimble","cat":"Fleet","radio":"any","match":["word:PeopleNet","vendor:Trimble"]},{"name":"Verizon Connect","cat":"Fleet","radio":"any","match":["name*Verizon Connect","word:Networkfleet"]},{"name":"Omnitracs","cat":"Fleet","radio":"any","match":["word:Omnitracs","vendor:Omnitracs"]},{"name":"CalAmp","cat":"Fleet","radio":"any","match":["word:CalAmp","vendor:CalAmp"]},{"name":"Teltonika tracker","cat":"Fleet","radio":"any","match":["vendor:Teltonika","name^FMB","name^FMC"]},{"name":"Fleet dashcam","cat":"Fleet","radio":"any","match":["word:Lytx","word:DriveCam","word:Netradyne","word:Nauto"]},{"name":"Trailer / asset tracker","cat":"Fleet","radio":"ble","match":["word:SkyBitz","word:ORBCOMM","word:Spireon"]},{"name":"Smart utility meter","cat":"Infrastructure","radio":"any","match":["vendor:Itron","vendor:Landis","vendor:Sensus","vendor:Aclara","vendor:Silver Spring","word:Itron"]},{"name":"EV charger","cat":"Infrastructure","radio":"any","match":["word:ChargePoint","vendor:ChargePoint","word:Wallbox","word:JuiceBox","name^TeslaWallConnector","word:Electrify","word:EVgo"]},{"name":"Solar / battery gateway","cat":"Infrastructure","radio":"wifi","match":["name^TEG-","word:Enphase","vendor:Enphase","word:SolarEdge","vendor:SolarEdge"]},{"name":"Traffic signal equipment","cat":"Infrastructure","radio":"any","match":["vendor:Econolite","word:Econolite","vendor:Iteris","word:Iteris","vendor:Q-Free"]},{"name":"Traffic / travel-time sensor","cat":"Infrastructure","radio":"any","match":["word:BlueTOAD","word:BlipTrack","word:Acyclica"]},{"name":"Industrial cellular gateway","cat":"Infrastructure","radio":"wifi","match":["vendor:Digi International","vendor:Moxa","word:Moxa","vendor:InHand"]},{"name":"Transit / bus Wi-Fi","cat":"Infrastructure","radio":"wifi","match":["word:BusWiFi","name*Transit WiFi","name^Amtrak"]},{"name":"OBD adapter","cat":"Vehicles","radio":"ble","match":["word:OBDII","word:OBD2","name*Vgate","word:OBDLink","name=V-LINK"]},{"name":"TPMS / tire sensor","cat":"Vehicles","radio":"ble","match":["word:TPMS"]},{"name":"Ray-Ban | Meta glasses","cat":"Smart glasses","radio":"ble","match":["name*Ray-Ban","name^RB Meta","service:FD5F"]},{"name":"Snap Spectacles","cat":"Smart glasses","radio":"ble","match":["word:Spectacles"]},{"name":"Vuzix","cat":"Smart glasses","radio":"any","match":["word:Vuzix"]},{"name":"AirPods / Beats","cat":"Audio","radio":"ble","match":["company:004C:07","word:AirPods","word:Beats","tag:findmy-airpods"]},{"name":"Bose","cat":"Audio","radio":"ble","match":["company:009E","word:Bose"]},{"name":"Sony audio","cat":"Audio","radio":"ble","match":["name^WH-1000","name^WF-1000","name^LE_WH","name^LE_WF","name^WH-CH","name^WF-C"]},{"name":"JBL","cat":"Audio","radio":"ble","match":["word:JBL"]},{"name":"Sonos","cat":"Audio","radio":"ble","match":["word:Sonos"]},{"name":"Shokz","cat":"Audio","radio":"ble","match":["word:Shokz"]},{"name":"Jabra","cat":"Audio","radio":"ble","match":["word:Jabra"]},{"name":"Soundcore","cat":"Audio","radio":"ble","match":["word:Soundcore"]},{"name":"Skullcandy","cat":"Audio","radio":"ble","match":["word:Skullcandy"]},{"name":"Marshall","cat":"Audio","radio":"ble","match":["word:Marshall"]},{"name":"Bang & Olufsen","cat":"Audio","radio":"ble","match":["name*Bang & Olufsen"]},{"name":"Sennheiser","cat":"Audio","radio":"ble","match":["word:Sennheiser"]},{"name":"Nothing Ear","cat":"Audio","radio":"ble","match":["name*Nothing Ear"]},{"name":"Galaxy / Pixel Buds","cat":"Audio","radio":"ble","match":["name*Galaxy Buds","name*Pixel Buds"]},{"name":"Ultimate Ears","cat":"Audio","radio":"ble","match":["name^UE BOOM","name^UE WONDERBOOM","name^MEGABOOM"]},{"name":"Ring","cat":"Cameras","radio":"wifi","match":["name^Ring-","name^Ring Setup"]},{"name":"Wyze","cat":"Cameras","radio":"any","match":["word:Wyze","vendor:Wyze"]},{"name":"Arlo","cat":"Cameras","radio":"any","match":["word:Arlo","vendor:Arlo"]},{"name":"eufy","cat":"Cameras","radio":"any","match":["word:eufy","vendor:eufy"]},{"name":"Blink","cat":"Cameras","radio":"any","match":["word:Blink","vendor:Blink"]},{"name":"Reolink","cat":"Cameras","radio":"any","match":["word:Reolink","vendor:Reolink"]},{"name":"GoPro","cat":"Cameras","radio":"any","match":["word:GoPro","vendor:GoPro"]},{"name":"Insta360","cat":"Cameras","radio":"any","match":["word:Insta360","vendor:Insta360"]},{"name":"Lorex","cat":"Cameras","radio":"any","match":["word:Lorex","vendor:Lorex"]},{"name":"Swann","cat":"Cameras","radio":"any","match":["word:Swann","vendor:Swann"]},{"name":"Zmodo","cat":"Cameras","radio":"any","match":["word:Zmodo","vendor:Zmodo"]},{"name":"DJI Osmo","cat":"Cameras","radio":"any","match":["word:Osmo"]},{"name":"Tapo camera","cat":"Cameras","radio":"any","match":["name^Tapo_Cam","name^Tapo_C"]},{"name":"ecobee","cat":"Thermostats","radio":"any","match":["word:ecobee","vendor:ecobee"]},{"name":"Nest","cat":"Thermostats","radio":"any","match":["vendor:Nest Labs","name*Nest Thermostat"]},{"name":"Sensi","cat":"Thermostats","radio":"any","match":["word:Sensi"]},{"name":"Honeywell Home","cat":"Thermostats","radio":"any","match":["name*Honeywell","name^Lyric"]},{"name":"August","cat":"Smart locks","radio":"ble","match":["word:August"]},{"name":"Yale","cat":"Smart locks","radio":"ble","match":["word:Yale"]},{"name":"Schlage","cat":"Smart locks","radio":"ble","match":["word:Schlage"]},{"name":"Nuki","cat":"Smart locks","radio":"ble","match":["word:Nuki"]},{"name":"Lockly","cat":"Smart locks","radio":"ble","match":["word:Lockly"]},{"name":"Kwikset","cat":"Smart locks","radio":"ble","match":["word:Kwikset"]},{"name":"igloohome","cat":"Smart locks","radio":"ble","match":["word:igloohome"]},{"name":"Tedee","cat":"Smart locks","radio":"ble","match":["word:Tedee"]},{"name":"Ultraloq","cat":"Smart locks","radio":"ble","match":["word:Ultraloq"]},{"name":"SALTO","cat":"Smart locks","radio":"ble","match":["word:SALTO"]},{"name":"Level Lock","cat":"Smart locks","radio":"ble","match":["name*Level Lock"]},{"name":"Kevo","cat":"Smart locks","radio":"ble","match":["word:Kevo"]},{"name":"Master Lock","cat":"Smart locks","radio":"ble","match":["name*Master Lock","name*MasterLock"]},{"name":"Dexcom CGM","cat":"Health","radio":"ble","match":["word:Dexcom","name^DXCM"]},{"name":"Omron","cat":"Health","radio":"ble","match":["word:Omron"]},{"name":"Withings","cat":"Health","radio":"ble","match":["word:Withings"]},{"name":"Phonak","cat":"Health","radio":"ble","match":["word:Phonak"]},{"name":"Oticon","cat":"Health","radio":"ble","match":["word:Oticon"]},{"name":"Starkey","cat":"Health","radio":"ble","match":["word:Starkey"]},{"name":"ReSound","cat":"Health","radio":"ble","match":["word:ReSound"]},{"name":"Widex","cat":"Health","radio":"ble","match":["word:Widex"]},{"name":"Signia","cat":"Health","radio":"ble","match":["word:Signia"]},{"name":"Jabra Enhance","cat":"Health","radio":"ble","match":["name*Jabra Enhance"]},{"name":"Smart scale","cat":"Health","radio":"ble","match":["name*Scale","name*eufy T9"]},{"name":"Govee","cat":"Smart home","radio":"ble","match":["word:Govee","name^ihoment_","name^GVH"]},{"name":"SwitchBot","cat":"Smart home","radio":"any","match":["word:SwitchBot"]},{"name":"Shelly","cat":"Smart home","radio":"any","match":["word:Shelly"]},{"name":"Roku","cat":"Smart home","radio":"any","match":["word:Roku"]},{"name":"Chromecast","cat":"Smart home","radio":"any","match":["word:Chromecast"]},{"name":"Ruuvi","cat":"Smart home","radio":"any","match":["word:Ruuvi"]},{"name":"Aranet","cat":"Smart home","radio":"any","match":["word:Aranet"]},{"name":"Airthings","cat":"Smart home","radio":"any","match":["word:Airthings"]},{"name":"SensorPush","cat":"Smart home","radio":"any","match":["word:SensorPush"]},{"name":"Inkbird","cat":"Smart home","radio":"any","match":["word:Inkbird"]},{"name":"Hue","cat":"Smart home","radio":"any","match":["word:Hue"]},{"name":"LIFX","cat":"Smart home","radio":"any","match":["word:LIFX"]},{"name":"Wemo","cat":"Smart home","radio":"any","match":["word:Wemo"]},{"name":"Kasa","cat":"Smart home","radio":"any","match":["word:Kasa"]},{"name":"myQ","cat":"Smart home","radio":"any","match":["word:myQ"]},{"name":"Tuya","cat":"Smart home","radio":"any","match":["word:Tuya"]},{"name":"Sonoff","cat":"Smart home","radio":"any","match":["word:Sonoff"]},{"name":"Wyze Lock","cat":"Smart home","radio":"any","match":["name*Wyze Lock"]},{"name":"Samsung TV","cat":"Smart home","radio":"any","match":["name^[TV]"]},{"name":"LG webOS TV","cat":"Smart home","radio":"any","match":["name*webOS","name^[LG]"]},{"name":"Fire TV / Echo","cat":"Smart home","radio":"any","match":["name*Fire TV","word:Echo","vendor:Amazon Technologies"]},{"name":"Printer / Wi-Fi Direct","cat":"Smart home","radio":"wifi","match":["name^DIRECT-","name^HP-Print","word:EPSON","word:Canon","word:Brother"]},{"name":"Smart plug / bulb setup","cat":"Smart home","radio":"wifi","match":["name^SmartLife-","name^ESP_","name^Smart Plug","name^SmartBulb"]},{"name":"Matter / HomeKit setup","cat":"Smart home","radio":"ble","match":["service:FFF6","service:FE8F"]},{"name":"BTHome sensor","cat":"Smart home","radio":"ble","match":["service:FCD2"]},{"name":"Xiaomi Mi Home sensor","cat":"Smart home","radio":"ble","match":["service:FE95"]},{"name":"Thermometer (custom firmware)","cat":"Smart home","radio":"ble","match":["service:181A","name^ATC_","name^LYWSD03"]},{"name":"SwitchBot sensor","cat":"Smart home","radio":"ble","match":["service:FD3D","company:0969"]},{"name":"Ruuvi tag","cat":"Smart home","radio":"ble","match":["company:0499"]},{"name":"Govee thermometer","cat":"Smart home","radio":"ble","match":["company:EC88"]},{"name":"Ubiquiti","cat":"Networks","radio":"wifi","match":["vendor:Ubiquiti"]},{"name":"Cisco","cat":"Networks","radio":"wifi","match":["vendor:Cisco"]},{"name":"Meraki","cat":"Networks","radio":"wifi","match":["vendor:Meraki"]},{"name":"Aruba","cat":"Networks","radio":"wifi","match":["vendor:Aruba"]},{"name":"Ruckus","cat":"Networks","radio":"wifi","match":["vendor:Ruckus"]},{"name":"NETGEAR","cat":"Networks","radio":"wifi","match":["vendor:NETGEAR"]},{"name":"TP-Link","cat":"Networks","radio":"wifi","match":["vendor:TP-LINK"]},{"name":"ASUS","cat":"Networks","radio":"wifi","match":["vendor:ASUSTek"]},{"name":"Linksys","cat":"Networks","radio":"wifi","match":["vendor:Linksys"]},{"name":"Belkin","cat":"Networks","radio":"wifi","match":["vendor:Belkin"]},{"name":"eero","cat":"Networks","radio":"wifi","match":["vendor:eero"]},{"name":"Huawei","cat":"Networks","radio":"wifi","match":["vendor:Huawei"]},{"name":"Plume","cat":"Networks","radio":"wifi","match":["vendor:Plume"]},{"name":"D-Link","cat":"Networks","radio":"wifi","match":["vendor:D-Link"]},{"name":"ARRIS","cat":"Networks","radio":"wifi","match":["vendor:ARRIS"]},{"name":"Sagemcom","cat":"Networks","radio":"wifi","match":["vendor:Sagemcom"]},{"name":"Technicolor","cat":"Networks","radio":"wifi","match":["vendor:Technicolor"]},{"name":"Vantiva","cat":"Networks","radio":"wifi","match":["vendor:Vantiva"]},{"name":"Zyxel","cat":"Networks","radio":"wifi","match":["vendor:Zyxel"]},{"name":"MikroTik","cat":"Networks","radio":"wifi","match":["vendor:Routerboard"]},{"name":"Peplink","cat":"Networks","radio":"wifi","match":["vendor:Peplink"]},{"name":"GL.iNet","cat":"Networks","radio":"wifi","match":["vendor:GL Technologies"]},{"name":"Fortinet","cat":"Networks","radio":"wifi","match":["vendor:Fortinet"]},{"name":"Juniper","cat":"Networks","radio":"wifi","match":["vendor:Juniper"]},{"name":"Extreme Networks","cat":"Networks","radio":"wifi","match":["vendor:Extreme Networks"]},{"name":"EnGenius","cat":"Networks","radio":"wifi","match":["vendor:EnGenius"]},{"name":"Calix","cat":"Networks","radio":"wifi","match":["vendor:Calix"]},{"name":"Actiontec","cat":"Networks","radio":"wifi","match":["vendor:Actiontec"]},{"name":"Hitron","cat":"Networks","radio":"wifi","match":["vendor:Hitron"]},{"name":"Askey","cat":"Networks","radio":"wifi","match":["vendor:Askey"]},{"name":"Arcadyan","cat":"Networks","radio":"wifi","match":["vendor:Arcadyan"]},{"name":"Sercomm","cat":"Networks","radio":"wifi","match":["vendor:Sercomm"]},{"name":"Tenda","cat":"Networks","radio":"wifi","match":["vendor:Tenda"]},{"name":"Cudy","cat":"Networks","radio":"wifi","match":["vendor:Cudy"]},{"name":"Buffalo","cat":"Networks","radio":"wifi","match":["vendor:Buffalo"]},{"name":"Synology","cat":"Networks","radio":"wifi","match":["vendor:Synology"]},{"name":"Starlink (SpaceX)","cat":"Networks","radio":"wifi","match":["vendor:Space Exploration"]},{"name":"FRITZ!Box","cat":"Networks","radio":"wifi","match":["vendor:AVM GmbH"]},{"name":"Edgecore","cat":"Networks","radio":"wifi","match":["vendor:Edgecore"]},{"name":"Ruijie","cat":"Networks","radio":"wifi","match":["vendor:Ruijie"]},{"name":"Cambium","cat":"Networks","radio":"wifi","match":["vendor:Cambium"]},{"name":"Grandstream","cat":"Networks","radio":"wifi","match":["vendor:Grandstream"]},{"name":"Starlink","cat":"Networks","radio":"wifi","match":["word:STARLINK"]},{"name":"Xfinity","cat":"Networks","radio":"wifi","match":["word:xfinitywifi","word:XFINITY"]},{"name":"Spectrum","cat":"Networks","radio":"wifi","match":["word:SpectrumWiFi","name^Spectrum"]},{"name":"AT&T","cat":"Networks","radio":"wifi","match":["name^ATT","word:AT&T"]},{"name":"Verizon","cat":"Networks","radio":"wifi","match":["word:Verizon","name^Fios-"]},{"name":"T-Mobile","cat":"Networks","radio":"wifi","match":["word:TMOBILE","name*T-Mobile"]},{"name":"Cox","cat":"Networks","radio":"wifi","match":["word:CoxWiFi"]},{"name":"CenturyLink","cat":"Networks","radio":"wifi","match":["word:CenturyLink"]},{"name":"Router default name","cat":"Networks","radio":"wifi","match":["name^NETGEAR","name^TP-Link_","name^ASUS","name^Linksys","name^Tenda_","name^MySpectrumWiFi"]},{"name":"Meshtastic","cat":"Mesh & LoRa","radio":"ble","match":["service:6ba1b218-15a8-461f-9fa8-5dcae273eafd","name^Meshtastic"]},{"name":"MeshCore","cat":"Mesh & LoRa","radio":"ble","match":["name^MeshCore"]},{"name":"goTenna","cat":"Mesh & LoRa","radio":"ble","match":["word:goTenna"]},{"name":"RAK / SenseCAP LoRa","cat":"Mesh & LoRa","radio":"ble","match":["name^RAK","word:SenseCAP","word:WisGate"]},{"name":"Helium","cat":"Mesh & LoRa","radio":"any","match":["word:Helium"]},{"name":"BTECH / Vero radio","cat":"Ham & radio gear","radio":"ble","match":["name=UV-PRO","name=UV-50PRO","name=GA-5WB","name=VR-N75","name=VR-N76","name=VR-N7500","name=VR-N7600","name=DB50-B"]},{"name":"Icom radio","cat":"Ham & radio gear","radio":"ble","match":["name^ICOM BT"]},{"name":"Yaesu wireless mic","cat":"Ham & radio gear","radio":"ble","match":["name=SSM-BT10","name=SSM-BT20"]},{"name":"Kenwood wireless mic","cat":"Ham & radio gear","radio":"ble","match":["name^KHS-55BT","name^KHS-56BT"]},{"name":"VGC wireless mic","cat":"Ham & radio gear","radio":"ble","match":["name=BHM-88"]},{"name":"Bluetooth PTT","cat":"Ham & radio gear","radio":"ble","match":["name=PTT-Z","name=PTT-AZ","name=PTT-Z01"]},{"name":"Mobilinkd TNC","cat":"Ham & radio gear","radio":"ble","match":["word:Mobilinkd"]},{"name":"BLE KISS TNC","cat":"Ham & radio gear","radio":"ble","match":["service:00000001-ba2a-46c9-ae49-01b0961f68bb","name*KISS TNC","word:TNC"]},{"name":"LoRa APRS tracker / iGate","cat":"Ham & radio gear","radio":"any","match":["name^LoRaTracker","name^LoRa APRS","name^LoRa_APRS","word:CA2RXU","name^iGate"]},{"name":"Laser rangefinder","cat":"Tactical gear","radio":"ble","match":["name^LRF X","name^Steiner LRF","name^LRF1535","name^Steiner LRF1535"]},{"name":"Phone hotspot","cat":"Phones & computers","radio":"wifi","match":["word:iPhone","word:Galaxy","word:Pixel","name^AndroidAP","name^AndroidShare","word:moto","word:OnePlus","word:Redmi"]},{"name":"Apple device (iPhone, iPad, Mac, Watch)","cat":"Phones & computers","radio":"ble","match":["company:004C:10","company:004C:0C","company:004C:0F","tag:findmy-apple"]},{"name":"AirPlay speaker / Apple TV","cat":"Smart home","radio":"ble","match":["company:004C:09"]},{"name":"Fast Pair device","cat":"Phones & computers","radio":"ble","match":["service:FE2C"]},{"name":"Exposure Notification","cat":"Phones & computers","radio":"ble","match":["service:FD6F"]},{"name":"Windows PC / Microsoft","cat":"Phones & computers","radio":"ble","match":["company:0006"]},{"name":"Apple device","cat":"Phones & computers","radio":"ble","match":["company:004C"],"fallback":true},{"name":"Samsung device","cat":"Phones & computers","radio":"ble","match":["company:0075"],"fallback":true},{"name":"Google device","cat":"Phones & computers","radio":"ble","match":["company:00E0"],"fallback":true},{"name":"Phone / laptop vendor","cat":"Phones & computers","radio":"wifi","match":["vendor:Apple","vendor:Samsung","vendor:Google","vendor:Motorola Mobility","vendor:Xiaomi","vendor:OnePlus"],"fallback":true},{"name":"EcoFlow","cat":"Power & solar","radio":"any","match":["word:EcoFlow","name^EcoFlow"]},{"name":"Jackery","cat":"Power & solar","radio":"any","match":["word:Jackery"]},{"name":"Bluetti","cat":"Power & solar","radio":"any","match":["word:Bluetti","word:BLUETTI"]},{"name":"Anker SOLIX","cat":"Power & solar","radio":"any","match":["word:SOLIX","name*Anker Power"]},{"name":"Victron","cat":"Power & solar","radio":"any","match":["vendor:Victron","word:Victron","word:SmartSolar","word:SmartShunt","name^BMV-","word:BlueSolar"]},{"name":"Renogy","cat":"Power & solar","radio":"ble","match":["word:Renogy","name^BT-TH-","name^RNGRBP"]},{"name":"Goal Zero","cat":"Power & solar","radio":"any","match":["name*Goal Zero","word:Yeti"]},{"name":"Lithium battery BMS","cat":"Power & solar","radio":"ble","match":["word:LiTime","word:Redodo","name*Battle Born","name*Dakota Lithium","name^JK-","word:xiaoxiang","name^SOK-"]},{"name":"Segway-Ninebot","cat":"Mobility","radio":"ble","match":["word:Ninebot","word:Segway","name^NBScooter"]},{"name":"Xiaomi scooter","cat":"Mobility","radio":"ble","match":["name^MIScooter"]},{"name":"Lime / Bird rental","cat":"Mobility","radio":"ble","match":["word:Lime","word:Bird"]},{"name":"Specialized Turbo","cat":"Mobility","radio":"ble","match":["name*Specialized","word:TURBO"]},{"name":"E-bike brand","cat":"Mobility","radio":"ble","match":["word:VanMoof","word:Super73","word:RadPower","name*Rad Power","word:Aventon","word:Trek","word:Cannondale","word:Gazelle"]},{"name":"E-bike drive system","cat":"Mobility","radio":"ble","match":["word:Bosch eBike","name*eBike","word:SHIMANO","word:Di2","word:Bafang"]},{"name":"Onewheel / e-board","cat":"Mobility","radio":"ble","match":["word:Onewheel","word:Boosted","word:Evolve"]},{"name":"Scooter brand","cat":"Mobility","radio":"ble","match":["word:Gotrax","name*Hover-1","word:Unagi","word:Apollo","word:Kaabo"]},{"name":"Pet tracker / collar","cat":"Pets & kids","radio":"ble","match":["word:Tractive","name*Halo Collar","word:Whistle","word:SpotOn","word:Wagz","word:PetSafe"]},{"name":"Pet camera","cat":"Pets & kids","radio":"any","match":["word:Furbo","word:Petcube"]},{"name":"Baby monitor","cat":"Pets & kids","radio":"any","match":["word:Owlet","word:Nanit","word:Miku","word:Snoo","word:CuboAi","name*Cubo Ai"]},{"name":"Kids' watch / tracker","cat":"Pets & kids","radio":"any","match":["word:Jiobit","word:AngelSense","word:GizmoWatch","word:TickTalk","word:Xplora"]},{"name":"Xbox controller","cat":"Gaming & VR","radio":"ble","match":["name*Xbox Wireless Controller","name^Xbox"]},{"name":"PlayStation controller","cat":"Gaming & VR","radio":"ble","match":["word:DualSense","word:DUALSHOCK","name=Wireless Controller"]},{"name":"Nintendo controller","cat":"Gaming & VR","radio":"ble","match":["word:Joy-Con","name=Pro Controller","word:Nintendo"]},{"name":"VR headset","cat":"Gaming & VR","radio":"any","match":["name*Meta Quest","word:Quest","word:Oculus","word:PICO"]},{"name":"Game controller","cat":"Gaming & VR","radio":"ble","match":["word:8BitDo","name*Steam Controller","word:Backbone","word:GameSir"]},{"name":"Handheld PC","cat":"Gaming & VR","radio":"any","match":["name*Steam Deck","name*ROG Ally","name*Legion Go"]},{"name":"DIY serial board","cat":"Other","radio":"ble","match":["service:6e400001-b5a3-f393-e0a9-e50e24dcca9e"]},{"name":"ESP32 / ESP8266 board","cat":"Other","radio":"any","match":["vendor:Espressif"],"fallback":true},{"name":"Raspberry Pi","cat":"Other","radio":"any","match":["vendor:Raspberry Pi"]},{"name":"Smart soldering iron","cat":"Other","radio":"ble","match":["word:Pinecil"]}]}
+SREOF
 chmod +x "$DIR/gobag.py"
 
 cat > "$DIR/tmux.conf" <<'TMUXEOF'
@@ -26795,12 +29693,10 @@ cat > "$DIR/docs/README.md" <<'GBC_DOC_EOF'
 By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and open source (GPL-3.0-or-later).
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
-aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro, experimental), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
-satellite passes and weather-satellite recording, NOAA weather alerts, a logbook with Field Day support,
+aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
+satellite passes and weather-satellite recording, NOAA weather alerts, a scanner for the Wi-Fi and Bluetooth devices around you (Sentry Scanner), a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
-
-> **United States only (for now).** The band plan, license privileges, repeater data and weather alerts are for the USA.
 
 ## What you need
 
@@ -26810,7 +29706,7 @@ battery and solar calculators, backups and more. Every screen is driven from the
 | An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
 | A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
 | A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
-| A radio with a Bluetooth TNC, such as the BTECH UV-Pro (experimental) | APRS and packet with no cable: see **Bluetooth radios** below (RADIO > Radio Connection) |
+| A radio with a Bluetooth TNC, such as the BTECH UV-Pro | APRS, packet, Winlink and radio programming with no cable: see **Bluetooth radios** below (BLUETOOTH > Bluetooth Radio Setup) |
 | A hardware KISS TNC on a serial or USB-serial port, such as a Kantronics KPC-3 or KPC-9612 (experimental) | APRS, packet, Winlink over radio with no sound card: RADIO > Radio Connection > Serial TNC, press **L**, then **H** for help |
 
 Many features need the SDR and the GPS receiver. The rest of the program works without them.
@@ -26847,22 +29743,26 @@ Go Bag Command is a new project by one person, released as it stands. In the int
 
 **Not tested, so treat as experimental.**
 - Anything on the air. The author has not been able to transmit or receive with these features on a real radio: FT4, PSK31/PSK63/RTTY, WSPR receive, and the push-to-talk and audio handling with a Digirig or similar interface. They should work, but they have not been proven.
-- Bluetooth radios. The Bluetooth radio support (below) was written from the published specs and tested only against a simulated radio. It has not been tried on a real UV-Pro or any other radio yet.
+- Bluetooth radio audio for CW Station (new in 5.75, see Bluetooth radios below). It is built from the same audio channel PocketHF uses and was checked against a simulated radio, but not yet on a real radio. (APRS, Packet and the programmer over Bluetooth have been used on a real BTECH UV-Pro.)
 - Raspberry Pi. It has never been run on a Pi. As far as we can tell it should work.
 - Linux systems other than Ubuntu 26.04.
 
 If something doesn't work, that is useful to know. Please send the install log (`~/gobag/gobag-install.log`) or a description to the contact address below. Never rely on this program as your only means of emergency communication.
 
-## Bluetooth radios (experimental)
+## Bluetooth radios
 
-APRS Mode and Packet Mode can use a radio's built-in Bluetooth TNC instead of a sound card and cable. Go Bag Command connects to the radio over Bluetooth and then offers the same local ports Direwolf does, so the APRS map, APRS Messages, the packet monitor and the Packet Terminal work as they always do. A Bluetooth TNC only passes raw packets, so Go Bag Command also does the packet-connection (AX.25 connected mode) work that Direwolf normally does.
+Go Bag Command makes ONE Bluetooth connection to your radio and everything shares it: the Bluetooth Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink (Pat) and the APRS Map. It offers the same local ports Direwolf does, so those programs need no changes, and they use whichever radio is connected (Bluetooth or a DigiRig / cable).
 
-1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (recent firmware, 0.7.11 or newer; while it is on, BTECH's phone app can't connect).
-2. In Go Bag Command open RADIO > Bluetooth Radio. Press **S** to scan, **P** to pair, **Enter** to choose the radio, **M** to switch the radio link to Bluetooth, **T** to test.
-3. Start APRS Mode or Packet Mode from the menu as usual. Set the frequency on the radio itself.
-4. For Winlink over the radio, start Pat from the menu: Go Bag Command points it at the radio for you.
+1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (firmware 0.7.11 or newer). While a computer holds the connection, BTECH's phone app can't connect.
+2. In Go Bag Command open BLUETOOTH > Bluetooth Radio Setup (start here). Press **S** to scan, **P** to pair, **Enter** to choose the radio, **C** to connect. The status box shows when radio commands and the KISS TNC are ready.
+3. Use the Bluetooth Radio Programmer, APRS Mode, Packet Mode or Winlink from the menu as usual. Set the frequency on the radio itself.
+4. Press **D** in Bluetooth Radio Setup to let go of the radio (for the phone app or another computer).
 
-It should also work with other Bluetooth serial KISS TNCs (Mobilinkd TNC3/TNC4, Kenwood TH-D74/D75 in KISS mode) and Bluetooth LE KISS TNCs (press **K**; needs the `python3-bleak` package). **None of these have been tried.** If you try it, please tell us what happened: contact@bubs-garage.com
+Built and tested on the BTECH UV-Pro. The Baofeng UV-5R / UV-5G Mini can be programmed but can't share its connection. Other Bluetooth KISS radios may work for APRS and packet; if you try one, please tell us what happened.
+
+### CW Station over Bluetooth
+
+BLUETOOTH > Bluetooth Radio Audio carries the radio's own audio channel to CW Station, so a BTECH UV-Pro can copy and send Morse with no cable and no VOX. Press **C** there, set the radio's squelch to 0 (it sends its receive audio only while the squelch is open), then open CW Station: it finds the radio's audio by itself and the top line says Bluetooth audio. Sending audio keys the radio and the end of the tone unkeys it. This uses the radio's Bluetooth by itself, so APRS Mode, Packet Mode, Winlink and the programmer pause while it runs. It needs the `pulseaudio-utils` package (the installer adds it; PipeWire works with it). Press **D** when you are done.
 
 ## Raspberry Pi
 
@@ -26914,7 +29814,8 @@ cat > "$DIR/docs/QUICKSTART.md" <<'GBC_DOC_EOF'
 3. **Setup Wizard** (first run): call sign, license, home location, weather channel, username and password.
 4. **Plug in** your SDR, GPS and radio interface.
 5. **RADIO > Radio Connection > Sound card cable**: pick your sound card and PTT line. This writes the APRS and Packet Direwolf files. (Bluetooth radios and serial TNCs are on the same screen.)
-   *Radio with Bluetooth (BTECH UV-Pro etc.)?* Use **RADIO > Bluetooth Radio** instead (experimental, see the README).
+   *Radio with Bluetooth (BTECH UV-Pro etc.)?* Use **BLUETOOTH > Bluetooth Radio Setup** instead (see the README).
+   *Want CW over Bluetooth?* **BLUETOOTH > Bluetooth Radio Audio**, press **C**, set the radio's squelch to 0, then open CW Station.
 6. **Try something:**
    - `PLANNING` then *Repeaters Near Me* - downloads the repeater list and shows the closest ones.
    - `DIGITAL MODES` then *FT8 / FT4 Station* - press `Z` for a self-test.
@@ -26958,7 +29859,7 @@ time of writing: **check each project's own license**, which is the one that cou
 | readsb (optional) | Aircraft tracking | GPL-3.0 |
 | ZBM2 CW Tool by Deric Knight (KO6EJV) | CW decoder and rig engine | MIT |
 | bleak | Bluetooth LE for radio programming and BLE TNCs | MIT |
-| benlink, HTCommander (protocol work) | Benshi radio protocol used by radio_ble.py | Apache-2.0 |
+| benlink, HTCommander (protocol work) | Benshi radio protocol used by radio_ble.py; the radio audio codec and framing used by radio_audio.py (ported from PocketHF's port of HTCommander's radio_audio_codec.cpp, Copyright 2026 Ylian Saint-Hilaire) | Apache-2.0 |
 | CHIRP baofeng_uv17Pro driver (documents the Baofeng Mini protocol; reimplemented, not copied) | Baofeng UV-5G / UV-5R Mini programming | GPL-3.0 |
 | ft8_lib by Karlis Goba | FT8 encoder | MIT |
 | NumPy, onnxruntime, sounddevice, pyserial | CW Station Python parts | BSD / MIT |

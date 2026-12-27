@@ -8,6 +8,47 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.77.1
+
+- **Sentry Scanner is now grouped by category**, like the phone app. Each category has its own heading with a count. Your own devices (M) come first, then the safety categories (trackers, emergency vehicles, cameras, drones, fleet, hacking tools), then the rest A to Z, then Unknown. Press S to switch to strongest first, newest or by name.
+- Every Wi-Fi network now lands in a category (Networks when nothing more specific matches). Only a Bluetooth device nothing recognizes is left under Unknown.
+
+## New in 5.77.0
+
+- **New: Sentry Scanner** (AIR & MAPS, last item). A receive-only scanner for the Wi-Fi networks and Bluetooth devices around you. It sorts them into categories (trackers, drones, cameras and plate readers, emergency vehicles, hacking tools, vehicles, smart home gear, ham radios and more) using 322 built-in rules, plus rules you add yourself.
+- **Trackers and drones.** It recognizes AirTag, Google Find Hub and shared-format trackers that are away from their owner, reads common tire-pressure sensors, and decodes drone Remote ID over Bluetooth (ID, type, height, speed, heading, position and the pilot's position when sent). Trackers, drones and any categories you pick raise an alert with a beep and an alert log.
+- **Baseline.** Learn what is normal at a place (Home, camp) and anything that was not there is marked NEW. Mark your own devices so they never alert. Save everything heard to a CSV file.
+- It never connects to, or sends anything to, the devices it hears. It needs `python3-bleak` for Bluetooth and NetworkManager for Wi-Fi, which the installer already adds; it also adds `ieee-data` so Wi-Fi vendor names show. A normal Wi-Fi card sees access points only, not phones; see H on the screen for what it can and cannot do.
+- Two new files are installed next to the program: `sentry_scanner.py` and `sentry_rules.json` (the uninstaller removes them).
+
+## New in 5.76.0
+
+- **Every line in the menu now has a short description.** Move to any item and a one-line note along the bottom says what it is for, the same way the Bluetooth items already did. A message such as "Wi-Fi on" still shows first for a few seconds, and an item that is not installed says so at the start of its note.
+- **CW Station switches to the Bluetooth radio's audio by itself.** If BLUETOOTH > Bluetooth Radio Audio connects after CW Station is already open, CW Station moves over to the radio's audio within a second and says so, so the order you open them in no longer matters.
+- On the public edition, the "radio is not set up yet" reminder moves up one line while an item note is showing, so you still see both.
+
+## New in 5.75.2
+
+- **Fixed: Bluetooth Radio Audio now connects to the BTECH UV-Pro.** Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else, which showed up as "Connection refused". The bridge now closes that headset link and tries again by itself. (Found on a real UV-Pro; thanks to the report.) If it is still refused, a phone app (PocketHF, PocketPacket, BTECH's) or another program is using the radio.
+
+## New in 5.75.1
+
+- **Fixed: Bluetooth Radio Audio crashed as soon as it started**, so it sat on "Starting the radio audio..." and never connected. That was a mistake in the new 5.75.0 code (not your radio or setup). It starts now, and if its background program ever stops right away the screen now says why instead of waiting. The bridge also creates its own status folder if it is missing.
+
+## New in 5.75.0
+
+- **CW Station over Bluetooth.** BLUETOOTH > Bluetooth Radio Audio carries the BTECH UV-Pro's own audio channel to CW Station: no cable and no VOX. Press **C**, set the radio's squelch to 0 (it only sends receive audio while the squelch is open), then open CW Station, which finds the radio's audio by itself. Sending audio keys the radio and the end of the tone unkeys it. It works the way PocketHF does, with the codec ported to Python and checked byte for byte against PocketHF's Java version (credit to HTCommander by Ylian Saint-Hilaire and benlink by Kyle Husmann, both Apache-2.0).
+- It uses the radio's Bluetooth by itself, so APRS Mode, Packet Mode, Winlink and the programmer pause while it runs; starting any of them closes it. The screen shows the link, a receive level and a TRANSMIT line, and has a test tone (it transmits, so it asks first). A tone that gets stuck is cut off after 3 minutes.
+- It makes two virtual sound devices while it runs and points only Go Bag Command at them, so your desktop sounds never go to the radio. It needs the `pulseaudio-utils` package, which the installer now adds.
+- **New and not yet tried on a real radio.** It was tested against a simulated radio and sound system only. Please report what happens.
+- The uninstaller now removes radio_ble.py and radio_audio.py, and the docs installed with the program no longer call Bluetooth experimental.
+
+## New in 5.74.2
+
+- **CW Station uses the newest CW engine.** The decoder and rig engine from Deric Knight's (KO6EJV) ZBM2 CW Tool moved from 3.5.9 to 3.8.1. Run the installer (or update from inside Go Bag Command) and it swaps the old engine files for the new ones; your CW settings and log are kept. You get better partner tracking in CHAT (a half-copied callsign no longer counts as a new station), the country from the callsign with no internet, and a log that takes the band and frequency from when the contact started and asks before logging twice.
+- The new engine also has an RTL-SDR receiver mode and a no-cable microphone mode. They aren't in Go Bag Command's CW menu yet.
+- The installer checks the new download against a fixed SHA-256 before using it, as before.
+
 ## New in 5.74.1
 
 - **Bluetooth is no longer labeled experimental.** The shared Bluetooth connection works on the BTECH UV-Pro for the programmer, APRS, Packet and Winlink. The experimental notes are gone from the Bluetooth Radio Programmer, Bluetooth Radio Setup and the Bluetooth tab, and the README's Bluetooth section describes the new setup. Other Bluetooth radios may differ; the Baofeng Mini still connects directly for programming. Serial TNC and Mesh Client keep their experimental labels.
