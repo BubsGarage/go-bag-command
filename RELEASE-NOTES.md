@@ -8,6 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.77.1
+
+- **Sentry Scanner is now grouped by category**, like the phone app. Each category has its own heading with a count. Your own devices (M) come first, then the safety categories (trackers, emergency vehicles, cameras, drones, fleet, hacking tools), then the rest A to Z, then Unknown. Press S to switch to strongest first, newest or by name.
+- Every Wi-Fi network now lands in a category (Networks when nothing more specific matches). Only a Bluetooth device nothing recognizes is left under Unknown.
+
 ## New in 5.77.0
 
 - **New: Sentry Scanner** (AIR & MAPS, last item). A receive-only scanner for the Wi-Fi networks and Bluetooth devices around you. It sorts them into categories (trackers, drones, cameras and plate readers, emergency vehicles, hacking tools, vehicles, smart home gear, ham radios and more) using 322 built-in rules, plus rules you add yourself.

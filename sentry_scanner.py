@@ -40,7 +40,7 @@ CODES = {
     "Smart glasses": "GLS", "Audio": "AUD", "Cameras": "CAM", "Thermostats": "THR", "Smart locks": "LCK", "Health": "HLT",
     "Smart home": "HOM", "Power & solar": "PWR", "Mobility": "MOB", "Pets & kids": "PET", "Gaming & VR": "GAM",
     "Networks": "NET", "Mesh & LoRa": "MSH", "Ham & radio gear": "HAM", "Tactical gear": "TAC",
-    "Phones & computers": "PHN", "Other": "OTH", UNKNOWN: "???",
+    "Phones & computers": "PHN", "Other": "OTH", UNKNOWN: "UNK",
 }
 DEFAULT_ALERT_CATS = ["Trackers", "Drones", "Emergency vehicles", "Hacking tools"]
 TRACKER_AWAY_TAGS = ("findmy-airtag-away", "findmy-accessory-away", "findhub-away", "dult-away")
@@ -220,6 +220,8 @@ class RuleSet:
                     if r.fallback and self._match(r, d, name, vendor, addr):
                         sigs.append(r.name)
                         cats.add(r.cat)
+        if not sigs and d.kind == "wifi":
+            sigs, cats = ["Wi-Fi network"], {"Networks"}          # every Wi-Fi network belongs somewhere
         d.sigs = sigs
         d.cats = sorted(cats)
 
@@ -713,7 +715,7 @@ class Sentry:
             elif sort == "name":
                 out.sort(key=lambda d: (d.label().lower(), -d.rssi))
             elif sort == "category":
-                out.sort(key=lambda d: (order.get(d.category(), 99), -d.rssi))
+                out.sort(key=lambda d: (-1 if d.mine else order.get(d.category(), 99), -d.rssi))
             else:
                 out.sort(key=lambda d: (now - d.last > 60, -d.rssi))
             return out

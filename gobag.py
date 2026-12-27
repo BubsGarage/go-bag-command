@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.77.0"
+VERSION = "5.77.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -971,6 +971,10 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.77.1", [
+        "CHANGED: Sentry Scanner now opens grouped by category, like the phone app. Each category has its own heading with a count, your own devices (M) come first, then the safety categories (trackers, emergency vehicles, cameras, drones, fleet, hacking tools), then the rest A to Z, then Unknown. Press S to switch to strongest first, newest or by name.",
+        "Every Wi-Fi network now lands in a category (Networks when nothing more specific matches). Only a Bluetooth device nothing recognizes is left under Unknown.",
+    ]),
     ("5.77.0", [
         "NEW: Sentry Scanner (AIR & MAPS). A receive-only scanner for the Wi-Fi networks and Bluetooth devices around you. It sorts them into categories (trackers, drones, cameras, vehicles, smart home gear, ham radios and more) with 322 built-in rules, plus your own.",
         "It recognizes AirTag, Google Find Hub and shared-format trackers away from their owner, reads tire-pressure sensors, and decodes drone Remote ID (ID, height, speed, position). Trackers, drones and the categories you pick raise an alert with a beep.",
@@ -22392,9 +22396,9 @@ class SentryScreens:
         sc = SM.Sentry()
         sc.start()
         scr.timeout(400)
-        V = {"cat": None, "radio": None, "sort": "signal", "text": "", "only_new": False, "sel": 0, "top": 0, "selkey": None,
+        V = {"cat": None, "radio": None, "sort": "category", "text": "", "only_new": False, "sel": 0, "top": 0, "selkey": None,
              "snap": [], "snap_t": 0.0, "msg": "", "msg_t": 0.0}
-        SORTS = ["signal", "newest", "name", "category"]
+        SORTS = ["category", "signal", "newest", "name"]
         SORT_NAMES = {"signal": "strongest first", "newest": "newest first", "name": "by name", "category": "by category"}
 
         def say(m):
@@ -22642,19 +22646,42 @@ class SentryScreens:
                 nwid = max(12, min(32, (w - 34) // 3))
                 self.put(6, 2, ("%-4s %-3s %s %4s %4s  %-*s  %s" % ("", "CAT", "R", "dBm", "age", nwid, "NAME", "MATCHED / VENDOR"))[: w - 4], self.cp(6) | curses.A_BOLD)
                 rows = max(1, h - 5 - 7)
-                if V["sel"] < V["top"]:
-                    V["top"] = V["sel"]
-                if V["sel"] >= V["top"] + rows:
-                    V["top"] = V["sel"] - rows + 1
+                disp = []                                       # screen rows: section headers (grouped view) and devices
+                if V["sort"] == "category":
+                    secs, last = {}, None
+                    for d_ in snap:
+                        s_ = "My devices" if d_.mine else d_.category()
+                        secs[s_] = secs.get(s_, 0) + 1
+                    for j_, d_ in enumerate(snap):
+                        s_ = "My devices" if d_.mine else d_.category()
+                        if s_ != last:
+                            disp.append(("H", "%s (%d)" % (s_, secs[s_]), s_))
+                            last = s_
+                        disp.append(("D", j_))
+                else:
+                    disp = [("D", j_) for j_ in range(len(snap))]
+                selrow = next((i_ for i_, e_ in enumerate(disp) if e_[0] == "D" and e_[1] == V["sel"]), 0)
+                if selrow < V["top"]:
+                    V["top"] = selrow
+                if selrow >= V["top"] + rows:
+                    V["top"] = selrow - rows + 1
+                if V["top"] > selrow - 1 >= 0 and disp[selrow - 1][0] == "H":
+                    V["top"] = selrow - 1                       # keep the section name above the first device
+                V["top"] = max(0, min(V["top"], max(0, len(disp) - rows)))
                 acats = set(sc.cfg.get("alert_cats") or [])
                 if not snap:
                     self.put(7, 3, "Nothing to show yet. The first Wi-Fi scan takes a few seconds, Bluetooth devices appear as they broadcast.", self.cp(10))
-                for i_, d in enumerate(snap[V["top"]: V["top"] + rows]):
+                for i_, ent_ in enumerate(disp[V["top"]: V["top"] + rows]):
+                    if ent_[0] == "H":
+                        hot_ = ent_[2] in acats and ent_[2] != "Trackers" or ent_[2] == "Trackers" and "Trackers" in acats
+                        self.put(7 + i_, 2, ("-- %s " % ent_[1]).ljust(w - 4, "-")[: w - 4], (self.cp(17) if hot_ else self.cp(6)) | curses.A_BOLD)
+                        continue
+                    d = snap[ent_[1]]
                     flag = "NEW" if d.new else "MINE" if d.mine else ""
                     extra = SM.rid_summary(d.rid) if d.rid else ((d.sigs[0] + ("  ·  " + d.vendor if d.vendor else "")) if d.sigs else d.vendor)
                     line = "%-4s %-3s %s %4d %4s  %-*s  %s" % (flag, SM.CODES.get(d.category(), "???"), "B" if d.kind == "ble" else "W", d.rssi,
                                                               sentry_age(now - d.last), nwid, d.label()[:nwid], extra)
-                    chosen = V["top"] + i_ == V["sel"]
+                    chosen = ent_[1] == V["sel"]
                     if chosen:
                         attr = self.cp(13) | curses.A_BOLD | curses.A_REVERSE
                     elif not d.mine and (set(d.cats) & acats) and (d.cats != ["Trackers"] or any(x in d.tags for x in SM.TRACKER_AWAY_TAGS)):
