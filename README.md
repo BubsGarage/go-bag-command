@@ -58,6 +58,12 @@ Options: `--minimal` (core only), `--yes` (no questions), `boot` (also start at 
 It installs: Python, tmux, Kitty, rtl-sdr, multimon-ng, gpsd, Direwolf, Fldigi, WSJT-X, Kiwix tools, CHIRP, Pat, the CW engine, and US map data (Natural Earth, about 30 MB)
 and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
 
+## Mac (beta)
+
+There is a Mac edition for macOS 13 or newer, on Intel and Apple Silicon. Download `gobag-mac-setup.sh` and `gobag-mac-setup.sh.sha256`, then:
+`shasum -a 256 -c gobag-mac-setup.sh.sha256` and `bash gobag-mac-setup.sh`. It is new and not yet proven with real radios.
+[What works, what is different and how to build it](mac/README-MAC.md).
+
 ## First run
 
 The Setup Wizard asks for your call sign, license class, home location, NOAA weather channel, and a username and password for the lock
