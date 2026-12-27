@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import bisect
 import datetime as _dt
+import gc
 import json
 import re
 import threading
@@ -1199,7 +1200,7 @@ def gbc_push_plan(session: "Session", entries: List[dict], power: str = "H",
 
 
 # =====================================================================================================
-# Bluetooth (bleak). Runs its own asyncio loop on a thread so the rest stays plain blocking code.
+# Bluetooth (bleak). Runs one asyncio loop on a thread so the rest stays plain blocking code.
 # =====================================================================================================
 
 SERIAL_PAIRS = [   # (notify, write): the serial-over-BLE services ble-serial knows; the Minis use FFE1
@@ -1211,16 +1212,51 @@ SERIAL_PAIRS = [   # (notify, write): the serial-over-BLE services ble-serial kn
 ]
 
 
+_loop = None                      # the one asyncio loop all Bluetooth work in this program runs on
+_loop_thread: Optional[threading.Thread] = None
+_loop_lock = threading.Lock()
+
+
+def ble_loop():
+    """
+    The shared asyncio loop, started on first use and kept until the program ends.
+    bleak opens one D-Bus connection per loop and never closes it, so a new loop for every scan or link
+    leaks connections until Bluetooth stops working for every program this user runs.
+    """
+    global _loop, _loop_thread
+    import asyncio
+    with _loop_lock:
+        if _loop is None or _loop_thread is None or not _loop_thread.is_alive():
+            _loop = asyncio.new_event_loop()
+            _loop_thread = threading.Thread(target=_loop.run_forever, name="ble-loop", daemon=True)
+            _loop_thread.start()
+        return _loop
+
+
+def ble_run(coro, timeout: Optional[float] = None):
+    """Runs a coroutine on the shared loop and waits for it. If the wait ends early the coroutine is cancelled, not left running."""
+    import asyncio
+    fut = asyncio.run_coroutine_threadsafe(coro, ble_loop())
+    try:
+        return fut.result(timeout)
+    except BaseException:
+        fut.cancel()              # does nothing when the coroutine itself raised
+        raise
+
+
 def scan(seconds: float = 6.0) -> List[tuple]:
     """[(name, address, looks_like_a_radio)], named devices only, radios first."""
-    import asyncio
     from bleak import BleakScanner
 
     async def go():
         return await BleakScanner.discover(timeout=seconds)
-    devs = asyncio.run(go())
+    devs = ble_run(go())
     out = [(d.name, d.address, bool(RADIO_NAME.search(d.name))) for d in devs if d.name]
     return sorted(out, key=lambda x: (not x[2], x[0]))
+
+
+class NoRadioService(RadioError):
+    """Connected, but the device offers nothing this program can use."""
 
 
 class BleLink(Transport, Port):
@@ -1231,12 +1267,7 @@ class BleLink(Transport, Port):
     """
 
     def __init__(self, log: Callable[[str], None] = print):
-        import asyncio
-        self._asyncio = asyncio
         self.log_fn = log
-        self.loop = asyncio.new_event_loop()
-        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
-        self.thread.start()
         self.client = None
         self.name = ""
         self.mini: Optional[MiniRadio] = None
@@ -1251,11 +1282,15 @@ class BleLink(Transport, Port):
         self.log_fn(s)
 
     def _run(self, coro, timeout=30.0):
-        return self._asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+        return ble_run(coro, timeout)
 
     # ---------------------------------------------------------------- connect
 
-    def connect(self, address: str, name: str = "") -> Session:
+    def connect(self, address: str, name: str = "", accept: tuple = ()) -> Optional[Session]:
+        """
+        accept: service UUIDs the caller can use by itself (a KISS TNC). A device with one of those and no Benshi service
+        stays connected and returns None: it has no radio commands, so there is no Session.
+        """
         from bleak import BleakClient
         self.name = name
 
@@ -1272,6 +1307,8 @@ class BleLink(Transport, Port):
                 self.write_response = "write" in ch.properties
                 await self.client.start_notify(BENSHI_INDICATE, self._on_benshi)
                 return "benshi"
+            if any(svcs.get_service(u) for u in accept):
+                return "other"
             for nu, wu in SERIAL_PAIRS:
                 n, w = svcs.get_characteristic(nu), svcs.get_characteristic(wu)
                 if n and w and {"notify", "indicate"} & set(n.properties) and \
@@ -1286,7 +1323,9 @@ class BleLink(Transport, Port):
         kind = self._run(go(), 40.0)
         if kind is None:
             self.close()
-            raise RadioError("this device isn't a radio this knows (no radio or serial service)")
+            raise NoRadioService("this device isn't a radio this knows (no radio, KISS or serial service)")
+        if kind == "other":
+            return None
         self.chunk = max(20, (getattr(self.client, "mtu_size", 23) or 23) - 3)
         if kind == "serial":
             self.mini = MiniRadio(self, name)
@@ -1302,7 +1341,8 @@ class BleLink(Transport, Port):
                 self._run(self.client.disconnect(), 10.0)
             except Exception:
                 pass
-        self.client = None
+            self.client = None
+            gc.collect()          # bleak's closed D-Bus socket sits in a reference cycle: free its file descriptor now, not some time later
 
     def _dropped(self):
         with self.cond:
