@@ -8,6 +8,20 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.77.0
+
+- **New: Sentry Scanner** (AIR & MAPS, last item). A receive-only scanner for the Wi-Fi networks and Bluetooth devices around you. It sorts them into categories (trackers, drones, cameras and plate readers, emergency vehicles, hacking tools, vehicles, smart home gear, ham radios and more) using 322 built-in rules, plus rules you add yourself.
+- **Trackers and drones.** It recognizes AirTag, Google Find Hub and shared-format trackers that are away from their owner, reads common tire-pressure sensors, and decodes drone Remote ID over Bluetooth (ID, type, height, speed, heading, position and the pilot's position when sent). Trackers, drones and any categories you pick raise an alert with a beep and an alert log.
+- **Baseline.** Learn what is normal at a place (Home, camp) and anything that was not there is marked NEW. Mark your own devices so they never alert. Save everything heard to a CSV file.
+- It never connects to, or sends anything to, the devices it hears. It needs `python3-bleak` for Bluetooth and NetworkManager for Wi-Fi, which the installer already adds; it also adds `ieee-data` so Wi-Fi vendor names show. A normal Wi-Fi card sees access points only, not phones; see H on the screen for what it can and cannot do.
+- Two new files are installed next to the program: `sentry_scanner.py` and `sentry_rules.json` (the uninstaller removes them).
+
+## New in 5.76.0
+
+- **Every line in the menu now has a short description.** Move to any item and a one-line note along the bottom says what it is for, the same way the Bluetooth items already did. A message such as "Wi-Fi on" still shows first for a few seconds, and an item that is not installed says so at the start of its note.
+- **CW Station switches to the Bluetooth radio's audio by itself.** If BLUETOOTH > Bluetooth Radio Audio connects after CW Station is already open, CW Station moves over to the radio's audio within a second and says so, so the order you open them in no longer matters.
+- On the public edition, the "radio is not set up yet" reminder moves up one line while an item note is showing, so you still see both.
+
 ## New in 5.75.2
 
 - **Fixed: Bluetooth Radio Audio now connects to the BTECH UV-Pro.** Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else, which showed up as "Connection refused". The bridge now closes that headset link and tries again by itself. (Found on a real UV-Pro; thanks to the report.) If it is still refused, a phone app (PocketHF, PocketPacket, BTECH's) or another program is using the radio.

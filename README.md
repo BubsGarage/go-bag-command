@@ -5,7 +5,7 @@ By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and op
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
 aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
-satellite passes and weather-satellite recording, NOAA weather alerts, a logbook with Field Day support,
+satellite passes and weather-satellite recording, NOAA weather alerts, a scanner for the Wi-Fi and Bluetooth devices around you (Sentry Scanner), a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
 

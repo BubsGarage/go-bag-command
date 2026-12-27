@@ -63,7 +63,7 @@ if [ "$MODE" = uninstall ]; then
     [ -e "$f" ] && { if [ "$DRY" = 1 ]; then would "sudo rm $f"; else sudo rm -f "$f"; fi; }
   done
   # program files go; your own files stay unless --purge
-  for f in gobag.py radio_ble.py radio_audio.py gobag-start.sh gfx-clear.sh tmux.conf gobag.svg cwtool cwtool-venv bin __pycache__; do rm_ "$DIR/$f"; done
+  for f in gobag.py radio_ble.py radio_audio.py sentry_scanner.py sentry_rules.json gobag-start.sh gfx-clear.sh tmux.conf gobag.svg cwtool cwtool-venv bin __pycache__; do rm_ "$DIR/$f"; done
   if [ "$PURGE" = 1 ]; then
     say "Purge: also removing your Go Bag Command logbook, settings and backups."
     ask_yn "This cannot be undone. Remove $DIR, ~/.config/gobag, ~/.cache/gobag* and ~/Backups/gobag-backup-*?" n && {
@@ -210,6 +210,7 @@ if [ "$MINIMAL" = 0 ]; then
   say "== 3. Radio programs (a big download: 1 GB or more)"
   apt_group "radio programs" direwolf fldigi wsjtx
   apt_group "Bluetooth radio support" bluez python3-bleak pulseaudio-utils
+  apt_group "Sentry Scanner (Wi-Fi vendor names)" ieee-data
   say "== 4. Offline library"
   apt_group "offline library" kiwix-tools
 else
@@ -1221,7 +1222,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.75.2"
+VERSION = "5.77.0"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1336,6 +1337,7 @@ MENU = [
         dict(n="Contact Map", k="screen", a="map", tab="MAP", run=r"gobag\.py --screen map"),
         dict(n="Offline Map", k="sh", p=HOME + "/offline-maps/launch.sh"),
         dict(n="GPS Status", k="screen", a="gps", tab="GPS", run=r"gobag\.py --screen gps"),
+        dict(n="Sentry Scanner", k="screen", a="sentry", tab="SENTRY", run=r"gobag\.py --screen sentry"),
     ]),
     ("RADIO", [
         dict(n="APRS Mode (Direwolf)", k="tab", tab="APRS", prog="aprs", run=r"direwolf.*aprs|gobag\.py --(bt|ser)-tnc aprs", m=r"aprs mode|aprs-mode", digi=True),
@@ -1447,6 +1449,18 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.77.0", [
+        "NEW: Sentry Scanner (AIR & MAPS). A receive-only scanner for the Wi-Fi networks and Bluetooth devices around you. It sorts them into categories (trackers, drones, cameras, vehicles, smart home gear, ham radios and more) with 322 built-in rules, plus your own.",
+        "It recognizes AirTag, Google Find Hub and shared-format trackers away from their owner, reads tire-pressure sensors, and decodes drone Remote ID (ID, height, speed, position). Trackers, drones and the categories you pick raise an alert with a beep.",
+        "Learn what is normal at a place (a baseline) and anything new is marked NEW. Mark your own devices so they never alert. Save everything heard to a CSV file.",
+        "Needs the python3-bleak package for Bluetooth and NetworkManager for Wi-Fi. It never connects to, or sends anything to, the devices it hears.",
+    ]),
+    ("5.76.0", [
+        "NEW: CW Station now switches to the Bluetooth radio's audio by itself when BLUETOOTH > Bluetooth Radio Audio connects, even if you opened CW Station first. A note says when it switched.",
+        "NEW: every line in the menu now has a short description. Move to any item and a one-line note along the bottom says what it is for, the same way the Bluetooth items already did.",
+        "A message such as 'Wi-Fi on' still shows first for a few seconds. An item that is not installed says so at the start of its note.",
+        "On the public edition, the 'radio is not set up yet' reminder moves up one line when an item note is showing, so you still see both.",
+    ]),
     ("5.75.2", [
         "FIXED: Bluetooth Radio Audio now connects to the UV-PRO. Linux connects a paired radio as a headset by itself, and the radio then refuses its own audio channel to anyone else (\"Connection refused\"). It now closes that headset link and tries again by itself. Found on your own radio.",
     ]),
@@ -6119,7 +6133,7 @@ HOWTO = [
     ] if PUBLIC else []),
     ("WHAT'S WHERE", [
         ("table", ["SECTION", "WHAT IT HAS"],
-         [["AIR & MAPS", "Aircraft radar and maps, APRS map, Contact Map, GPS status"],
+         [["AIR & MAPS", "Aircraft radar and maps, APRS map, Contact Map, GPS status, Sentry Scanner (what Wi-Fi and Bluetooth devices are around you)"],
           ["RADIO", "APRS Mode, APRS Messages, Packet Mode, Packet Terminal, Winlink, cable Radio Connection, CHIRP. APRS, Packet and Winlink use whichever radio is connected (Bluetooth or DigiRig)"],
           ["BLUETOOTH", "Bluetooth Radio Setup (start here for every Bluetooth radio mode) and the Bluetooth Radio Programmer. One shared Bluetooth connection"],
           ["DIGITAL MODES", "FT8 / FT4 Station, PSK31 / RTTY Station, WSPR Receiver, Fldigi, WSJT-X, JS8Call, FreeDV, QSSTV, CW Station, Digital Modes Info"],
@@ -6135,7 +6149,7 @@ HOWTO = [
     ]),
     *([
     ("EVERY MENU ITEM", [
-        ("p", "Each screen lists its own keys on the bottom line. This is what each item is for."),
+        ("p", "The line along the bottom of the menu says what the highlighted item is for. Each screen lists its own keys on its bottom line. This is what each item is for."),
         ("sub", "AIR & MAPS"),
         ("table", ["ITEM", "WHAT IT DOES"],
          [["Aircraft Tracker", "Switches the aircraft tracker (readsb) on or off. Needs an RTL-SDR, a 1090 MHz antenna and readsb (the installer offers it)."],
@@ -19477,9 +19491,23 @@ class CwScreens:
         except Exception as ex:                       # no sound hardware / PortAudio missing: the practice simulator still works
             st["status"], st["err"] = "No audio input: %s" % str(ex)[:60], True
             note("Can't open the radio's audio yet. Press F9 to pick a device, or Ctrl+P for the practice simulator.", True)
+        bt_chk = 0.0
         try:
             while True:
                 drain()
+                if not st.get("via") and time.time() - bt_chk > 1.0:      # the radio audio connected after CW Station opened: switch to it
+                    bt_chk = time.time()
+                    try:
+                        ch = {}
+                        if cw_bt_audio(ch, E):
+                            eng.cfg.update(ch)
+                            eng.apply_config()
+                            eng.start_audio()
+                            eng.set_tone(eng.cfg["tone"], auto=eng.cfg["auto_tone"])
+                            st["via"] = True
+                            note("Switched to the Bluetooth radio's audio.")
+                    except Exception as ex:
+                        note("Couldn't switch to the radio's audio: %s" % str(ex)[:60], True)
                 self.begin_frame()
                 h, w = scr.getmaxyx()
                 self.frame(h, w, self.cp(12) | curses.A_BOLD)
@@ -20620,6 +20648,91 @@ def hover_note(e):
     if e.get("n") in ("APRS Mode (Direwolf)", "Packet Mode (Direwolf)") and e.get("ok_", True):
         return "Starts on whichever radio is connected: the Bluetooth radio (Bluetooth Radio Setup) if it is up, otherwise the DigiRig / cable."
     return None
+
+
+MENU_NOTES = {   # the one-line note along the bottom of the menu for each item
+    'Sentry Scanner': 'Lists the Wi-Fi and Bluetooth devices around you by type, with tracker and drone alerts. Receive only.',
+    'Aircraft Tracker': 'Turns the aircraft tracker on or off. Needs an RTL-SDR and a 1090 MHz antenna.',
+    'Aircraft Radar': 'A radar-style map of the aircraft your tracker hears.',
+    'APRS Map': 'Stations heard on APRS, on a map. S switches between the internet and your own radio.',
+    'Contact Map': 'Your logged contacts on a map.',
+    'GPS Status': 'Position, satellites and fix quality from your GPS.',
+    'APRS Mode (Direwolf)': 'Starts the link to your radio for APRS: position reports, messages and the APRS map.',
+    'APRS Messages': 'Read, send and reply to APRS text messages and bulletins.',
+    'Packet Mode (Direwolf)': 'Starts the link to your radio for 1200 baud packet. Packet Terminal and Winlink need it.',
+    'Packet Terminal': 'A keyboard terminal for connecting to packet nodes and BBSs.',
+    'Pat Winlink': 'Starts Pat, the Winlink email program, in a tab.',
+    'Winlink Mail': 'Read and write Winlink messages, by internet or over the radio.',
+    'Radio Connection (Cable)': 'How this computer talks to your radio by cable. Set it up once here.',
+    'CHIRP (Program Radios)': 'Opens CHIRP to load channels into your radio.',
+    'Bluetooth Radio Setup': 'START HERE for Bluetooth radios: choose and connect your radio once, and everything shares it.',
+    'Bluetooth Radio Programmer': 'Read and program a Bluetooth handheld (UV-Pro, Baofeng Mini).',
+    'Bluetooth Radio Audio (CW)': "The radio's own audio channel for CW Station, with no cable and no VOX.",
+    'FT8 / FT4 Station': 'Receive and make FT8 and FT4 contacts. M switches between them.',
+    'PSK31 / RTTY Station': 'PSK31, PSK63 and RTTY keyboard modes, with a picture of the band.',
+    'WSPR Receiver': 'Listens for WSPR beacons and lists who you hear and how far away. Receive only.',
+    'Fldigi (full-featured)': 'Opens Fldigi for the other digital modes: Olivia, MFSK, THOR and more.',
+    'WSJT-X (JT65, JT9, MSK144)': 'Opens WSJT-X for JT65, JT9, MSK144 and for sending WSPR.',
+    'JS8Call (keyboard chat)': 'Opens JS8Call: keyboard-to-keyboard messaging that works with weak signals.',
+    'FreeDV (HF digital voice)': 'Opens FreeDV, digital voice on HF.',
+    'QSSTV (slow-scan TV)': 'Opens QSSTV to send and receive slow-scan TV pictures.',
+    'CW Station': 'Decode Morse code off the air into plain English and send replies.',
+    'Digital Modes Info': 'Every digital mode on every band. B picks a band.',
+    'SDR Receiver': 'Scan, tune and listen with the RTL-SDR: spectrum and waterfall.',
+    'SDR Packet Monitor': 'Decodes packet and APRS with an RTL-SDR, no radio interface needed. Receive only.',
+    'Satellite Station': 'Pass predictions, a sky view of each pass, and weather-satellite recording.',
+    'SatDump': 'Opens SatDump, which decodes weather-satellite recordings.',
+    'Meshy': 'A MeshCore mesh-radio app (MeshCore only, not Meshtastic).',
+    'Mesh Client': 'One app for Meshtastic, MeshCore and Reticulum radios.',
+    'Emergency Mode': 'One red screen with your position, power, what is running and your frequencies.',
+    'Field Day Info': 'ARRL Field Day rules: classes, power limits, your section and the exchange.',
+    'Weather Alerts': 'Turns NOAA Weather Radio alert listening on or off. Needs an RTL-SDR.',
+    'Update Online Data': 'Downloads satellite orbits and band conditions right now.',
+    'Battery Monitor': "The laptop's battery and what is using power.",
+    'Can I Transmit Here?': 'Type a frequency to see whether your license allows it, with mode and power limits.',
+    'Battery & Solar Calc': 'How long a battery lasts, and how much solar you need.',
+    'Repeaters Near Me': 'The repeaters closest to you, from the internet or your saved copy.',
+    'Repeater Trip Planner': 'Picks repeaters along a route and writes a CHIRP file for your radio.',
+    'Wi-Fi': 'Turns the Wi-Fi radio on or off.',
+    'Hotspot': 'Starts or stops your Wi-Fi hotspot. While it is on, the laptop leaves your other Wi-Fi.',
+    'Hotspot Name & Password': 'Choose the name and password of your Wi-Fi hotspot.',
+    'Offline Library': 'Starts the Kiwix library: articles, maps and manuals you downloaded.',
+    'Remote Access': 'Shows whether remote desktop is ready, to reach this laptop from a phone or computer.',
+    'Logbook': 'Your contact log, with Field Day and contest support.',
+    'Q Codes & Ham Lingo': 'Q codes, CW shorthand and common ham words.',
+    'Audio Mixer': 'Opens the sound volume panel.',
+    'Terminal': 'A plain command-line window.',
+    'Web Browser': 'Opens your web browser.',
+    'Add-ons: how to add one': 'How to drop your own add-on into this menu, and the ones found now.',
+    'Change Colors': 'Cycles through the color themes.',
+    'CRT Scan Lines': 'Adds old-monitor scan lines. Off by default.',
+    'Auto Lock (5 min idle)': 'Locks the screen after 5 minutes without a key. Needs a login.',
+    'Lock Now': 'Locks the screen right away.',
+    'Setup Wizard': 'Your call sign, license, location, weather channel and login.',
+    'Instructions': 'How to get around Go Bag Command and use its main screens.',
+    'About & Contact': 'Version, contact, license and credits.',
+    'Backup Now': 'Makes a backup file of your settings and logbook right away.',
+    'Backup Setup': 'Choose the backup folder, how often, and how many to keep.',
+    'Restart Laptop': 'Restarts the laptop. Asks first.',
+    'Shut Down': 'Shuts the laptop down. Asks first.',
+    'Exit to Desktop': 'Leaves Go Bag Command. The desktop icon brings it back.',
+    'Minimize to Desktop': 'Minimizes this window to the desktop.',
+    'Update Go Bag Command': 'Checks GitHub for a newer version. Y downloads it and runs the installer.',
+    'Daily Update Check': 'On: once a day, a note tells you when a new version is out.',
+    "What's New": 'What changed in each recent version.',
+}
+
+
+def item_note(e):
+    """The one-line note along the bottom for the highlighted menu item: what it is for (None when it has no note)."""
+    if not e or e.get("t") != "i":
+        return None
+    t = MENU_NOTES.get(e.get("n"))
+    if not t:
+        return None
+    if not e.get("ok_", True):
+        t = "(Not installed) " + t
+    return t
 
 
 def greyed_hint(e):
@@ -22666,7 +22779,463 @@ class RadioProgScreens:
         self.scr.timeout(1000)
 
 
-class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
+# ---------- Sentry Scanner: a receive-only Wi-Fi and Bluetooth LE scanner (the engine is sentry_scanner.py next to this file) ----------
+def sentry_module():
+    """(sentry_scanner module, '') or (None, why). The module is a file installed next to this program."""
+    try:
+        d = os.path.dirname(os.path.abspath(__file__))
+        if d not in sys.path:
+            sys.path.insert(0, d)
+        import sentry_scanner
+        return sentry_scanner, ""
+    except Exception as ex:
+        return None, "The Sentry Scanner file (sentry_scanner.py) isn't installed next to Go Bag Command (%s). Run the installer again." % ex
+
+
+def sentry_age(sec):
+    sec = int(max(0, sec))
+    if sec < 5:
+        return "now"
+    if sec < 90:
+        return "%ds" % sec
+    if sec < 5400:
+        return "%dm" % (sec // 60)
+    return "%dh" % (sec // 3600)
+
+
+SENTRY_HELP = [
+    ("WHAT THIS DOES", [
+        ("p", "Sentry Scanner listens to the Wi-Fi networks and Bluetooth devices this laptop can already hear, and sorts them into categories: trackers, drones, cameras, vehicles, "
+              "smart home gear, ham radios and more. It tells you when something worth a look shows up, such as a tracker away from its owner or a drone broadcasting its Remote ID. "
+              "It is receive-only: it never connects to, or sends anything to, the devices it hears."),
+    ]),
+    ("READING THE LIST", [
+        ("table", ["COLUMN", "MEANS"],
+         [["NEW / MINE", "NEW: not in your baseline (see below). MINE: you marked it as yours, so it never alerts"],
+          ["TRK, UAS, CTV...", "The category, from the rules. TRK trackers, UAS drones, CTV cameras and plate readers, EMV emergency vehicles, HAK hacking tools, NET networks, HAM radio gear. ??? means no rule matched"],
+          ["B / W", "B = Bluetooth, W = Wi-Fi network"],
+          ["Signal", "dBm. Closer to 0 is stronger: -40 is very close, -90 is faint"],
+          ["Age", "How long ago it was last heard. Rows turn dim after a minute"],
+          ["Red rows", "Devices in a category you have alerts on (O for options)"]]),
+    ]),
+    ("KEYS", [
+        ("table", ["KEY", "DOES"],
+         [["Up Down PgUp PgDn", "Move through the list. Enter opens the details of the highlighted device"],
+          ["C", "Show one category only. R: Bluetooth only, Wi-Fi only, or both"],
+          ["S", "Change the sort: signal, newest, name, category"],
+          ["/", "Find: type part of a name, vendor, address or category"],
+          ["N", "Show only the NEW devices (when a baseline is on)"],
+          ["M", "Mark the highlighted device as yours (or unmark it)"],
+          ["L", "Baseline: learn what is normal here, use one, turn it off"],
+          ["A", "The alert log. O: options (alert categories, sound, your own rules)"],
+          ["P", "Pause or resume scanning. E: save everything heard to a CSV file"]]),
+    ]),
+    ("BASELINE", [
+        ("ol", ["Press L, then Learn what's normal here, and give it a name such as Home. Leave Sentry Scanner running a few minutes while your usual devices are on.",
+                "Press L again and choose Stop learning. It saves the devices with fixed addresses and switches itself on.",
+                "From then on, anything that was not there is marked NEW. N shows only those. Devices with random addresses (most phones) are left out, because their address changes all the time."]),
+    ]),
+    ("ALERTS", [
+        ("ul", ["A tracker (AirTag, Find Hub tag and the shared tracker format) that is away from its owner. One alert per tracker every 30 minutes.",
+                "A drone broadcasting Remote ID, with its ID, height and speed when it sends them. A drone declaring an emergency is flagged.",
+                "A device in any other category you switch on under O > Alert categories (emergency vehicles and hacking tools are on to start with).",
+                "Alerts beep once (switch that off under O) and the newest one shows in a bar above the list. A, the alert log, keeps the last 300.",
+                "Devices you marked as yours never alert."]),
+    ]),
+    ("WHAT IT CAN'T DO", [
+        ("ul", ["A normal Wi-Fi card only sees access points (routers, hotspots, cameras that make their own network). It cannot see phones and other Wi-Fi clients without a special monitor-mode adapter.",
+                "It sits still, so it cannot tell you that something is following you. It tells you what is new where you are.",
+                "Categories and vendor names are best guesses from what a device broadcasts. Routers, cameras and vehicles can share names, and gear can be switched off. The tracker decoding is a best guess too: check it against your own tag.",
+                "It needs Bluetooth turned on and the python3-bleak package for Bluetooth, and NetworkManager (nmcli) for Wi-Fi. It scans while the Bluetooth radio connection is idle; scanning while a Bluetooth radio is connected may disturb that connection."]),
+    ]),
+    ("YOUR OWN RULES", [
+        ("p", "O > Add my own rule: give it a name, a category, and one condition (a name that contains some text, a vendor, an address starting with some hex digits, a Bluetooth company ID or service). "
+              "Your rules are checked before the built-in ones. They are kept in ~/.config/gobag/sentry.json together with your baselines and the devices you marked."),
+    ]),
+    ("PLEASE USE IT RESPONSIBLY", [
+        ("p", "Sentry Scanner is for awareness of your own surroundings and your own safety. Don't use it to follow, monitor or harass anyone. "
+              "If you think a tracker is following you and you feel unsafe, go somewhere public and contact the police."),
+    ]),
+]
+
+
+class SentryScreens:
+    def sentry_screen(self):
+        """AIR & MAPS > Sentry Scanner: what is broadcasting around you, sorted by type, with tracker and drone alerts."""
+        scr = self.scr
+        SM, why = sentry_module()
+        if not SM:
+            self._view_text("SENTRY SCANNER", why)
+            return
+        sc = SM.Sentry()
+        sc.start()
+        scr.timeout(400)
+        V = {"cat": None, "radio": None, "sort": "signal", "text": "", "only_new": False, "sel": 0, "top": 0, "selkey": None,
+             "snap": [], "snap_t": 0.0, "msg": "", "msg_t": 0.0}
+        SORTS = ["signal", "newest", "name", "category"]
+        SORT_NAMES = {"signal": "strongest first", "newest": "newest first", "name": "by name", "category": "by category"}
+
+        def say(m):
+            V["msg"], V["msg_t"] = m, time.time()
+
+        def refresh_now():
+            V["snap_t"] = 0.0
+
+        def detail(d):
+            now = time.time()
+            L = [d.label(), ""]
+            L.append("Radio        %s" % ("Bluetooth LE" if d.kind == "ble" else "Wi-Fi network"))
+            L.append("Address      %s  (%s)" % (d.addr, "random / private, changes often" if d.random_mac else "fixed"))
+            L.append("Vendor       %s" % (d.vendor or "unknown"))
+            L.append("Category     %s" % (", ".join(d.cats) or "Unknown (no rule matched)"))
+            if d.sigs:
+                L.append("Matched      %s" % "; ".join(d.sigs))
+            L.append("Signal       %d dBm now, %d dBm strongest" % (d.rssi, d.best))
+            L.append("Heard        %d times. First %s ago, last %s ago" % (d.count, sentry_age(now - d.first), sentry_age(now - d.last)))
+            if d.detail:
+                L.append("Details      %s" % d.detail)
+            if d.company >= 0:
+                L.append("BLE company  0x%04X%s" % (d.company, (", data type 0x%02X" % d.company_type) if d.company_type >= 0 else ""))
+            if d.tags:
+                L.append("Hints        %s" % " ".join(sorted(d.tags)))
+            if d.mine:
+                L.append("Marked as yours: it never alerts.")
+            if d.new:
+                L.append("NEW: it is not in your baseline.")
+            for k_, v_ in d.readings.items():
+                L.append("%-12s %s" % (k_.title(), v_))
+            if d.rid:
+                r = d.rid
+                L += ["", SM.rid_summary(r)]
+                L.append("Drone ID     %s (%s)" % (r.get("uas_id") or "not sent yet", SM.RID_TYPES[r["ua_type"]] if 0 <= r.get("ua_type", -1) < len(SM.RID_TYPES) else "unknown type"))
+                if r.get("status", -1) >= 0:
+                    L.append("Status       %s" % SM.RID_STATUS[r["status"]] if r["status"] < len(SM.RID_STATUS) else "Status       unknown")
+                if r.get("lat") is not None:
+                    L.append("Position     %.5f, %.5f" % (r["lat"], r["lon"]))
+                if r.get("height") is not None:
+                    L.append("Height       %d ft (%d m) above takeoff" % (round(r["height"] * 3.28084), round(r["height"])))
+                if r.get("speed") is not None:
+                    L.append("Speed        %d mph" % round(r["speed"] * 2.23694))
+                if r.get("dir") is not None:
+                    L.append("Heading      %d degrees" % r["dir"])
+                if r.get("op_lat") is not None:
+                    L.append("Pilot        %.5f, %.5f" % (r["op_lat"], r["op_lon"]))
+                if r.get("operator_id"):
+                    L.append("Operator ID  %s" % r["operator_id"])
+                if r.get("self_id"):
+                    L.append("Pilot's note %s" % r["self_id"])
+            sv = sorted(d.services)
+            if sv:
+                L += ["", "Bluetooth services:"] + ["  " + s_ for s_ in sv[:12]] + (["  ..."] if len(sv) > 12 else [])
+            return "\n".join(L)
+
+        def pick_category():
+            cc = sc.category_counts()
+            names = [None] + [c for c in SM.display_order() + [SM.UNKNOWN] if cc.get(c)]
+            opts = ["All categories"] + ["%s  %s (%d)" % (SM.CODES.get(c, "???"), c, cc[c]) for c in names[1:]]
+            i = self._menu("SHOW WHICH CATEGORY?", opts, names.index(V["cat"]) if V["cat"] in names else 0,
+                           "Categories with nothing heard yet are not listed.")
+            if i is not None:
+                V["cat"] = names[i]
+                V["sel"] = V["top"] = 0
+                V["selkey"] = None
+                refresh_now()
+
+        def baseline_menu():
+            names = sorted(sc.cfg["baselines"])
+            opts, acts = [], []
+            if sc.learning:
+                opts.append("Stop learning '%s' and save it" % sc.learning)
+                acts.append(("stop", None))
+            else:
+                opts.append("Learn what's normal here (starts a new baseline)")
+                acts.append(("learn", None))
+            for n in names:
+                tag = "  [ON]" if sc.cfg.get("active") == n else ""
+                opts.append("Use '%s' (%d devices)%s" % (n, len(sc.cfg["baselines"][n].get("keys", [])), tag))
+                acts.append(("use", n))
+            if sc.cfg.get("active"):
+                opts.append("Turn the baseline off (nothing is marked NEW)")
+                acts.append(("off", None))
+            if names:
+                opts.append("Delete a baseline...")
+                acts.append(("del", None))
+            i = self._menu("BASELINE: WHAT IS NORMAL HERE", opts, 0,
+                           "While learning, every fixed-address device heard is added. Random addresses are left out.")
+            if i is None:
+                return
+            kind, arg = acts[i]
+            if kind == "learn":
+                n = self._ask("Name this place (for example Home)", "Home", 20)
+                if n:
+                    sc.start_learning(n)
+                    say("Learning '%s'. Leave it running a few minutes, then press L and choose Stop learning." % n)
+            elif kind == "stop":
+                n = sc.learning
+                sc.stop_learning()
+                say("Saved '%s' (%d devices) and switched it on. Anything else is marked NEW." % (n, len(sc.cfg["baselines"].get(n, {}).get("keys", []))))
+            elif kind == "use":
+                sc.set_active(arg)
+                say("Using the '%s' baseline." % arg)
+            elif kind == "off":
+                sc.set_active(None)
+                V["only_new"] = False
+                say("Baseline off.")
+            elif kind == "del":
+                j = self._menu("DELETE WHICH BASELINE?", names, 0)
+                if j is not None:
+                    sc.delete_baseline(names[j])
+                    say("Deleted '%s'." % names[j])
+            refresh_now()
+
+        def alert_cats_menu():
+            sel = 0
+            order = SM.display_order()
+            while True:
+                on = set(sc.cfg.get("alert_cats") or [])
+                opts = ["[%s] %s" % ("x" if c in on else " ", c) for c in order] + ["Done"]
+                i = self._menu("ALERT ON WHICH CATEGORIES?", opts, sel, "Enter switches one on or off. Trackers alert only when away from their owner.")
+                if i is None or i >= len(order):
+                    break
+                sel = i
+                c = order[i]
+                on = set(sc.cfg.get("alert_cats") or [])
+                on.symmetric_difference_update({c})
+                sc.cfg["alert_cats"] = [x for x in order if x in on]
+                sc.save_config()
+
+        def add_rule():
+            nm = self._ask("What is it? (the rule's name)", "", 40)
+            if not nm:
+                return
+            ci = self._menu("WHICH CATEGORY?", SM.CATEGORIES, 0)
+            if ci is None:
+                return
+            ri = self._menu("WHICH RADIO?", ["Both", "Bluetooth only", "Wi-Fi only"], 0)
+            if ri is None:
+                return
+            ki = self._menu("MATCH ON...", [k for k, _p in SM.KIND_PREFIX], 2,
+                            "Address: hex digits such as AA:BB:CC. BLE company: hex such as 004C or 004C:12. Service: hex such as FD5A.")
+            if ki is None:
+                return
+            val = self._ask("%s..." % SM.KIND_PREFIX[ki][0], "", 40)
+            if not val:
+                return
+            rule = SM.make_rule(nm, SM.CATEGORIES[ci], ["any", "ble", "wifi"][ri], ki, val)
+            if not rule:
+                say("That rule didn't make sense (check the value).")
+                return
+            sc.cfg["rules"] = (sc.cfg.get("rules") or []) + [rule]
+            sc.rules.set_custom(sc.cfg["rules"])
+            sc.save_config()
+            say("Rule added: %s." % nm)
+            refresh_now()
+
+        def del_rule():
+            rules = sc.cfg.get("rules") or []
+            if not rules:
+                say("You have no rules of your own yet.")
+                return
+            i = self._menu("DELETE WHICH OF YOUR RULES?", ["%s  (%s)" % (r["name"], r["match"][0]) for r in rules], 0)
+            if i is not None:
+                nm = rules.pop(i)["name"]
+                sc.cfg["rules"] = rules
+                sc.rules.set_custom(rules)
+                sc.save_config()
+                say("Deleted rule: %s." % nm)
+                refresh_now()
+
+        def options_menu():
+            opts = ["Alert categories...", "Sound on alerts: %s (Enter switches)" % ("ON" if sc.cfg.get("beep", True) else "OFF"),
+                    "Add my own rule...", "Delete one of my rules..."]
+            i = self._menu("SENTRY SCANNER OPTIONS", opts, 0)
+            if i == 0:
+                alert_cats_menu()
+            elif i == 1:
+                sc.cfg["beep"] = not sc.cfg.get("beep", True)
+                sc.save_config()
+                say("Sound %s." % ("on" if sc.cfg["beep"] else "off"))
+            elif i == 2:
+                add_rule()
+            elif i == 3:
+                del_rule()
+
+        def alert_log():
+            if not sc.alerts:
+                self._view_text("ALERT LOG", "Nothing yet. Alerts for trackers, drones and your chosen categories appear here.")
+                return
+            lines = []
+            for a in reversed(sc.alerts):
+                lines.append("%s  %s  %s" % (time.strftime("%H:%M:%S", time.localtime(a["t"])), "!!!" if a["level"] >= 3 else "!! " if a["level"] == 2 else "!  ", a["text"]))
+            self._view_text("ALERT LOG (newest first)", "\n".join(lines), "[Up Down] scroll   [Esc] back")
+
+        try:
+            while True:
+                now = time.time()
+                if now - V["snap_t"] > 1.5:
+                    V["snap"] = sc.snapshot(V["cat"], V["radio"], V["text"], V["sort"], V["only_new"], now)
+                    V["snap_t"] = now
+                    if V["selkey"]:
+                        for i_, d_ in enumerate(V["snap"]):
+                            if d_.key == V["selkey"]:
+                                V["sel"] = i_
+                                break
+                    V["sel"] = max(0, min(V["sel"], len(V["snap"]) - 1))
+                snap = V["snap"]
+                if sc.new_alerts:
+                    if sc.cfg.get("beep", True):
+                        try:
+                            curses.beep()
+                        except curses.error:
+                            pass
+                    sc.new_alerts = 0
+                self.begin_frame()
+                h, w = scr.getmaxyx()
+                self.frame(h, w, self.cp(12) | curses.A_BOLD)
+                t = " SENTRY SCANNER "
+                self.put(1, max(1, (w - len(t)) // 2), t, self.cp(13) | curses.A_BOLD)
+                nb, nw_ = sc.counts()
+                notes = "  ".join(n_ for n_ in (("Bluetooth: " + sc.ble_note) if sc.ble_note else "", ("Wi-Fi: " + sc.wifi_note) if sc.wifi_note else "") if n_)
+                self.put(3, 2, ("Heard: %d Bluetooth, %d Wi-Fi.  %s" % (nb, nw_, notes))[: w - 4], self.cp(9) | curses.A_BOLD if not notes else self.cp(17) | curses.A_BOLD)
+                act = sc.cfg.get("active")
+                newn = len(sc.new_keys()) if act else 0
+                parts = ["Showing: %s" % (V["cat"] or "all categories"), {None: "both radios", "ble": "Bluetooth only", "wifi": "Wi-Fi only"}[V["radio"]],
+                         SORT_NAMES[V["sort"]]]
+                if V["text"]:
+                    parts.append("find '%s'" % V["text"])
+                if V["only_new"]:
+                    parts.append("NEW only")
+                if sc.learning:
+                    parts.append("LEARNING '%s'" % sc.learning)
+                elif act:
+                    parts.append("baseline '%s': %d NEW" % (act, newn))
+                if sc.paused:
+                    parts.append("PAUSED")
+                self.put(4, 2, "  ·  ".join(parts)[: w - 4], self.cp(10) | curses.A_BOLD)
+                latest = sc.alerts[-1] if sc.alerts else None
+                if V["msg"] and now - V["msg_t"] < 10:
+                    self.put(5, 2, V["msg"][: w - 4], self.cp(13) | curses.A_BOLD)
+                elif latest and now - latest["t"] < 90:
+                    self.put(5, 2, (" ALERT: " + latest["text"] + " ")[: w - 4], self.cp(17) | curses.A_BOLD | curses.A_REVERSE)
+                nwid = max(12, min(32, (w - 34) // 3))
+                self.put(6, 2, ("%-4s %-3s %s %4s %4s  %-*s  %s" % ("", "CAT", "R", "dBm", "age", nwid, "NAME", "MATCHED / VENDOR"))[: w - 4], self.cp(6) | curses.A_BOLD)
+                rows = max(1, h - 5 - 7)
+                if V["sel"] < V["top"]:
+                    V["top"] = V["sel"]
+                if V["sel"] >= V["top"] + rows:
+                    V["top"] = V["sel"] - rows + 1
+                acats = set(sc.cfg.get("alert_cats") or [])
+                if not snap:
+                    self.put(7, 3, "Nothing to show yet. The first Wi-Fi scan takes a few seconds, Bluetooth devices appear as they broadcast.", self.cp(10))
+                for i_, d in enumerate(snap[V["top"]: V["top"] + rows]):
+                    flag = "NEW" if d.new else "MINE" if d.mine else ""
+                    extra = SM.rid_summary(d.rid) if d.rid else ((d.sigs[0] + ("  ·  " + d.vendor if d.vendor else "")) if d.sigs else d.vendor)
+                    line = "%-4s %-3s %s %4d %4s  %-*s  %s" % (flag, SM.CODES.get(d.category(), "???"), "B" if d.kind == "ble" else "W", d.rssi,
+                                                              sentry_age(now - d.last), nwid, d.label()[:nwid], extra)
+                    chosen = V["top"] + i_ == V["sel"]
+                    if chosen:
+                        attr = self.cp(13) | curses.A_BOLD | curses.A_REVERSE
+                    elif not d.mine and (set(d.cats) & acats) and (d.cats != ["Trackers"] or any(x in d.tags for x in SM.TRACKER_AWAY_TAGS)):
+                        attr = self.cp(17) | curses.A_BOLD
+                    elif d.new:
+                        attr = self.cp(9) | curses.A_BOLD
+                    elif d.mine or now - d.last > 60:
+                        attr = self.cp(10)
+                    else:
+                        attr = self.cp(11)
+                    self.put(7 + i_, 2, line.ljust(w - 4)[: w - 4], attr)
+                if snap:
+                    d = snap[V["sel"]]
+                    self.put(h - 4, 2, ("%s  ·  %s  ·  %s  ·  best %d dBm  ·  heard %d times" % (d.addr, ", ".join(d.cats) or "Unknown", d.vendor or "vendor unknown", d.best, d.count))[: w - 4], self.cp(10) | curses.A_BOLD)
+                    V["selkey"] = d.key
+                k1 = "[Enter] details  [C]ategory  [R]adio  [S]ort  [/] find  [N]ew only  [M]ine  [L] baseline  [A]lerts  [O]ptions  [P]ause  [E]xport"
+                self.put(h - 3, max(1, (w - len(k1)) // 2), k1[: w - 2], self.cp(10))
+                self.screen_footer("[H] help")
+                scr.refresh()
+                ch = scr.getch()
+                if ch == -1:
+                    continue
+                if self.screen_nav(ch):
+                    break
+                c = chr(ch).lower() if 0 < ch < 256 else ""
+                if ch == curses.KEY_DOWN and snap:
+                    V["sel"] = min(len(snap) - 1, V["sel"] + 1)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_UP and snap:
+                    V["sel"] = max(0, V["sel"] - 1)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_NPAGE and snap:
+                    V["sel"] = min(len(snap) - 1, V["sel"] + rows)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_PPAGE and snap:
+                    V["sel"] = max(0, V["sel"] - rows)
+                    V["selkey"] = snap[V["sel"]].key
+                elif ch == curses.KEY_HOME and snap:
+                    V["sel"] = 0
+                    V["selkey"] = snap[0].key
+                elif ch == curses.KEY_END and snap:
+                    V["sel"] = len(snap) - 1
+                    V["selkey"] = snap[-1].key
+                elif ch in (10, 13, curses.KEY_ENTER) and snap:
+                    self._view_text("DEVICE DETAILS", detail(snap[V["sel"]]), "[Up Down] scroll   [Esc] back")
+                    scr.timeout(400)
+                elif c == "c":
+                    pick_category()
+                    scr.timeout(400)
+                elif c == "r":
+                    V["radio"] = {None: "ble", "ble": "wifi", "wifi": None}[V["radio"]]
+                    V["sel"] = V["top"] = 0
+                    V["selkey"] = None
+                    refresh_now()
+                elif c == "s":
+                    V["sort"] = SORTS[(SORTS.index(V["sort"]) + 1) % len(SORTS)]
+                    refresh_now()
+                elif c == "/":
+                    v = self._ask("Find (name, vendor, address or category; empty clears)", V["text"], 30)
+                    if v is not None:
+                        V["text"] = v
+                        V["sel"] = V["top"] = 0
+                        V["selkey"] = None
+                        refresh_now()
+                    scr.timeout(400)
+                elif c == "n":
+                    if not sc.cfg.get("active"):
+                        say("No baseline is on yet. Press L to learn what's normal here.")
+                    else:
+                        V["only_new"] = not V["only_new"]
+                        V["sel"] = V["top"] = 0
+                        V["selkey"] = None
+                        refresh_now()
+                elif c == "m" and snap:
+                    d = snap[V["sel"]]
+                    say(("%s is marked as yours: it never alerts." if sc.toggle_mine(d.key) else "%s is no longer marked as yours.") % d.label())
+                    refresh_now()
+                elif c == "l":
+                    baseline_menu()
+                    scr.timeout(400)
+                elif c == "a":
+                    alert_log()
+                    scr.timeout(400)
+                elif c == "o":
+                    options_menu()
+                    scr.timeout(400)
+                elif c == "p":
+                    sc.set_paused(not sc.paused)
+                    say("Scanning paused." if sc.paused else "Scanning again.")
+                elif c == "e":
+                    try:
+                        say("Saved %d devices to %s" % (len(sc.devs), sc.export_csv().replace(HOME, "~")))
+                    except OSError as ex:
+                        say("Couldn't save: %s" % ex)
+                elif c == "h":
+                    self.doc_view("SENTRY SCANNER HELP", lambda wd: [(t_, cheat_section(b_, wd)) for t_, b_ in SENTRY_HELP])
+                    scr.timeout(400)
+                    self.repaint = True
+        finally:
+            sc.stop()
+
+
+class App(SentryScreens, RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
     def __init__(self, scr):
         self.scr, self.msg, self.msg_t, self.confirm = scr, "", 0, None
         st = settings()
@@ -23345,11 +23914,18 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
             self.put(h - 3, max(1, (w - len(hn)) // 2), hn[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
         elif self.msg and time.time() - self.msg_t < 6:
             self.put(h - 3, max(1, (w - len(self.msg)) // 2), self.msg[: w - 4], self.cp(9) | curses.A_BOLD)
-        elif radio_nag_visible():
-            nag = " Your radio is not set up yet. Open RADIO > Radio Connection (R then 7) to get APRS and Packet working.   [X] hide this note "
-            if len(nag) > w - 2:
-                nag = " Radio not set up: RADIO > Radio Connection.  [X] hide "
-            self.put(h - 3, max(1, (w - len(nag)) // 2), nag[: w - 2], self.cp(17) | curses.A_BOLD | curses.A_REVERSE)
+        else:
+            inote = item_note(self.entries[self.sel]) if self.sel is not None else None
+            if inote:
+                inote = " " + inote + " "
+                if len(inote) > w - 2:
+                    inote = inote[: w - 7].rstrip() + "... "
+                self.put(h - 3, max(1, (w - len(inote)) // 2), inote[: w - 2], self.cp(9) | curses.A_BOLD | curses.A_REVERSE)
+            if radio_nag_visible() and not (inote and ban):
+                nag = " Your radio is not set up yet. Open RADIO > Radio Connection (R then 7) to get APRS and Packet working.   [X] hide this note "
+                if len(nag) > w - 2:
+                    nag = " Radio not set up: RADIO > Radio Connection.  [X] hide "
+                self.put(h - 4 if inote else h - 3, max(1, (w - len(nag)) // 2), nag[: w - 2], self.cp(17) | curses.A_BOLD | curses.A_REVERSE)
         if self.tabs:
             help_ = "Letter = section, number = item (R then 1 = APRS Mode)   ↑↓←→ + ENTER   Tab = next tab   M = minimize   W = browser   ? = What's New   Q = exit"
         else:
@@ -23826,7 +24402,7 @@ class App(RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Scre
               "log": self.log_screen, "cheat": self.cheat_screen, "map": self.contact_map, "winlink": self.winlink_screen,
               "scan": self.scan_screen, "family": self.family_screen, "power": self.power_screen, "bands": self.privileges_screen,
               "about": self.about_screen, "packets": self.packet_screen, "rptr": self.repeater_screen, "radiosetup": self.radiosetup_screen, "backupcfg": self.backupcfg_screen, "trip": self.trip_screen, "radioprog": self.radioprog_screen,
-              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "btaudio": self.btaudio_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
+              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "btaudio": self.btaudio_screen, "sentry": self.sentry_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
         if self.tabs:
             cmd = "%s %s --screen %s" % (shlex.quote(sys.executable), shlex.quote(os.path.abspath(__file__)), e["a"])
             r = open_tab(e["tab"], cmd, own=True)
@@ -24541,6 +25117,7 @@ APP_INFO = {   # what each screen is, in one line (shown under its name)
     "btradio_screen": ("How this computer talks to your radio by cable", None),
     "btsetup_screen": ("Choose and connect your Bluetooth radio once; everything shares it", None),
     "btaudio_screen": ("Use your Bluetooth radio's own audio for CW Station: no cable, no VOX", None),
+    "sentry_screen": ("See the Wi-Fi and Bluetooth devices around you, sorted by type, with tracker and drone alerts", None),
     "pterm_screen": ("Talk to other packet stations through Direwolf", None),
     "aprsmsg_screen": ("Send and read APRS text messages", None),
     "fieldday_screen": ("Field Day rules and quick reference", None),
@@ -24557,7 +25134,7 @@ def _title_screens():
     titles = {"gps_screen": "GPS Status", "log_screen": "Logbook", "cheat_screen": "Digital Modes Info", "howto_screen": "Instructions", "lingo_screen": "Q Codes & Lingo", "satstn_screen": "Satellite Station",
               "contact_map": "Contact Map", "winlink_screen": "Winlink Mail", "scan_screen": "SDR Receiver",
               "family_screen": "Family Emergency Plan", "power_screen": "Battery & Solar Calc",
-              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection (Cable)", "btsetup_screen": "Bluetooth Radio Setup", "btaudio_screen": "Bluetooth Radio Audio",
+              "privileges_screen": "Can I Transmit Here?", "about_screen": "About", "packet_screen": "SDR Packet Monitor", "pterm_screen": "Packet Terminal", "cw_screen": "CW Station", "btradio_screen": "Radio Connection (Cable)", "btsetup_screen": "Bluetooth Radio Setup", "btaudio_screen": "Bluetooth Radio Audio", "sentry_screen": "Sentry Scanner",
               "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner", "radioprog_screen": "Bluetooth Radio Programmer",
               "battery_screen": "Battery Monitor", "remote_screen": "Remote Access", "ft8_screen": "FT8 / FT4 Station", "kb_screen": "PSK31 / RTTY Station", "wspr_screen": "WSPR Receiver",
               "aprsmsg_screen": "APRS Messages", "fieldday_screen": "Field Day Info", "sats_screen": "Satellite Passes",
@@ -24619,7 +25196,7 @@ def main(scr):
          "gps": app.gps_screen, "log": app.log_screen, "cheat": app.cheat_screen, "map": app.contact_map,
          "winlink": app.winlink_screen, "scan": app.scan_screen, "family": app.family_screen, "power": app.power_screen,
          "bands": app.privileges_screen, "about": app.about_screen, "packets": app.packet_screen, "rptr": app.repeater_screen, "radiosetup": app.radiosetup_screen, "backupcfg": app.backupcfg_screen, "trip": app.trip_screen, "radioprog": app.radioprog_screen,
-         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "btaudio": app.btaudio_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
+         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "btaudio": app.btaudio_screen, "sentry": app.sentry_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
         return
     if PUBLIC and not settings().get("setup_done"):
         app.setup_wizard(True)
@@ -27054,6 +27631,846 @@ def bridge_main(addr, status_path, log, **kw):
     signal.signal(signal.SIGINT, bye)
     return b.run()
 RAEOF
+cat > "$DIR/sentry_scanner.py" <<'SCEOF'
+"""Sentry Scanner: a receive-only Wi-Fi and Bluetooth LE scanner for Go Bag Command.
+
+It lists what this computer can already hear, sorts each device into a category with simple rules,
+decodes a few broadcasts (Apple Find My, Google Find Hub, the shared tracker format, tire sensors,
+drone Remote ID), remembers what is normal at a place (a baseline) and raises alerts.
+
+Standard library only. Bluetooth scanning uses `bleak` when it is installed; Wi-Fi uses NetworkManager (nmcli).
+Nothing here ever connects to, or sends anything to, the devices it hears.
+
+Written by Hamer Radio Labs. The rules (sentry_rules.json) match on public identifiers and are best guesses.
+"""
+import asyncio
+import csv
+import json
+import os
+import re
+import shutil
+import struct
+import subprocess
+import threading
+import time
+
+HOME = os.path.expanduser("~")
+CFG_DIR = HOME + "/.config/gobag"
+CONFIG_PATH = CFG_DIR + "/sentry.json"
+SESSION_DIR = CFG_DIR + "/sentry-sessions"
+
+CATEGORIES = [
+    "Trackers", "Beacons", "Store tech", "Wearables", "CCTV & ALPR", "Drones",
+    "Hacking tools", "Emergency vehicles", "Vehicles", "Fleet", "Infrastructure", "Smart glasses", "Audio",
+    "Cameras", "Thermostats", "Smart locks", "Health", "Smart home", "Power & solar", "Mobility",
+    "Pets & kids", "Gaming & VR", "Networks", "Mesh & LoRa", "Ham & radio gear",
+    "Tactical gear", "Phones & computers", "Other",
+]
+UNKNOWN = "Unknown"
+SAFETY_FIRST = ["Trackers", "Emergency vehicles", "CCTV & ALPR", "Drones", "Fleet", "Hacking tools", "Tactical gear"]
+CODES = {
+    "Trackers": "TRK", "Beacons": "BCN", "Store tech": "STR", "Wearables": "WBL", "CCTV & ALPR": "CTV", "Drones": "UAS",
+    "Hacking tools": "HAK", "Emergency vehicles": "EMV", "Vehicles": "VEH", "Fleet": "FLT", "Infrastructure": "INF",
+    "Smart glasses": "GLS", "Audio": "AUD", "Cameras": "CAM", "Thermostats": "THR", "Smart locks": "LCK", "Health": "HLT",
+    "Smart home": "HOM", "Power & solar": "PWR", "Mobility": "MOB", "Pets & kids": "PET", "Gaming & VR": "GAM",
+    "Networks": "NET", "Mesh & LoRa": "MSH", "Ham & radio gear": "HAM", "Tactical gear": "TAC",
+    "Phones & computers": "PHN", "Other": "OTH", UNKNOWN: "???",
+}
+DEFAULT_ALERT_CATS = ["Trackers", "Drones", "Emergency vehicles", "Hacking tools"]
+TRACKER_AWAY_TAGS = ("findmy-airtag-away", "findmy-accessory-away", "findhub-away", "dult-away")
+
+
+def display_order():
+    rest = sorted((c for c in CATEGORIES if c not in SAFETY_FIRST), key=str.lower)
+    return SAFETY_FIRST + rest
+
+
+# ---------------------------------------------------------------- BLE company names (a short list of common ones)
+
+COMPANIES = {
+    0x0006: "Microsoft", 0x000F: "Broadcom", 0x001D: "Qualcomm", 0x0002: "Intel", 0x0003: "IBM", 0x004C: "Apple",
+    0x0059: "Nordic Semiconductor", 0x0075: "Samsung", 0x0087: "Garmin", 0x00E0: "Google", 0x0157: "Huami (Amazfit)",
+    0x0171: "Amazon", 0x01D7: "Qingdao Yeelink (Xiaomi)", 0x038F: "Xiaomi", 0x02E5: "Espressif", 0x0499: "Ruuvi",
+    0x0969: "Woan Technology (SwitchBot)", 0x0100: "TPMS sensor", 0x00D2: "Dialog Semiconductor",
+    0x0131: "Cypress", 0x0046: "MediaTek", 0x0030: "ST Microelectronics", 0x000D: "Texas Instruments",
+    0x0077: "Nike", 0x0078: "Nike", 0x0182: "Logitech", 0x01DA: "Logitech", 0x0301: "Tile", 0x067C: "Tile",
+    0x0A12: "Cambridge Silicon Radio", 0x00FF: "Sennheiser", 0x012D: "Sony",
+    0x0310: "Sonos", 0x0194: "Fitbit", 0x01F2: "Fitbit", 0x0553: "Bose", 0x009E: "Bose", 0x0105: "Bluetooth SIG",
+    0xEC88: "Govee", 0x0822: "Adafruit", 0x0A8B: "Meta",
+}
+
+# ---------------------------------------------------------------- rules
+
+K_NAME_EXACT, K_NAME_PREFIX, K_NAME_CONTAINS, K_NAME_WORD, K_VENDOR, K_ADDR, K_COMPANY, K_SERVICE, K_TAG = range(9)
+KIND_PREFIX = [("Name is exactly", "name="), ("Name starts with", "name^"), ("Name contains", "name*"),
+               ("Name has the word", "word:"), ("Vendor contains", "vendor:"), ("Address starts with", "addr:"),
+               ("BLE company ID", "company:"), ("BLE service UUID", "service:")]
+
+
+def norm_uuid(s):
+    t = s.strip().lower().replace("0x", "")
+    if re.fullmatch(r"[0-9a-f]{4}", t):
+        return "0000" + t + "-0000-1000-8000-00805f9b34fb"
+    if re.fullmatch(r"[0-9a-f]{8}", t):
+        return t + "-0000-1000-8000-00805f9b34fb"
+    if re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", t):
+        return t
+    return None
+
+
+def parse_cond(s):
+    """(kind, text, company, first_byte, raw) or None when the condition can't be understood."""
+    if not isinstance(s, str):
+        return None
+    low = s.lower()
+    try:
+        for pre, kind in (("name=", K_NAME_EXACT), ("name^", K_NAME_PREFIX), ("name*", K_NAME_CONTAINS),
+                          ("word:", K_NAME_WORD), ("vendor:", K_VENDOR), ("tag:", K_TAG)):
+            if low.startswith(pre):
+                t = s[len(pre):].strip().lower()
+                return (kind, t, 0, -1, s) if t else None
+        if low.startswith("addr:"):
+            h = s[5:].strip().lower().replace(":", "").replace("-", "").replace(" ", "")
+            return (K_ADDR, h, 0, -1, s) if len(h) >= 2 and re.fullmatch(r"[0-9a-f]+", h) else None
+        if low.startswith("company:"):
+            p = s[8:].strip().split(":")
+            cid = int(p[0].strip().lower().replace("0x", ""), 16)
+            fb = int(p[1].strip(), 16) if len(p) > 1 else -1
+            return (K_COMPANY, "", cid, fb, s)
+        if low.startswith("service:"):
+            u = norm_uuid(s[8:])
+            return (K_SERVICE, u, 0, -1, s) if u else None
+    except ValueError:
+        return None
+    return None
+
+
+class Rule:
+    __slots__ = ("name", "cat", "radio", "fallback", "custom", "on", "conds", "raw")
+
+    def __init__(self, o, custom=False):
+        self.name = str(o["name"])
+        self.cat = o.get("cat", "Other")
+        self.radio = o.get("radio", "any")
+        self.fallback = bool(o.get("fallback", False))
+        self.on = bool(o.get("on", True))
+        self.custom = custom
+        self.conds, self.raw = [], []
+        for s in o.get("match", []):
+            c = parse_cond(s)
+            if c:
+                self.conds.append(c)
+                self.raw.append(s)
+
+
+def _word(hay, w):
+    start = 0
+    while True:
+        i = hay.find(w, start)
+        if i < 0:
+            return False
+        end = i + len(w)
+        if (i == 0 or not hay[i - 1].isalnum()) and (end >= len(hay) or not hay[end].isalnum()):
+            return True
+        start = i + 1
+
+
+class RuleSet:
+    def __init__(self):
+        self.builtin, self.custom = [], []
+        self.version = 1
+
+    def load_builtin(self, path):
+        try:
+            for o in json.load(open(path, encoding="utf-8")).get("rules", []):
+                try:
+                    r = Rule(o)
+                    if r.conds:
+                        self.builtin.append(r)
+                except (KeyError, TypeError):
+                    pass
+        except (OSError, ValueError):
+            pass
+        self.version += 1
+
+    def set_custom(self, lst):
+        self.custom = []
+        for o in lst or []:
+            try:
+                r = Rule(o, True)
+                if r.conds:
+                    self.custom.append(r)
+            except (KeyError, TypeError):
+                pass
+        self.version += 1
+
+    @staticmethod
+    def _match(r, d, name, vendor, addr):
+        if not r.on:
+            return False
+        if r.radio == "wifi" and d.kind != "wifi":
+            return False
+        if r.radio == "ble" and d.kind != "ble":
+            return False
+        for kind, text, company, fb, _raw in r.conds:
+            if kind == K_NAME_EXACT and name == text:
+                return True
+            if kind == K_NAME_PREFIX and name.startswith(text):
+                return True
+            if kind == K_NAME_CONTAINS and text in name:
+                return True
+            if kind == K_NAME_WORD and name and _word(name, text):
+                return True
+            if kind == K_VENDOR and text in vendor:
+                return True
+            if kind == K_ADDR and not d.random_mac and addr.startswith(text):
+                return True
+            if kind == K_COMPANY and d.company == company and (fb < 0 or d.company_type == fb):
+                return True
+            if kind == K_SERVICE and text in d.services:
+                return True
+            if kind == K_TAG and text in d.tags:
+                return True
+        return False
+
+    def classify(self, d):
+        key = "%s|%s|%s|%s|%s|%s|%s|%s" % (self.version, d.name, d.vendor, d.company, d.company_type,
+                                          len(d.services), d.random_mac, sorted(d.tags))
+        if key == d._classkey:
+            return
+        d._classkey = key
+        name = (d.name or "").lower()
+        vendor = (d.vendor or "").lower()
+        addr = d.addr.lower().replace(":", "")
+        sigs, cats = [], set()
+        for pool in (self.custom, self.builtin):
+            for r in pool:
+                if not r.fallback and self._match(r, d, name, vendor, addr):
+                    sigs.append(r.name)
+                    cats.add(r.cat)
+        if not sigs:
+            for pool in (self.custom, self.builtin):
+                for r in pool:
+                    if r.fallback and self._match(r, d, name, vendor, addr):
+                        sigs.append(r.name)
+                        cats.add(r.cat)
+        d.sigs = sigs
+        d.cats = sorted(cats)
+
+
+def make_rule(name, cat, radio, kind_index, value):
+    """A custom rule from editor fields, or None when the value doesn't make sense."""
+    raw = KIND_PREFIX[kind_index][1] + value.strip()
+    if not name.strip() or parse_cond(raw) is None:
+        return None
+    return {"name": name.strip(), "cat": cat, "radio": radio, "match": [raw], "on": True}
+
+
+# ---------------------------------------------------------------- devices
+
+class Device:
+    def __init__(self, kind, addr, now):
+        self.kind = kind                    # "wifi" or "ble"
+        self.addr = addr
+        self.key = ("W:" if kind == "wifi" else "B:") + addr
+        self.name = ""
+        self.vendor = ""
+        self.detail = ""
+        self.random_mac = False
+        self.rssi = -127
+        self.best = -127
+        self.first = self.last = now
+        self.count = 0
+        self.company = -1
+        self.company_type = -1
+        self.services = set()
+        self.tags = set()
+        self.readings = {}
+        self.rid = None
+        self.sigs, self.cats = [], []
+        self.mine = False
+        self.new = False
+        self._classkey = ""
+        self.alerted = {}
+
+    def label(self):
+        if self.name:
+            return self.name
+        if self.rid and self.rid.get("uas_id"):
+            return self.rid["uas_id"]
+        return "(hidden network)" if self.kind == "wifi" else "(no name)"
+
+    def category(self):
+        return self.cats[0] if self.cats else UNKNOWN
+
+    def heard(self, rssi, now):
+        self.rssi = rssi
+        self.best = max(self.best, rssi)
+        self.last = now
+        self.count += 1
+
+
+# ---------------------------------------------------------------- decoders (from the published layouts)
+
+def decode_apple(d, data):
+    """Apple Find My broadcasts: type 0x12, a length, then a status byte. Best guess; check against your own AirTag."""
+    if not data or len(data) < 3 or data[0] != 0x12:
+        return
+    length, status = data[1], data[2]
+    kind = {1: "airtag", 2: "accessory", 3: "airpods"}.get((status >> 4) & 3, "apple")
+    where = "away" if length >= 0x19 else "near"
+    d.tags = {t for t in d.tags if not t.startswith("findmy-")}
+    d.tags |= {"findmy-%s-%s" % (kind, where), "findmy-" + kind, "findmy-" + where}
+
+
+def decode_eddystone(d, b):
+    """Google Find Hub tags share Eddystone's UUID: frame 0x40, or 0x41 once away from the owner."""
+    if b and b[0] in (0x40, 0x41):
+        d.tags = {t for t in d.tags if not t.startswith("findhub-")}
+        d.tags |= {"findhub-away" if b[0] == 0x41 else "findhub-near", "findhub"}
+
+
+def decode_dult(d, b):
+    """The shared tracker format: [network id][near-owner bit in the lowest bit of byte 1]."""
+    if b and len(b) >= 2:
+        d.tags = {t for t in d.tags if not t.startswith("dult-")}
+        d.tags |= {"dult-near" if b[1] & 1 else "dult-away", "dult-net%d" % b[0]}
+
+
+def decode_tpms(d, b):
+    """Common aftermarket tire sensors: wheel byte, EA CA, address bytes, pressure (Pa) and temperature (0.01 C), battery."""
+    if len(b) < 15 or b[1] != 0xEA or b[2] != 0xCA:
+        return
+    wheel = b[0] - 0x80
+    out = {}
+    if 0 <= wheel < 4:
+        out["WHEEL"] = ["front left", "front right", "rear left", "rear right"][wheel]
+    pa, cs = struct.unpack_from("<II", b, 6)
+    kpa = pa / 1000.0
+    out["PRESSURE"] = "%.1f psi (%.0f kPa)" % (kpa * 0.145038, kpa)
+    c = struct.unpack_from("<i", b, 10)[0] / 100.0
+    out["TEMP"] = "%.0f F (%.1f C)" % (c * 9 / 5 + 32, c)
+    out["BATTERY"] = "%d%%" % b[14]
+    d.readings.update(out)
+    d.tags.add("tpms")
+
+
+RID_STATUS = ["undeclared", "on the ground", "airborne", "EMERGENCY", "Remote ID failure"]
+RID_TYPES = ["unknown", "airplane", "multirotor / helicopter", "gyroplane", "VTOL hybrid", "ornithopter", "glider", "kite",
+             "free balloon", "tethered balloon", "airship", "parachute", "rocket", "tethered aircraft", "ground obstacle", "other"]
+
+
+def _ascii(b, o, n):
+    s = ""
+    for c in b[o:o + n]:
+        if c == 0:
+            break
+        if 0x20 <= c < 0x7F:
+            s += chr(c)
+    return s.strip()
+
+
+def _alt(b, o):
+    v = b[o] | (b[o + 1] << 8)
+    return None if v == 0 else v * 0.5 - 1000
+
+
+def _rid_single(d, b, o, now):
+    if len(b) - o < 25:
+        return False
+    t = (b[o] & 0xF0) >> 4
+    r = d.rid or {"uas_id": "", "ua_type": -1, "status": -1, "lat": None, "lon": None, "height": None, "alt_geo": None,
+                  "speed": None, "dir": None, "op_lat": None, "op_lon": None, "self_id": "", "operator_id": "", "emerg_at": 0}
+    if t == 0:                                          # Basic ID
+        r["ua_type"] = b[o + 1] & 0x0F
+        i = _ascii(b, o + 2, 20)
+        if i:
+            r["uas_id"] = i
+    elif t == 1:                                        # Location / vector
+        flags = b[o + 1]
+        r["status"] = (flags & 0xF0) >> 4
+        west, big = bool(flags & 2), bool(flags & 1)
+        dr = b[o + 2]
+        if dr <= 179:
+            r["dir"] = dr + (180 if west else 0)
+        sp = b[o + 3]
+        r["speed"] = None if sp == 255 else (sp * 0.75 + 255 * 0.25 if big else sp * 0.25)
+        la, lo = struct.unpack_from("<ii", b, o + 5)
+        if la or lo:
+            r["lat"], r["lon"] = la * 1e-7, lo * 1e-7
+        r["alt_geo"] = _alt(b, o + 15)
+        r["height"] = _alt(b, o + 17)
+        if r["status"] == 3 and not r["emerg_at"]:
+            r["emerg_at"] = now
+    elif t == 3:                                        # Self-ID (free text)
+        r["self_id"] = _ascii(b, o + 2, 23)
+    elif t == 4:                                        # System: where the pilot is
+        la, lo = struct.unpack_from("<ii", b, o + 2)
+        if la or lo:
+            r["op_lat"], r["op_lon"] = la * 1e-7, lo * 1e-7
+    elif t == 5:                                        # Operator ID
+        r["operator_id"] = _ascii(b, o + 2, 20)
+    elif t != 2:
+        return False
+    d.rid = r
+    d.tags.add("remoteid")
+    return True
+
+
+def decode_remote_id(d, sd, now=None):
+    """Bluetooth service data on UUID 0xFFFA = [0x0D][counter][one message or a message pack]."""
+    now = now or time.time()
+    if not sd or len(sd) < 4 or sd[0] != 0x0D:
+        return False
+    off = 2
+    if (sd[off] & 0xF0) >> 4 == 0xF:                    # message pack: size, count, then messages
+        if len(sd) - off < 3 or sd[off + 1] != 25:
+            return False
+        any_ = False
+        for i in range(sd[off + 2]):
+            at = off + 3 + i * 25
+            if at + 25 > len(sd):
+                break
+            any_ |= _rid_single(d, sd, at, now)
+        return any_
+    return _rid_single(d, sd, off, now)
+
+
+def rid_summary(r):
+    s = "DRONE EMERGENCY" if r.get("status") == 3 else "DRONE"
+    if r.get("height") is not None:
+        s += " - %d ft up" % round(r["height"] * 3.28084)
+    elif r.get("status") == 1:
+        s += " - on the ground"
+    if r.get("speed") and r["speed"] >= 0.5:
+        s += " - %d mph" % round(r["speed"] * 2.23694)
+    if r.get("lat") is None:
+        s += " - no position yet"
+    return s
+
+
+# ---------------------------------------------------------------- Wi-Fi vendor names (IEEE list, if this computer has it)
+
+_OUI = {}
+_OUI_TRIED = [False]
+
+
+def oui_vendor(addr):
+    if not _OUI_TRIED[0]:
+        _OUI_TRIED[0] = True
+        for p in ("/usr/share/ieee-data/oui.txt", "/var/lib/ieee-data/oui.txt", "/usr/share/misc/oui.txt"):
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        m = re.match(r"^([0-9A-Fa-f]{2}-[0-9A-Fa-f]{2}-[0-9A-Fa-f]{2})\s+\(hex\)\s+(.+?)\s*$", line)
+                        if m:
+                            _OUI[m.group(1).replace("-", "").upper()] = m.group(2)
+                break
+            except OSError:
+                continue
+    return _OUI.get(addr.replace(":", "").upper()[:6], "")
+
+
+def is_random_mac(addr):
+    try:
+        return bool(int(addr[:2], 16) & 2)            # locally administered = private / randomized
+    except ValueError:
+        return False
+
+
+# ---------------------------------------------------------------- nmcli
+
+def split_nmcli(line):
+    parts = re.split(r"(?<!\\):", line)
+    return [p.replace("\\:", ":").replace("\\\\", "\\") for p in parts]
+
+
+def parse_wifi_list(text):
+    """Rows of `nmcli -t -f BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY dev wifi list`."""
+    out = []
+    for line in text.splitlines():
+        p = split_nmcli(line)
+        if len(p) < 6 or not re.fullmatch(r"[0-9A-Fa-f:]{17}", p[0]):
+            continue
+        try:
+            sig = int(p[4])
+        except ValueError:
+            continue
+        try:
+            mhz = int(re.sub(r"\D", "", p[3]) or 0)
+        except ValueError:
+            mhz = 0
+        band = "6 GHz" if mhz >= 5925 else "5 GHz" if mhz >= 4900 else "2.4 GHz" if mhz else ""
+        out.append({"bssid": p[0].upper(), "ssid": p[1], "chan": p[2], "band": band,
+                    "rssi": int(sig / 2 - 100), "sec": p[5] or "open"})
+    return out
+
+
+# ---------------------------------------------------------------- the scanner
+
+class Sentry:
+    MAX_DEVICES = 4000
+
+    def __init__(self, rules_path=None, config_path=CONFIG_PATH):
+        self.config_path = config_path
+        self.lock = threading.RLock()
+        self.devs = {}
+        self.rules = RuleSet()
+        self.rules.load_builtin(rules_path or os.path.join(os.path.dirname(os.path.abspath(__file__)), "sentry_rules.json"))
+        self.stop_ev = threading.Event()
+        self.paused = False
+        self.threads = []
+        self.ble_note = "not started"
+        self.wifi_note = "not started"
+        self.ble_heard = 0
+        self.wifi_scans = 0
+        self.alerts = []                   # newest last: {"t","level","text","key"}
+        self.new_alerts = 0                # since the screen last looked
+        self.started = time.time()
+        self.cfg = {"baselines": {}, "active": None, "mine": [], "rules": [], "alert_cats": list(DEFAULT_ALERT_CATS),
+                    "beep": True, "wifi_every": 12}
+        self.learning = None
+        self._ls_name = None
+        self._ls = set()
+        self.load_config()
+
+    # ---- settings
+    def load_config(self):
+        try:
+            d = json.load(open(self.config_path))
+            if isinstance(d, dict):
+                self.cfg.update(d)
+        except (OSError, ValueError):
+            pass
+        self.rules.set_custom(self.cfg.get("rules"))
+
+    def save_config(self):
+        try:
+            os.makedirs(os.path.dirname(self.config_path), exist_ok=True)
+            tmp = self.config_path + ".tmp"
+            json.dump(self.cfg, open(tmp, "w"), indent=1)
+            os.replace(tmp, self.config_path)
+        except OSError:
+            pass
+
+    # ---- devices
+    def upsert(self, kind, addr, now=None):
+        now = now or time.time()
+        key = ("W:" if kind == "wifi" else "B:") + addr
+        with self.lock:
+            d = self.devs.get(key)
+            if d is None:
+                if len(self.devs) >= self.MAX_DEVICES:
+                    self._prune(now, force=True)
+                d = self.devs[key] = Device(kind, addr, now)
+                d.mine = key in set(self.cfg.get("mine", []))
+            return d
+
+    def _prune(self, now, force=False):
+        gone = [k for k, d in self.devs.items() if d.random_mac and not d.mine and now - d.last > (300 if force else 1200)]
+        for k in gone:
+            del self.devs[k]
+        if force and len(self.devs) >= self.MAX_DEVICES:
+            for k, d in sorted(self.devs.items(), key=lambda kv: kv[1].last)[:200]:
+                if not d.mine:
+                    del self.devs[k]
+
+    def on_wifi(self, rows, now=None):
+        now = now or time.time()
+        with self.lock:
+            for r in rows:
+                d = self.upsert("wifi", r["bssid"], now)
+                d.name = r["ssid"]
+                d.random_mac = is_random_mac(r["bssid"])
+                d.vendor = oui_vendor(r["bssid"]) or d.vendor
+                d.detail = "%s ch %s %s" % (r["band"], r["chan"], r["sec"])
+                d.heard(r["rssi"], now)
+                self._after(d, now)
+            self.wifi_scans += 1
+
+    def on_ble(self, addr, name, rssi, mfr, svc_data, svc_uuids, random_addr=None, now=None):
+        """One advertisement: mfr = {company id: bytes}, svc_data = {uuid: bytes}, svc_uuids = [uuid]."""
+        now = now or time.time()
+        with self.lock:
+            self.ble_heard += 1
+            d = self.upsert("ble", addr.upper(), now)
+            d.heard(rssi, now)
+            if random_addr is None:
+                random_addr = bool(re.match(r"[0-9A-Fa-f]{2}", addr)) and (int(addr[:2], 16) & 0xC0) in (0x40, 0xC0)   # best guess when the system doesn't say
+            d.random_mac = bool(random_addr)
+            if name and name.strip():
+                d.name = name.strip()
+            if mfr:
+                cid = next(iter(mfr))
+                data = bytes(mfr[cid] or b"")
+                d.company, d.company_type = cid, (data[0] if data else -1)
+                if cid == 0x004C:
+                    decode_apple(d, data)
+                if cid == 0x0100:
+                    decode_tpms(d, data)
+                for c2, dat2 in mfr.items():
+                    if c2 == 0x0100 and c2 != cid:
+                        decode_tpms(d, bytes(dat2 or b""))
+                d.vendor = COMPANIES.get(cid, d.vendor)
+            for u in svc_uuids or []:
+                d.services.add(str(u).lower())
+            for u, b in (svc_data or {}).items():
+                u = str(u).lower()
+                d.services.add(u)
+                b = bytes(b or b"")
+                if u.startswith("0000feaa"):
+                    decode_eddystone(d, b)
+                elif u.startswith("0000fcb2"):
+                    decode_dult(d, b)
+                elif u.startswith("0000fffa"):
+                    decode_remote_id(d, b, now)
+            self._after(d, now)
+
+    def _after(self, d, now):
+        self.rules.classify(d)
+        if self.learning and not d.random_mac:
+            self._learn_set().add(d.key)
+        self._evaluate(d, now)
+
+    # ---- baseline
+    def _learn_set(self):
+        if self._ls_name != self.learning:
+            self._ls_name = self.learning
+            self._ls = set(self.cfg["baselines"].get(self.learning, {}).get("keys", []))
+        return self._ls
+
+    def start_learning(self, name):
+        with self.lock:
+            self.cfg["baselines"].setdefault(name, {"keys": [], "at": time.time()})
+            self.learning = name
+            self._ls_name = None
+            for d in list(self.devs.values()):
+                if not d.random_mac:
+                    self._learn_set().add(d.key)
+
+    def stop_learning(self):
+        with self.lock:
+            if self.learning:
+                b = self.cfg["baselines"].get(self.learning)
+                if b is not None:
+                    b["keys"] = sorted(self._learn_set())
+                    b["at"] = time.time()
+                if not self.cfg.get("active"):
+                    self.cfg["active"] = self.learning
+            self.learning = None
+            self._ls_name = None
+            self.save_config()
+
+    def set_active(self, name):
+        with self.lock:
+            self.cfg["active"] = name if name in self.cfg["baselines"] else None
+            self.save_config()
+
+    def delete_baseline(self, name):
+        with self.lock:
+            self.cfg["baselines"].pop(name, None)
+            if self.cfg.get("active") == name:
+                self.cfg["active"] = None
+            if self.learning == name:
+                self.learning = None
+            self.save_config()
+
+    def new_keys(self):
+        """Keys of devices that are not in the active baseline (fixed addresses only)."""
+        with self.lock:
+            b = self.cfg["baselines"].get(self.cfg.get("active") or "")
+            if not b:
+                return set()
+            known = set(b["keys"])
+            return {k for k, d in self.devs.items() if not d.random_mac and k not in known}
+
+    # ---- mine
+    def toggle_mine(self, key):
+        with self.lock:
+            d = self.devs.get(key)
+            mine = set(self.cfg.get("mine", []))
+            if key in mine:
+                mine.discard(key)
+            else:
+                mine.add(key)
+            self.cfg["mine"] = sorted(mine)
+            if d:
+                d.mine = key in mine
+            self.save_config()
+            return key in mine
+
+    # ---- alerts
+    def alert(self, d, kind, level, text, cooldown, now):
+        last = d.alerted.get(kind, 0)
+        if now - last < cooldown:
+            return
+        d.alerted[kind] = now
+        self.alerts.append({"t": now, "level": level, "text": text, "key": d.key})
+        del self.alerts[:-300]
+        self.new_alerts += 1
+
+    def _evaluate(self, d, now):
+        if d.mine:
+            return                                      # your own devices never alert
+        acats = set(self.cfg.get("alert_cats") or [])
+        who = "%s%s" % (d.label(), (" (" + d.vendor + ")") if d.vendor else "")
+        if "Trackers" in acats and any(t in d.tags for t in TRACKER_AWAY_TAGS):
+            self.alert(d, "tracker", 2, "TRACKER away from its owner: %s, %d dBm" % (who, d.rssi), 1800, now)
+        if "Drones" in acats and d.rid:
+            lvl = 3 if d.rid.get("status") == 3 else 2
+            self.alert(d, "drone", lvl, "%s: %s" % (rid_summary(d.rid), d.rid.get("uas_id") or d.addr), 300, now)
+        for c in d.cats:
+            if c in acats and c not in ("Trackers", "Drones"):
+                self.alert(d, "cat:" + c, 1, "%s: %s, %d dBm" % (c, who, d.rssi), 3600, now)
+
+    # ---- views
+    def snapshot(self, cat=None, radio=None, text="", sort="signal", only_new=False, now=None):
+        now = now or time.time()
+        new = self.new_keys()
+        with self.lock:
+            out = []
+            t = text.lower()
+            for d in self.devs.values():
+                d.new = d.key in new
+                if cat and (bool(d.cats) if cat == UNKNOWN else cat not in d.cats):
+                    continue
+                if radio and d.kind != radio:
+                    continue
+                if only_new and not d.new:
+                    continue
+                if t and t not in (d.label() + " " + d.vendor + " " + d.addr + " " + " ".join(d.sigs) + " " + " ".join(d.cats)).lower():
+                    continue
+                out.append(d)
+            order = {c: i for i, c in enumerate(display_order() + [UNKNOWN])}
+            if sort == "newest":
+                out.sort(key=lambda d: -d.first)
+            elif sort == "name":
+                out.sort(key=lambda d: (d.label().lower(), -d.rssi))
+            elif sort == "category":
+                out.sort(key=lambda d: (order.get(d.category(), 99), -d.rssi))
+            else:
+                out.sort(key=lambda d: (now - d.last > 60, -d.rssi))
+            return out
+
+    def counts(self):
+        with self.lock:
+            b = sum(1 for d in self.devs.values() if d.kind == "ble")
+            return b, len(self.devs) - b
+
+    def category_counts(self):
+        c = {}
+        with self.lock:
+            for d in self.devs.values():
+                for k in (d.cats or [UNKNOWN]):
+                    c[k] = c.get(k, 0) + 1
+        return c
+
+    # ---- sessions
+    def export_csv(self, name=None, now=None):
+        now = now or time.time()
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", name or time.strftime("sentry-%Y%m%d-%H%M%S", time.localtime(now)))
+        os.makedirs(SESSION_DIR, exist_ok=True)
+        path = os.path.join(SESSION_DIR, name + ".csv")
+        with self.lock, open(path, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["radio", "address", "name", "vendor", "category", "matched", "rssi", "best_rssi", "first_seen", "last_seen",
+                        "times_heard", "random_address", "mine", "detail", "tags"])
+            for d in sorted(self.devs.values(), key=lambda d: -d.best):
+                w.writerow(["Bluetooth" if d.kind == "ble" else "Wi-Fi", d.addr, d.name, d.vendor, "; ".join(d.cats) or UNKNOWN,
+                            "; ".join(d.sigs), d.rssi, d.best, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d.first)),
+                            time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(d.last)), d.count, int(d.random_mac), int(d.mine),
+                            d.detail, " ".join(sorted(d.tags))])
+        return path
+
+    # ---- threads
+    def start(self):
+        self.stop_ev.clear()
+        for fn in (self._wifi_main, self._ble_main):
+            t = threading.Thread(target=fn, daemon=True)
+            t.start()
+            self.threads.append(t)
+
+    def stop(self):
+        self.stop_ev.set()
+        if self.learning:
+            self.stop_learning()
+        self.save_config()
+
+    def set_paused(self, on):
+        self.paused = bool(on)
+
+    def _wifi_main(self):
+        nm = shutil.which("nmcli")
+        if not nm:
+            self.wifi_note = "Wi-Fi scanning needs NetworkManager (nmcli), which wasn't found"
+            return
+        n = 0
+        while not self.stop_ev.is_set():
+            if self.paused:
+                self.wifi_note = "paused"
+                self.stop_ev.wait(1)
+                continue
+            try:
+                r = subprocess.run([nm, "-t", "-f", "BSSID,SSID,CHAN,FREQ,SIGNAL,SECURITY", "dev", "wifi", "list",
+                                    "--rescan", "yes" if n % 2 == 0 else "no"], capture_output=True, text=True, timeout=30)
+                n += 1
+                rows = parse_wifi_list(r.stdout)
+                if rows:
+                    self.on_wifi(rows)
+                    self.wifi_note = ""
+                elif r.returncode != 0:
+                    self.wifi_note = (r.stderr.strip().splitlines() or ["Wi-Fi scan failed"])[0][:80]
+                else:
+                    self.wifi_note = "no Wi-Fi networks heard (is Wi-Fi turned on?)"
+            except (OSError, subprocess.SubprocessError) as ex:
+                self.wifi_note = "Wi-Fi scan failed: %s" % str(ex)[:60]
+            self.stop_ev.wait(max(5, int(self.cfg.get("wifi_every", 12))))
+
+    def _ble_main(self):
+        try:
+            from bleak import BleakScanner
+        except Exception:
+            self.ble_note = "Bluetooth scanning needs the bleak package (the Go Bag installer adds it)"
+            return
+
+        def cb(dev, adv):
+            props = {}
+            try:
+                props = (dev.details or {}).get("props", {}) if isinstance(dev.details, dict) else {}
+            except Exception:
+                props = {}
+            at = props.get("AddressType")
+            rnd = None if at is None else (at != "public")
+            try:
+                self.on_ble(dev.address, adv.local_name or dev.name or "", adv.rssi, dict(adv.manufacturer_data or {}),
+                            dict(adv.service_data or {}), list(adv.service_uuids or []), rnd)
+            except Exception:
+                pass
+
+        async def run():
+            while not self.stop_ev.is_set():
+                if self.paused:
+                    self.ble_note = "paused"
+                    await asyncio.sleep(0.5)
+                    continue
+                try:
+                    async with BleakScanner(cb):
+                        self.ble_note = ""
+                        t0 = time.time()
+                        while not self.stop_ev.is_set() and not self.paused and time.time() - t0 < 240:
+                            await asyncio.sleep(0.5)
+                except Exception as ex:
+                    self.ble_note = "Bluetooth scan failed: %s" % (str(ex)[:70] or ex.__class__.__name__)
+                    await asyncio.sleep(6)
+
+        try:
+            asyncio.run(run())
+        except Exception as ex:
+            self.ble_note = "Bluetooth scan stopped: %s" % str(ex)[:70]
+SCEOF
+cat > "$DIR/sentry_rules.json" <<'SREOF'
+{"version":1,"note":"Sentry Scanner built-in rules. Written by Hamer Radio Labs from public identifiers (Bluetooth SIG assigned numbers, IEEE vendor names, product names). Matches are best guesses.","rules":[{"name":"AirTag away from its owner","cat":"Trackers","radio":"ble","match":["tag:findmy-airtag-away"]},{"name":"AirTag (owner nearby)","cat":"Trackers","radio":"ble","match":["tag:findmy-airtag-near"]},{"name":"Find My tag away from its owner","cat":"Trackers","radio":"ble","match":["tag:findmy-accessory-away"]},{"name":"Find My tag (owner nearby)","cat":"Trackers","radio":"ble","match":["tag:findmy-accessory-near"]},{"name":"Find My device","cat":"Trackers","radio":"ble","match":["company:004C:12"],"fallback":true},{"name":"Samsung SmartTag","cat":"Trackers","radio":"ble","match":["service:FD5A","word:SmartTag"]},{"name":"Tile","cat":"Trackers","radio":"ble","match":["service:FEED","service:FEEC","name=Tile"]},{"name":"Chipolo","cat":"Trackers","radio":"ble","match":["word:Chipolo"]},{"name":"Pebblebee","cat":"Trackers","radio":"ble","match":["word:Pebblebee"]},{"name":"moto tag","cat":"Trackers","radio":"ble","match":["name*moto tag"]},{"name":"Google Find Hub tag away from its owner","cat":"Trackers","radio":"ble","match":["tag:findhub-away"]},{"name":"Google Find Hub tag (not separated)","cat":"Trackers","radio":"ble","match":["tag:findhub-near"]},{"name":"Tracker away from its owner","cat":"Trackers","radio":"ble","match":["tag:dult-away"]},{"name":"Tracker (owner nearby)","cat":"Trackers","radio":"ble","match":["tag:dult-near"]},{"name":"Tracker beacon (shared standard)","cat":"Trackers","radio":"ble","match":["service:FCB2"],"fallback":true},{"name":"iBeacon","cat":"Beacons","radio":"ble","match":["company:004C:02"]},{"name":"Eddystone beacon","cat":"Beacons","radio":"ble","match":["service:FEAA"],"fallback":true},{"name":"Estimote beacon","cat":"Beacons","radio":"ble","match":["word:Estimote"]},{"name":"Kontakt beacon","cat":"Beacons","radio":"ble","match":["word:Kontakt"]},{"name":"Minew beacon","cat":"Beacons","radio":"ble","match":["word:Minew"]},{"name":"MiniBeacon beacon","cat":"Beacons","radio":"ble","match":["word:MiniBeacon"]},{"name":"Teltonika EYE beacon","cat":"Beacons","radio":"ble","match":["name*Teltonika EYE"]},{"name":"BlueCharm beacon","cat":"Beacons","radio":"ble","match":["word:BlueCharm"]},{"name":"Electronic shelf label","cat":"Store tech","radio":"any","match":["vendor:Hanshow","vendor:SES-imagotag","vendor:Pricer","name^ESL_"]},{"name":"Garmin","cat":"Wearables","radio":"ble","match":["company:0087","word:Forerunner","word:fenix","word:Venu","word:Instinct","word:vivoactive","name^Edge "]},{"name":"Fitbit","cat":"Wearables","radio":"ble","match":["word:Fitbit"]},{"name":"Oura ring","cat":"Wearables","radio":"ble","match":["word:Oura"]},{"name":"Polar","cat":"Wearables","radio":"ble","match":["company:006B","word:Polar"]},{"name":"WHOOP","cat":"Wearables","radio":"ble","match":["word:WHOOP"]},{"name":"Amazfit / Zepp","cat":"Wearables","radio":"ble","match":["word:Amazfit","word:Zepp"]},{"name":"Xiaomi band","cat":"Wearables","radio":"ble","match":["name*Mi Band","name*Mi Smart Band","name*Xiaomi Smart Band"]},{"name":"Galaxy Watch","cat":"Wearables","radio":"ble","match":["name*Galaxy Watch","name^Gear S"]},{"name":"COROS","cat":"Wearables","radio":"ble","match":["word:COROS"]},{"name":"Suunto","cat":"Wearables","radio":"ble","match":["word:Suunto"]},{"name":"Pokemon GO Plus","cat":"Wearables","radio":"ble","match":["name*Pokemon GO Plus"]},{"name":"Pebble watch","cat":"Wearables","radio":"ble","match":["name^Pebble "]},{"name":"Flock camera part (by name)","cat":"CCTV & ALPR","radio":"any","match":["name*FS Ext Battery","name^Penguin","name*Pigvision","name*flock"]},{"name":"Possible Flock part (shared chip maker, weak guess)","cat":"CCTV & ALPR","radio":"any","match":["addr:58:8E:81","addr:CC:CC:CC","addr:EC:1B:BD","addr:90:35:EA","addr:04:0D:84","addr:F0:82:C0","addr:1C:34:F1","addr:38:5B:44","addr:94:34:69","addr:B4:E3:F9","addr:70:C9:4E","addr:3C:91:80","addr:D8:F3:BC","addr:80:30:49","addr:14:5A:FC","addr:74:4C:A1","addr:08:3A:88","addr:9C:2F:9D","addr:94:08:53","addr:E4:AA:EA"],"fallback":true},{"name":"Flock Safety (registered maker)","cat":"CCTV & ALPR","radio":"any","match":["addr:B4:1E:52"]},{"name":"Fleet router (Inseego / Novatel)","cat":"Fleet","radio":"wifi","match":["vendor:Inseego","vendor:Novatel","addr:00:15:FF","addr:18:EE:86","addr:28:80:A2","addr:78:0C:71","addr:E0:86:14"]},{"name":"Flock Safety","cat":"CCTV & ALPR","radio":"any","match":["vendor:Flock","word:Flock"]},{"name":"Hikvision","cat":"CCTV & ALPR","radio":"any","match":["vendor:Hikvision","word:Hikvision"]},{"name":"Dahua","cat":"CCTV & ALPR","radio":"any","match":["vendor:Dahua","word:Dahua"]},{"name":"Axis","cat":"CCTV & ALPR","radio":"any","match":["vendor:Axis Communications","word:Axis"]},{"name":"Hanwha / Wisenet","cat":"CCTV & ALPR","radio":"any","match":["vendor:Hanwha","word:Hanwha"]},{"name":"Verkada","cat":"CCTV & ALPR","radio":"any","match":["vendor:Verkada","word:Verkada"]},{"name":"Avigilon","cat":"CCTV & ALPR","radio":"any","match":["vendor:Avigilon","word:Avigilon"]},{"name":"Uniview","cat":"CCTV & ALPR","radio":"any","match":["vendor:Uniview","word:Uniview"]},{"name":"Genetec","cat":"CCTV & ALPR","radio":"any","match":["vendor:Genetec","word:Genetec"]},{"name":"Rhombus","cat":"CCTV & ALPR","radio":"any","match":["vendor:Rhombus","word:Rhombus"]},{"name":"Motorola Solutions video","cat":"CCTV & ALPR","radio":"any","match":["vendor:Motorola Solutions"]},{"name":"Rekor","cat":"CCTV & ALPR","radio":"any","match":["vendor:Rekor","word:Rekor"]},{"name":"Drone Remote ID","cat":"Drones","radio":"any","match":["service:FFFA","tag:remoteid"]},{"name":"DJI","cat":"Drones","radio":"any","match":["name^DJI","vendor:SZ DJI","word:Mavic"]},{"name":"Tello","cat":"Drones","radio":"wifi","match":["name^TELLO-"]},{"name":"Skydio","cat":"Drones","radio":"any","match":["word:Skydio"]},{"name":"Autel","cat":"Drones","radio":"any","match":["word:Autel","vendor:Autel"]},{"name":"Parrot","cat":"Drones","radio":"any","match":["name^ANAFI","vendor:Parrot"]},{"name":"HOVERAir","cat":"Drones","radio":"any","match":["word:HOVERAir"]},{"name":"Potensic / Holy Stone / Hubsan","cat":"Drones","radio":"wifi","match":["word:Potensic","word:HolyStone","name*Holy Stone","word:Hubsan"]},{"name":"WiFi Pineapple","cat":"Hacking tools","radio":"wifi","match":["name^Pineapple_","vendor:Hak5","addr:00:13:37"]},{"name":"Flipper Zero","cat":"Hacking tools","radio":"ble","match":["word:Flipper","service:3081","service:3082","service:3083","addr:0C:FA:22","addr:80:E1:26","addr:80:E1:27"]},{"name":"Bluetooth serial module (HC-05 type, skimmers use these)","cat":"Hacking tools","radio":"ble","match":["name=HC-03","name=HC-05","name=HC-06"]},{"name":"Pwnagotchi","cat":"Hacking tools","radio":"any","match":["word:pwnagotchi"]},{"name":"ESP32 Marauder / Deauther","cat":"Hacking tools","radio":"any","match":["word:Marauder","word:Deauther","name=pwned"]},{"name":"GhostESP","cat":"Hacking tools","radio":"any","match":["word:GhostESP"]},{"name":"Bruce firmware","cat":"Hacking tools","radio":"ble","match":["name=Bruce"]},{"name":"Axon / TASER (body cam, Taser, Signal)","cat":"Emergency vehicles","radio":"any","match":["vendor:Axon Enterprise","vendor:Taser","word:Axon","addr:00:25:DF"]},{"name":"WatchGuard in-car video","cat":"Emergency vehicles","radio":"any","match":["vendor:WatchGuard","word:WatchGuard"]},{"name":"Getac in-car video","cat":"Emergency vehicles","radio":"any","match":["vendor:Getac","word:Getac"]},{"name":"Motorola body cam / in-car video","cat":"Emergency vehicles","radio":"any","match":["word:Si500","word:V300","name^MSI-VB","word:VideoManager"]},{"name":"Vehicle router (Cradlepoint)","cat":"Emergency vehicles","radio":"wifi","match":["vendor:Cradlepoint","word:Cradlepoint","addr:00:30:44","addr:00:E0:1C"]},{"name":"Cradlepoint S700 vehicle router (likely)","cat":"Emergency vehicles","radio":"wifi","match":["tag:cp-s700"]},{"name":"Vehicle router (Sierra AirLink)","cat":"Emergency vehicles","radio":"wifi","match":["vendor:Sierra Wireless","word:AirLink"]},{"name":"Rugged laptop / tablet","cat":"Emergency vehicles","radio":"any","match":["word:Toughbook","name*Getac","word:Durabook"]},{"name":"Emergency lighting / siren control","cat":"Emergency vehicles","radio":"ble","match":["word:Whelen","name*Federal Signal","word:SoundOff","word:Code3"]},{"name":"GM car hotspot","cat":"Vehicles","radio":"wifi","match":["name^myChevrolet","name^myGMC","name^myBuick","name^myCadillac"]},{"name":"Tesla","cat":"Vehicles","radio":"any","match":["word:Tesla"]},{"name":"Rivian","cat":"Vehicles","radio":"any","match":["word:Rivian"]},{"name":"Ford","cat":"Vehicles","radio":"any","match":["word:Ford"]},{"name":"Lincoln","cat":"Vehicles","radio":"any","match":["word:Lincoln"]},{"name":"Toyota","cat":"Vehicles","radio":"any","match":["word:Toyota"]},{"name":"Lexus","cat":"Vehicles","radio":"any","match":["word:Lexus"]},{"name":"Honda","cat":"Vehicles","radio":"any","match":["word:Honda"]},{"name":"Acura","cat":"Vehicles","radio":"any","match":["word:Acura"]},{"name":"Hyundai","cat":"Vehicles","radio":"any","match":["word:Hyundai"]},{"name":"Kia","cat":"Vehicles","radio":"any","match":["word:Kia"]},{"name":"Nissan","cat":"Vehicles","radio":"any","match":["word:Nissan"]},{"name":"Infiniti","cat":"Vehicles","radio":"any","match":["word:Infiniti"]},{"name":"Subaru","cat":"Vehicles","radio":"any","match":["word:Subaru"]},{"name":"Mazda","cat":"Vehicles","radio":"any","match":["word:Mazda"]},{"name":"BMW","cat":"Vehicles","radio":"any","match":["word:BMW"]},{"name":"Audi","cat":"Vehicles","radio":"any","match":["word:Audi"]},{"name":"Volkswagen","cat":"Vehicles","radio":"any","match":["word:Volkswagen"]},{"name":"Porsche","cat":"Vehicles","radio":"any","match":["word:Porsche"]},{"name":"Mercedes","cat":"Vehicles","radio":"any","match":["word:Mercedes"]},{"name":"Volvo","cat":"Vehicles","radio":"any","match":["word:Volvo"]},{"name":"Jeep","cat":"Vehicles","radio":"any","match":["word:Jeep"]},{"name":"Chrysler","cat":"Vehicles","radio":"any","match":["word:Chrysler"]},{"name":"Dodge","cat":"Vehicles","radio":"any","match":["word:Dodge"]},{"name":"Polestar","cat":"Vehicles","radio":"any","match":["word:Polestar"]},{"name":"Lucid","cat":"Vehicles","radio":"any","match":["word:Lucid"]},{"name":"Genesis","cat":"Vehicles","radio":"any","match":["word:Genesis"]},{"name":"Mitsubishi","cat":"Vehicles","radio":"any","match":["word:Mitsubishi"]},{"name":"Uconnect (Stellantis)","cat":"Vehicles","radio":"any","match":["word:Uconnect"]},{"name":"Tire pressure sensor","cat":"Vehicles","radio":"ble","match":["tag:tpms"]},{"name":"Mercedes MBUX","cat":"Vehicles","radio":"any","match":["word:MBUX"]},{"name":"Wireless CarPlay / Android Auto","cat":"Vehicles","radio":"any","match":["word:CarPlay","name*Android Auto"]},{"name":"Samsara","cat":"Fleet","radio":"any","match":["word:Samsara","vendor:Samsara"]},{"name":"Motive (KeepTruckin)","cat":"Fleet","radio":"any","match":["word:Motive","word:KeepTruckin"]},{"name":"Geotab","cat":"Fleet","radio":"any","match":["word:Geotab","vendor:Geotab"]},{"name":"PeopleNet / Trimble","cat":"Fleet","radio":"any","match":["word:PeopleNet","vendor:Trimble"]},{"name":"Verizon Connect","cat":"Fleet","radio":"any","match":["name*Verizon Connect","word:Networkfleet"]},{"name":"Omnitracs","cat":"Fleet","radio":"any","match":["word:Omnitracs","vendor:Omnitracs"]},{"name":"CalAmp","cat":"Fleet","radio":"any","match":["word:CalAmp","vendor:CalAmp"]},{"name":"Teltonika tracker","cat":"Fleet","radio":"any","match":["vendor:Teltonika","name^FMB","name^FMC"]},{"name":"Fleet dashcam","cat":"Fleet","radio":"any","match":["word:Lytx","word:DriveCam","word:Netradyne","word:Nauto"]},{"name":"Trailer / asset tracker","cat":"Fleet","radio":"ble","match":["word:SkyBitz","word:ORBCOMM","word:Spireon"]},{"name":"Smart utility meter","cat":"Infrastructure","radio":"any","match":["vendor:Itron","vendor:Landis","vendor:Sensus","vendor:Aclara","vendor:Silver Spring","word:Itron"]},{"name":"EV charger","cat":"Infrastructure","radio":"any","match":["word:ChargePoint","vendor:ChargePoint","word:Wallbox","word:JuiceBox","name^TeslaWallConnector","word:Electrify","word:EVgo"]},{"name":"Solar / battery gateway","cat":"Infrastructure","radio":"wifi","match":["name^TEG-","word:Enphase","vendor:Enphase","word:SolarEdge","vendor:SolarEdge"]},{"name":"Traffic signal equipment","cat":"Infrastructure","radio":"any","match":["vendor:Econolite","word:Econolite","vendor:Iteris","word:Iteris","vendor:Q-Free"]},{"name":"Traffic / travel-time sensor","cat":"Infrastructure","radio":"any","match":["word:BlueTOAD","word:BlipTrack","word:Acyclica"]},{"name":"Industrial cellular gateway","cat":"Infrastructure","radio":"wifi","match":["vendor:Digi International","vendor:Moxa","word:Moxa","vendor:InHand"]},{"name":"Transit / bus Wi-Fi","cat":"Infrastructure","radio":"wifi","match":["word:BusWiFi","name*Transit WiFi","name^Amtrak"]},{"name":"OBD adapter","cat":"Vehicles","radio":"ble","match":["word:OBDII","word:OBD2","name*Vgate","word:OBDLink","name=V-LINK"]},{"name":"TPMS / tire sensor","cat":"Vehicles","radio":"ble","match":["word:TPMS"]},{"name":"Ray-Ban | Meta glasses","cat":"Smart glasses","radio":"ble","match":["name*Ray-Ban","name^RB Meta","service:FD5F"]},{"name":"Snap Spectacles","cat":"Smart glasses","radio":"ble","match":["word:Spectacles"]},{"name":"Vuzix","cat":"Smart glasses","radio":"any","match":["word:Vuzix"]},{"name":"AirPods / Beats","cat":"Audio","radio":"ble","match":["company:004C:07","word:AirPods","word:Beats","tag:findmy-airpods"]},{"name":"Bose","cat":"Audio","radio":"ble","match":["company:009E","word:Bose"]},{"name":"Sony audio","cat":"Audio","radio":"ble","match":["name^WH-1000","name^WF-1000","name^LE_WH","name^LE_WF","name^WH-CH","name^WF-C"]},{"name":"JBL","cat":"Audio","radio":"ble","match":["word:JBL"]},{"name":"Sonos","cat":"Audio","radio":"ble","match":["word:Sonos"]},{"name":"Shokz","cat":"Audio","radio":"ble","match":["word:Shokz"]},{"name":"Jabra","cat":"Audio","radio":"ble","match":["word:Jabra"]},{"name":"Soundcore","cat":"Audio","radio":"ble","match":["word:Soundcore"]},{"name":"Skullcandy","cat":"Audio","radio":"ble","match":["word:Skullcandy"]},{"name":"Marshall","cat":"Audio","radio":"ble","match":["word:Marshall"]},{"name":"Bang & Olufsen","cat":"Audio","radio":"ble","match":["name*Bang & Olufsen"]},{"name":"Sennheiser","cat":"Audio","radio":"ble","match":["word:Sennheiser"]},{"name":"Nothing Ear","cat":"Audio","radio":"ble","match":["name*Nothing Ear"]},{"name":"Galaxy / Pixel Buds","cat":"Audio","radio":"ble","match":["name*Galaxy Buds","name*Pixel Buds"]},{"name":"Ultimate Ears","cat":"Audio","radio":"ble","match":["name^UE BOOM","name^UE WONDERBOOM","name^MEGABOOM"]},{"name":"Ring","cat":"Cameras","radio":"wifi","match":["name^Ring-","name^Ring Setup"]},{"name":"Wyze","cat":"Cameras","radio":"any","match":["word:Wyze","vendor:Wyze"]},{"name":"Arlo","cat":"Cameras","radio":"any","match":["word:Arlo","vendor:Arlo"]},{"name":"eufy","cat":"Cameras","radio":"any","match":["word:eufy","vendor:eufy"]},{"name":"Blink","cat":"Cameras","radio":"any","match":["word:Blink","vendor:Blink"]},{"name":"Reolink","cat":"Cameras","radio":"any","match":["word:Reolink","vendor:Reolink"]},{"name":"GoPro","cat":"Cameras","radio":"any","match":["word:GoPro","vendor:GoPro"]},{"name":"Insta360","cat":"Cameras","radio":"any","match":["word:Insta360","vendor:Insta360"]},{"name":"Lorex","cat":"Cameras","radio":"any","match":["word:Lorex","vendor:Lorex"]},{"name":"Swann","cat":"Cameras","radio":"any","match":["word:Swann","vendor:Swann"]},{"name":"Zmodo","cat":"Cameras","radio":"any","match":["word:Zmodo","vendor:Zmodo"]},{"name":"DJI Osmo","cat":"Cameras","radio":"any","match":["word:Osmo"]},{"name":"Tapo camera","cat":"Cameras","radio":"any","match":["name^Tapo_Cam","name^Tapo_C"]},{"name":"ecobee","cat":"Thermostats","radio":"any","match":["word:ecobee","vendor:ecobee"]},{"name":"Nest","cat":"Thermostats","radio":"any","match":["vendor:Nest Labs","name*Nest Thermostat"]},{"name":"Sensi","cat":"Thermostats","radio":"any","match":["word:Sensi"]},{"name":"Honeywell Home","cat":"Thermostats","radio":"any","match":["name*Honeywell","name^Lyric"]},{"name":"August","cat":"Smart locks","radio":"ble","match":["word:August"]},{"name":"Yale","cat":"Smart locks","radio":"ble","match":["word:Yale"]},{"name":"Schlage","cat":"Smart locks","radio":"ble","match":["word:Schlage"]},{"name":"Nuki","cat":"Smart locks","radio":"ble","match":["word:Nuki"]},{"name":"Lockly","cat":"Smart locks","radio":"ble","match":["word:Lockly"]},{"name":"Kwikset","cat":"Smart locks","radio":"ble","match":["word:Kwikset"]},{"name":"igloohome","cat":"Smart locks","radio":"ble","match":["word:igloohome"]},{"name":"Tedee","cat":"Smart locks","radio":"ble","match":["word:Tedee"]},{"name":"Ultraloq","cat":"Smart locks","radio":"ble","match":["word:Ultraloq"]},{"name":"SALTO","cat":"Smart locks","radio":"ble","match":["word:SALTO"]},{"name":"Level Lock","cat":"Smart locks","radio":"ble","match":["name*Level Lock"]},{"name":"Kevo","cat":"Smart locks","radio":"ble","match":["word:Kevo"]},{"name":"Master Lock","cat":"Smart locks","radio":"ble","match":["name*Master Lock","name*MasterLock"]},{"name":"Dexcom CGM","cat":"Health","radio":"ble","match":["word:Dexcom","name^DXCM"]},{"name":"Omron","cat":"Health","radio":"ble","match":["word:Omron"]},{"name":"Withings","cat":"Health","radio":"ble","match":["word:Withings"]},{"name":"Phonak","cat":"Health","radio":"ble","match":["word:Phonak"]},{"name":"Oticon","cat":"Health","radio":"ble","match":["word:Oticon"]},{"name":"Starkey","cat":"Health","radio":"ble","match":["word:Starkey"]},{"name":"ReSound","cat":"Health","radio":"ble","match":["word:ReSound"]},{"name":"Widex","cat":"Health","radio":"ble","match":["word:Widex"]},{"name":"Signia","cat":"Health","radio":"ble","match":["word:Signia"]},{"name":"Jabra Enhance","cat":"Health","radio":"ble","match":["name*Jabra Enhance"]},{"name":"Smart scale","cat":"Health","radio":"ble","match":["name*Scale","name*eufy T9"]},{"name":"Govee","cat":"Smart home","radio":"ble","match":["word:Govee","name^ihoment_","name^GVH"]},{"name":"SwitchBot","cat":"Smart home","radio":"any","match":["word:SwitchBot"]},{"name":"Shelly","cat":"Smart home","radio":"any","match":["word:Shelly"]},{"name":"Roku","cat":"Smart home","radio":"any","match":["word:Roku"]},{"name":"Chromecast","cat":"Smart home","radio":"any","match":["word:Chromecast"]},{"name":"Ruuvi","cat":"Smart home","radio":"any","match":["word:Ruuvi"]},{"name":"Aranet","cat":"Smart home","radio":"any","match":["word:Aranet"]},{"name":"Airthings","cat":"Smart home","radio":"any","match":["word:Airthings"]},{"name":"SensorPush","cat":"Smart home","radio":"any","match":["word:SensorPush"]},{"name":"Inkbird","cat":"Smart home","radio":"any","match":["word:Inkbird"]},{"name":"Hue","cat":"Smart home","radio":"any","match":["word:Hue"]},{"name":"LIFX","cat":"Smart home","radio":"any","match":["word:LIFX"]},{"name":"Wemo","cat":"Smart home","radio":"any","match":["word:Wemo"]},{"name":"Kasa","cat":"Smart home","radio":"any","match":["word:Kasa"]},{"name":"myQ","cat":"Smart home","radio":"any","match":["word:myQ"]},{"name":"Tuya","cat":"Smart home","radio":"any","match":["word:Tuya"]},{"name":"Sonoff","cat":"Smart home","radio":"any","match":["word:Sonoff"]},{"name":"Wyze Lock","cat":"Smart home","radio":"any","match":["name*Wyze Lock"]},{"name":"Samsung TV","cat":"Smart home","radio":"any","match":["name^[TV]"]},{"name":"LG webOS TV","cat":"Smart home","radio":"any","match":["name*webOS","name^[LG]"]},{"name":"Fire TV / Echo","cat":"Smart home","radio":"any","match":["name*Fire TV","word:Echo","vendor:Amazon Technologies"]},{"name":"Printer / Wi-Fi Direct","cat":"Smart home","radio":"wifi","match":["name^DIRECT-","name^HP-Print","word:EPSON","word:Canon","word:Brother"]},{"name":"Smart plug / bulb setup","cat":"Smart home","radio":"wifi","match":["name^SmartLife-","name^ESP_","name^Smart Plug","name^SmartBulb"]},{"name":"Matter / HomeKit setup","cat":"Smart home","radio":"ble","match":["service:FFF6","service:FE8F"]},{"name":"BTHome sensor","cat":"Smart home","radio":"ble","match":["service:FCD2"]},{"name":"Xiaomi Mi Home sensor","cat":"Smart home","radio":"ble","match":["service:FE95"]},{"name":"Thermometer (custom firmware)","cat":"Smart home","radio":"ble","match":["service:181A","name^ATC_","name^LYWSD03"]},{"name":"SwitchBot sensor","cat":"Smart home","radio":"ble","match":["service:FD3D","company:0969"]},{"name":"Ruuvi tag","cat":"Smart home","radio":"ble","match":["company:0499"]},{"name":"Govee thermometer","cat":"Smart home","radio":"ble","match":["company:EC88"]},{"name":"Ubiquiti","cat":"Networks","radio":"wifi","match":["vendor:Ubiquiti"]},{"name":"Cisco","cat":"Networks","radio":"wifi","match":["vendor:Cisco"]},{"name":"Meraki","cat":"Networks","radio":"wifi","match":["vendor:Meraki"]},{"name":"Aruba","cat":"Networks","radio":"wifi","match":["vendor:Aruba"]},{"name":"Ruckus","cat":"Networks","radio":"wifi","match":["vendor:Ruckus"]},{"name":"NETGEAR","cat":"Networks","radio":"wifi","match":["vendor:NETGEAR"]},{"name":"TP-Link","cat":"Networks","radio":"wifi","match":["vendor:TP-LINK"]},{"name":"ASUS","cat":"Networks","radio":"wifi","match":["vendor:ASUSTek"]},{"name":"Linksys","cat":"Networks","radio":"wifi","match":["vendor:Linksys"]},{"name":"Belkin","cat":"Networks","radio":"wifi","match":["vendor:Belkin"]},{"name":"eero","cat":"Networks","radio":"wifi","match":["vendor:eero"]},{"name":"Huawei","cat":"Networks","radio":"wifi","match":["vendor:Huawei"]},{"name":"Plume","cat":"Networks","radio":"wifi","match":["vendor:Plume"]},{"name":"D-Link","cat":"Networks","radio":"wifi","match":["vendor:D-Link"]},{"name":"ARRIS","cat":"Networks","radio":"wifi","match":["vendor:ARRIS"]},{"name":"Sagemcom","cat":"Networks","radio":"wifi","match":["vendor:Sagemcom"]},{"name":"Technicolor","cat":"Networks","radio":"wifi","match":["vendor:Technicolor"]},{"name":"Vantiva","cat":"Networks","radio":"wifi","match":["vendor:Vantiva"]},{"name":"Zyxel","cat":"Networks","radio":"wifi","match":["vendor:Zyxel"]},{"name":"MikroTik","cat":"Networks","radio":"wifi","match":["vendor:Routerboard"]},{"name":"Peplink","cat":"Networks","radio":"wifi","match":["vendor:Peplink"]},{"name":"GL.iNet","cat":"Networks","radio":"wifi","match":["vendor:GL Technologies"]},{"name":"Fortinet","cat":"Networks","radio":"wifi","match":["vendor:Fortinet"]},{"name":"Juniper","cat":"Networks","radio":"wifi","match":["vendor:Juniper"]},{"name":"Extreme Networks","cat":"Networks","radio":"wifi","match":["vendor:Extreme Networks"]},{"name":"EnGenius","cat":"Networks","radio":"wifi","match":["vendor:EnGenius"]},{"name":"Calix","cat":"Networks","radio":"wifi","match":["vendor:Calix"]},{"name":"Actiontec","cat":"Networks","radio":"wifi","match":["vendor:Actiontec"]},{"name":"Hitron","cat":"Networks","radio":"wifi","match":["vendor:Hitron"]},{"name":"Askey","cat":"Networks","radio":"wifi","match":["vendor:Askey"]},{"name":"Arcadyan","cat":"Networks","radio":"wifi","match":["vendor:Arcadyan"]},{"name":"Sercomm","cat":"Networks","radio":"wifi","match":["vendor:Sercomm"]},{"name":"Tenda","cat":"Networks","radio":"wifi","match":["vendor:Tenda"]},{"name":"Cudy","cat":"Networks","radio":"wifi","match":["vendor:Cudy"]},{"name":"Buffalo","cat":"Networks","radio":"wifi","match":["vendor:Buffalo"]},{"name":"Synology","cat":"Networks","radio":"wifi","match":["vendor:Synology"]},{"name":"Starlink (SpaceX)","cat":"Networks","radio":"wifi","match":["vendor:Space Exploration"]},{"name":"FRITZ!Box","cat":"Networks","radio":"wifi","match":["vendor:AVM GmbH"]},{"name":"Edgecore","cat":"Networks","radio":"wifi","match":["vendor:Edgecore"]},{"name":"Ruijie","cat":"Networks","radio":"wifi","match":["vendor:Ruijie"]},{"name":"Cambium","cat":"Networks","radio":"wifi","match":["vendor:Cambium"]},{"name":"Grandstream","cat":"Networks","radio":"wifi","match":["vendor:Grandstream"]},{"name":"Starlink","cat":"Networks","radio":"wifi","match":["word:STARLINK"]},{"name":"Xfinity","cat":"Networks","radio":"wifi","match":["word:xfinitywifi","word:XFINITY"]},{"name":"Spectrum","cat":"Networks","radio":"wifi","match":["word:SpectrumWiFi","name^Spectrum"]},{"name":"AT&T","cat":"Networks","radio":"wifi","match":["name^ATT","word:AT&T"]},{"name":"Verizon","cat":"Networks","radio":"wifi","match":["word:Verizon","name^Fios-"]},{"name":"T-Mobile","cat":"Networks","radio":"wifi","match":["word:TMOBILE","name*T-Mobile"]},{"name":"Cox","cat":"Networks","radio":"wifi","match":["word:CoxWiFi"]},{"name":"CenturyLink","cat":"Networks","radio":"wifi","match":["word:CenturyLink"]},{"name":"Router default name","cat":"Networks","radio":"wifi","match":["name^NETGEAR","name^TP-Link_","name^ASUS","name^Linksys","name^Tenda_","name^MySpectrumWiFi"]},{"name":"Meshtastic","cat":"Mesh & LoRa","radio":"ble","match":["service:6ba1b218-15a8-461f-9fa8-5dcae273eafd","name^Meshtastic"]},{"name":"MeshCore","cat":"Mesh & LoRa","radio":"ble","match":["name^MeshCore"]},{"name":"goTenna","cat":"Mesh & LoRa","radio":"ble","match":["word:goTenna"]},{"name":"RAK / SenseCAP LoRa","cat":"Mesh & LoRa","radio":"ble","match":["name^RAK","word:SenseCAP","word:WisGate"]},{"name":"Helium","cat":"Mesh & LoRa","radio":"any","match":["word:Helium"]},{"name":"BTECH / Vero radio","cat":"Ham & radio gear","radio":"ble","match":["name=UV-PRO","name=UV-50PRO","name=GA-5WB","name=VR-N75","name=VR-N76","name=VR-N7500","name=VR-N7600","name=DB50-B"]},{"name":"Icom radio","cat":"Ham & radio gear","radio":"ble","match":["name^ICOM BT"]},{"name":"Yaesu wireless mic","cat":"Ham & radio gear","radio":"ble","match":["name=SSM-BT10","name=SSM-BT20"]},{"name":"Kenwood wireless mic","cat":"Ham & radio gear","radio":"ble","match":["name^KHS-55BT","name^KHS-56BT"]},{"name":"VGC wireless mic","cat":"Ham & radio gear","radio":"ble","match":["name=BHM-88"]},{"name":"Bluetooth PTT","cat":"Ham & radio gear","radio":"ble","match":["name=PTT-Z","name=PTT-AZ","name=PTT-Z01"]},{"name":"Mobilinkd TNC","cat":"Ham & radio gear","radio":"ble","match":["word:Mobilinkd"]},{"name":"BLE KISS TNC","cat":"Ham & radio gear","radio":"ble","match":["service:00000001-ba2a-46c9-ae49-01b0961f68bb","name*KISS TNC","word:TNC"]},{"name":"LoRa APRS tracker / iGate","cat":"Ham & radio gear","radio":"any","match":["name^LoRaTracker","name^LoRa APRS","name^LoRa_APRS","word:CA2RXU","name^iGate"]},{"name":"Laser rangefinder","cat":"Tactical gear","radio":"ble","match":["name^LRF X","name^Steiner LRF","name^LRF1535","name^Steiner LRF1535"]},{"name":"Phone hotspot","cat":"Phones & computers","radio":"wifi","match":["word:iPhone","word:Galaxy","word:Pixel","name^AndroidAP","name^AndroidShare","word:moto","word:OnePlus","word:Redmi"]},{"name":"Apple device (iPhone, iPad, Mac, Watch)","cat":"Phones & computers","radio":"ble","match":["company:004C:10","company:004C:0C","company:004C:0F","tag:findmy-apple"]},{"name":"AirPlay speaker / Apple TV","cat":"Smart home","radio":"ble","match":["company:004C:09"]},{"name":"Fast Pair device","cat":"Phones & computers","radio":"ble","match":["service:FE2C"]},{"name":"Exposure Notification","cat":"Phones & computers","radio":"ble","match":["service:FD6F"]},{"name":"Windows PC / Microsoft","cat":"Phones & computers","radio":"ble","match":["company:0006"]},{"name":"Apple device","cat":"Phones & computers","radio":"ble","match":["company:004C"],"fallback":true},{"name":"Samsung device","cat":"Phones & computers","radio":"ble","match":["company:0075"],"fallback":true},{"name":"Google device","cat":"Phones & computers","radio":"ble","match":["company:00E0"],"fallback":true},{"name":"Phone / laptop vendor","cat":"Phones & computers","radio":"wifi","match":["vendor:Apple","vendor:Samsung","vendor:Google","vendor:Motorola Mobility","vendor:Xiaomi","vendor:OnePlus"],"fallback":true},{"name":"EcoFlow","cat":"Power & solar","radio":"any","match":["word:EcoFlow","name^EcoFlow"]},{"name":"Jackery","cat":"Power & solar","radio":"any","match":["word:Jackery"]},{"name":"Bluetti","cat":"Power & solar","radio":"any","match":["word:Bluetti","word:BLUETTI"]},{"name":"Anker SOLIX","cat":"Power & solar","radio":"any","match":["word:SOLIX","name*Anker Power"]},{"name":"Victron","cat":"Power & solar","radio":"any","match":["vendor:Victron","word:Victron","word:SmartSolar","word:SmartShunt","name^BMV-","word:BlueSolar"]},{"name":"Renogy","cat":"Power & solar","radio":"ble","match":["word:Renogy","name^BT-TH-","name^RNGRBP"]},{"name":"Goal Zero","cat":"Power & solar","radio":"any","match":["name*Goal Zero","word:Yeti"]},{"name":"Lithium battery BMS","cat":"Power & solar","radio":"ble","match":["word:LiTime","word:Redodo","name*Battle Born","name*Dakota Lithium","name^JK-","word:xiaoxiang","name^SOK-"]},{"name":"Segway-Ninebot","cat":"Mobility","radio":"ble","match":["word:Ninebot","word:Segway","name^NBScooter"]},{"name":"Xiaomi scooter","cat":"Mobility","radio":"ble","match":["name^MIScooter"]},{"name":"Lime / Bird rental","cat":"Mobility","radio":"ble","match":["word:Lime","word:Bird"]},{"name":"Specialized Turbo","cat":"Mobility","radio":"ble","match":["name*Specialized","word:TURBO"]},{"name":"E-bike brand","cat":"Mobility","radio":"ble","match":["word:VanMoof","word:Super73","word:RadPower","name*Rad Power","word:Aventon","word:Trek","word:Cannondale","word:Gazelle"]},{"name":"E-bike drive system","cat":"Mobility","radio":"ble","match":["word:Bosch eBike","name*eBike","word:SHIMANO","word:Di2","word:Bafang"]},{"name":"Onewheel / e-board","cat":"Mobility","radio":"ble","match":["word:Onewheel","word:Boosted","word:Evolve"]},{"name":"Scooter brand","cat":"Mobility","radio":"ble","match":["word:Gotrax","name*Hover-1","word:Unagi","word:Apollo","word:Kaabo"]},{"name":"Pet tracker / collar","cat":"Pets & kids","radio":"ble","match":["word:Tractive","name*Halo Collar","word:Whistle","word:SpotOn","word:Wagz","word:PetSafe"]},{"name":"Pet camera","cat":"Pets & kids","radio":"any","match":["word:Furbo","word:Petcube"]},{"name":"Baby monitor","cat":"Pets & kids","radio":"any","match":["word:Owlet","word:Nanit","word:Miku","word:Snoo","word:CuboAi","name*Cubo Ai"]},{"name":"Kids' watch / tracker","cat":"Pets & kids","radio":"any","match":["word:Jiobit","word:AngelSense","word:GizmoWatch","word:TickTalk","word:Xplora"]},{"name":"Xbox controller","cat":"Gaming & VR","radio":"ble","match":["name*Xbox Wireless Controller","name^Xbox"]},{"name":"PlayStation controller","cat":"Gaming & VR","radio":"ble","match":["word:DualSense","word:DUALSHOCK","name=Wireless Controller"]},{"name":"Nintendo controller","cat":"Gaming & VR","radio":"ble","match":["word:Joy-Con","name=Pro Controller","word:Nintendo"]},{"name":"VR headset","cat":"Gaming & VR","radio":"any","match":["name*Meta Quest","word:Quest","word:Oculus","word:PICO"]},{"name":"Game controller","cat":"Gaming & VR","radio":"ble","match":["word:8BitDo","name*Steam Controller","word:Backbone","word:GameSir"]},{"name":"Handheld PC","cat":"Gaming & VR","radio":"any","match":["name*Steam Deck","name*ROG Ally","name*Legion Go"]},{"name":"DIY serial board","cat":"Other","radio":"ble","match":["service:6e400001-b5a3-f393-e0a9-e50e24dcca9e"]},{"name":"ESP32 / ESP8266 board","cat":"Other","radio":"any","match":["vendor:Espressif"],"fallback":true},{"name":"Raspberry Pi","cat":"Other","radio":"any","match":["vendor:Raspberry Pi"]},{"name":"Smart soldering iron","cat":"Other","radio":"ble","match":["word:Pinecil"]}]}
+SREOF
 chmod +x "$DIR/gobag.py"
 
 cat > "$DIR/tmux.conf" <<'TMUXEOF'
@@ -28017,7 +29434,7 @@ By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and op
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
 aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
-satellite passes and weather-satellite recording, NOAA weather alerts, a logbook with Field Day support,
+satellite passes and weather-satellite recording, NOAA weather alerts, a scanner for the Wi-Fi and Bluetooth devices around you (Sentry Scanner), a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
 
