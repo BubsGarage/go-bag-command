@@ -64,6 +64,12 @@ There is a Mac edition for macOS 13 or newer, on Intel and Apple Silicon. Downlo
 `shasum -a 256 -c gobag-mac-setup.sh.sha256` and `bash gobag-mac-setup.sh`. It is new and not yet proven with real radios.
 [What works, what is different and how to build it](mac/README-MAC.md).
 
+## Windows (beta)
+
+There is a Windows edition for 64-bit Windows 10 (version 2004 or newer) and Windows 11. Download and open
+`GoBagCommand-Setup-<version>.exe`. It has been tested on Windows 10, but not yet with real radios.
+[What works, what is different and how to build it](win/README-WINDOWS.md).
+
 ## First run
 
 The Setup Wizard asks for your call sign, license class, home location, NOAA weather channel, and a username and password for the lock

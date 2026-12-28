@@ -1,0 +1,53 @@
+{
+    "$schema": "https://aka.ms/terminal-profiles-schema",
+    "defaultProfile": "{6b0a7c9e-5d0f-4c53-9d2a-60ba6c0a7a01}",
+    "launchMode": "maximized",
+    "confirmCloseAllTabs": false,
+    "copyOnSelect": false,
+    "disableAnimations": true,
+    "multiLinePasteWarning": false,
+    "tabWidthMode": "titleLength",
+    "theme": "dark",
+    "disabledProfileSources": ["Windows.Terminal.Wsl", "Windows.Terminal.Azure", "Windows.Terminal.PowershellCore", "Windows.Terminal.VisualStudio", "Windows.Terminal.SSH"],
+    "actions": [
+        { "command": { "action": "nextTab", "tabSwitcherMode": "disabled" }, "keys": "shift+right" },
+        { "command": { "action": "prevTab", "tabSwitcherMode": "disabled" }, "keys": "shift+left" },
+        { "command": { "action": "switchToTab", "index": 0 }, "keys": "alt+1" },
+        { "command": { "action": "switchToTab", "index": 1 }, "keys": "alt+2" },
+        { "command": { "action": "switchToTab", "index": 2 }, "keys": "alt+3" },
+        { "command": { "action": "switchToTab", "index": 3 }, "keys": "alt+4" },
+        { "command": { "action": "switchToTab", "index": 4 }, "keys": "alt+5" },
+        { "command": { "action": "switchToTab", "index": 5 }, "keys": "alt+6" },
+        { "command": { "action": "switchToTab", "index": 6 }, "keys": "alt+7" },
+        { "command": { "action": "switchToTab", "index": 7 }, "keys": "alt+8" },
+        { "command": { "action": "switchToTab", "index": 8 }, "keys": "alt+9" }
+    ],
+    "profiles": {
+        "defaults": {
+            "bellStyle": "audible",
+            "colorScheme": "Go Bag",
+            "font": { "face": "Cascadia Mono", "size": 12 },
+            "historySize": 3000,
+            "padding": "0",
+            "scrollbarState": "hidden"
+        },
+        "list": [
+            {
+                "guid": "{6b0a7c9e-5d0f-4c53-9d2a-60ba6c0a7a01}",
+                "name": "Go Bag Command",
+                "commandline": "powershell.exe -NoLogo",
+                "startingDirectory": "%USERPROFILE%",
+                "closeOnExit": "always",
+                "hidden": false
+            }
+        ]
+    },
+    "schemes": [
+        {
+            "name": "Go Bag",
+            "background": "#000000", "foreground": "#CCCCCC", "cursorColor": "#FFFFFF", "selectionBackground": "#FFFFFF",
+            "black": "#000000", "red": "#CC0000", "green": "#00AA00", "yellow": "#AA7700", "blue": "#3465E4", "purple": "#AA00AA", "cyan": "#00AAAA", "white": "#CCCCCC",
+            "brightBlack": "#767676", "brightRed": "#FF5555", "brightGreen": "#55FF55", "brightYellow": "#FFFF55", "brightBlue": "#6C9CFF", "brightPurple": "#FF55FF", "brightCyan": "#55FFFF", "brightWhite": "#FFFFFF"
+        }
+    ]
+}

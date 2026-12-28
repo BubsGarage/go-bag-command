@@ -12,6 +12,7 @@ Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The insta
 
 - **Fixed: FT4 reception.** WSJT-X's decoder puts a `+` in front of every FT4 message, and Go Bag Command kept it as part of the message, so FT4 CQs and replies to you were not recognized. FT8 was not affected.
 - **New: a Mac edition (beta)** for macOS 13 or newer. See [mac/README-MAC.md](mac/README-MAC.md).
+- **New: a Windows edition (beta)** for 64-bit Windows 10 (version 2004 or newer) and Windows 11. Download and open `GoBagCommand-Setup-5.77.2.exe`. Windows may say "Windows protected your PC" because it isn't signed: choose **More info > Run anyway**. Tested on Windows 10, but not yet with real radios, Bluetooth or an SDR. See [win/README-WINDOWS.md](win/README-WINDOWS.md).
 
 ## New in 5.77.1
 
