@@ -34,7 +34,7 @@ Pick one from SYSTEM > Change Colors (Y then 1): classic green, blue, purple, gr
 
 | You have | You get |
 |---|---|
-| Any Debian/Ubuntu-based Linux laptop (Ubuntu, Linux Mint, Linux Lite, Pop!_OS...) | Logbook, Can I Transmit Here?, repeater lists, trip planner, power calculators, digital modes info, Q codes, Field Day info, backups |
+| A Linux laptop (Ubuntu, Linux Mint, Linux Lite, Pop!_OS...), a Raspberry Pi 4/5, a Mac or a Windows PC | Logbook, Can I Transmit Here?, repeater lists, trip planner, power calculators, digital modes info, Q codes, Field Day info, backups |
 | An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
 | A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
 | A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
@@ -45,7 +45,20 @@ Many features need the SDR and the GPS receiver. The rest of the program works w
 
 ## Install
 
-1. Download `gobag-public-setup.sh` and `gobag-public-setup.sh.sha256` from the project's Releases page.
+Go Bag Command runs on Linux, the Raspberry Pi, Mac and Windows. Download the file for your computer from the
+[latest release](https://github.com/BubsGarage/go-bag-command/releases/latest) (under **Assets**), then follow the steps for it below.
+
+| Your computer | Download | Steps |
+|---|---|---|
+| Linux (Ubuntu, Linux Mint, Linux Lite, Pop!_OS or another Debian/Ubuntu-based system) or a Raspberry Pi 4/5 | `gobag-public-setup.sh` and `gobag-public-setup.sh.sha256` | [Linux](#linux) |
+| Mac with macOS 13 or newer (Intel or Apple Silicon) | `gobag-mac-setup.sh` and `gobag-mac-setup.sh.sha256` | [Mac](#mac) |
+| PC with 64-bit Windows 10 (version 2004 or newer) or Windows 11 | `GoBagCommand-Setup-<version>.exe` | [Windows](#windows) |
+
+The other files in a release are checksums, the PowerShell script inside the Windows .exe (`gobag-windows-setup.ps1`) and the source code. You don't need them to install.
+
+### Linux
+
+1. Download `gobag-public-setup.sh` and `gobag-public-setup.sh.sha256` from the [latest release](https://github.com/BubsGarage/go-bag-command/releases/latest).
 2. Check the download:  `sha256sum -c gobag-public-setup.sh.sha256`
 3. See what it would do (changes nothing):  `bash gobag-public-setup.sh --dry-run`
 4. Install:  `bash gobag-public-setup.sh`
@@ -58,16 +71,28 @@ Options: `--minimal` (core only), `--yes` (no questions), `boot` (also start at 
 It installs: Python, tmux, Kitty, rtl-sdr, multimon-ng, gpsd, Direwolf, Fldigi, WSJT-X, Kiwix tools, CHIRP, Pat, the CW engine, and US map data (Natural Earth, about 30 MB)
 and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
 
-## Mac (beta)
+### Mac
 
-There is a Mac edition for macOS 13 or newer, on Intel and Apple Silicon. Download `gobag-mac-setup.sh` and `gobag-mac-setup.sh.sha256`, then:
-`shasum -a 256 -c gobag-mac-setup.sh.sha256` and `bash gobag-mac-setup.sh`. It is new and not yet proven with real radios.
+1. Download `gobag-mac-setup.sh` and `gobag-mac-setup.sh.sha256` from the [latest release](https://github.com/BubsGarage/go-bag-command/releases/latest) into your Downloads folder.
+2. Open Terminal (Applications > Utilities) and go there:  `cd ~/Downloads`
+3. Check the download:  `shasum -a 256 -c gobag-mac-setup.sh.sha256`  (it should say OK)
+4. See what it would do (changes nothing):  `bash gobag-mac-setup.sh --dry-run`
+5. Install:  `bash gobag-mac-setup.sh`
+
+It uses MacPorts and asks for your password to install MacPorts, WSJT-X and Pat. Allow about 6 GB and 30 minutes or more the first time.
+Then open **Go Bag Command** from the Desktop or the Applications folder in your home folder. When macOS asks whether **kitty** may use the
+microphone and Bluetooth, say yes: the "microphone" is your radio's receive audio.
 [What works, what is different and how to build it](mac/README-MAC.md).
 
-## Windows (beta)
+### Windows
 
-There is a Windows edition for 64-bit Windows 10 (version 2004 or newer) and Windows 11. Download and open
-`GoBagCommand-Setup-<version>.exe`. It has been tested on Windows 10, but not yet with real radios.
+1. Download `GoBagCommand-Setup-<version>.exe` from the [latest release](https://github.com/BubsGarage/go-bag-command/releases/latest).
+2. Open it. If Windows says "Windows protected your PC", that's because the program isn't signed: choose **More info > Run anyway**.
+   To check the download first, run `Get-FileHash` on it in PowerShell and compare the result with its `.sha256` file from the release.
+3. Answer its questions, then open **Go Bag Command** from the Desktop.
+
+Windows asks for permission once, for the radio programs (WSJT-X, Fldigi and others). If you use your radio's sound, turn on
+Settings > Privacy > Microphone > "Allow desktop apps to access your microphone". An RTL-SDR needs a one-time driver change with Zadig.
 [What works, what is different and how to build it](win/README-WINDOWS.md).
 
 ## First run

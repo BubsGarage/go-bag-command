@@ -52,7 +52,7 @@ TEXT = [
     ("Is Bluetooth on?  bluetoothctl power on", "Is Bluetooth on in Windows?", 1),
     ('"WI-FI  n/a (no nmcli)"', '"WI-FI  n/a"', 1),
     ("off (tmux not installed)", "off (Windows Terminal not found)", 1),
-    ("Go Bag Command runs on any Debian or Ubuntu based Linux laptop.", "This is the Windows edition (beta) of Go Bag Command.", 1),
+    ("Go Bag Command runs on any Debian or Ubuntu based Linux laptop.", "This is the Windows edition of Go Bag Command.", 1),
     ("NETWORK then Hotspot Name & Password makes your Wi-Fi hotspot.", "Windows' own Mobile hotspot page makes your Wi-Fi hotspot.", 1),
     ("Starts or stops your hotspot (set its name and password with Hotspot Name & Password, just below). While it is on, this laptop is not on your other Wi-Fi.",
      "Opens Windows' Mobile hotspot page, where the hotspot is switched on.", 1),

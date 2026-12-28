@@ -1,4 +1,4 @@
-# Go Bag Command @VERSION@ for Windows - installer (beta). Copyright (C) Bub's Garage, GPL-3.0-or-later. No warranty.
+# Go Bag Command @VERSION@ for Windows - installer. Copyright (C) Bub's Garage, GPL-3.0-or-later. No warranty.
 #
 # In PowerShell or Command Prompt, in the folder this file is in:
 #   powershell -ExecutionPolicy Bypass -File gobag-windows-setup.ps1              install, or update
@@ -149,7 +149,7 @@ if ($NoLogin) { if ($LoginLink -and (Test-Path $LoginLink)) { Remove-Item $Login
 # ---------------------------------------------------------------- what this will do
 Say @"
 
-GO BAG COMMAND FOR WINDOWS - installer (beta)
+GO BAG COMMAND FOR WINDOWS - installer
 ---------------------------------------------
 This installs Go Bag Command and the radio programs it works with. It needs the internet, and the first
 time it can take 20 minutes or more.

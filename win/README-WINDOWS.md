@@ -1,4 +1,4 @@
-# Go Bag Command for Windows (beta)
+# Go Bag Command for Windows
 
 The same Go Bag Command as on Linux, for 64-bit Windows 10 (version 2004 or newer) and Windows 11. It opens in its own copy of Windows Terminal,
 with the tabs along the top.

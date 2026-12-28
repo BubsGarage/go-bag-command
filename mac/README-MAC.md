@@ -1,8 +1,8 @@
-# Go Bag Command for Mac (beta)
+# Go Bag Command for Mac
 
 The same Go Bag Command, on a MacBook. It is built from the same `gobag.py` as the Linux edition, with a Mac layer underneath.
 
-**Beta: please read this first.** The installer has been run on one Intel MacBook (macOS 15). Until the notes here say otherwise,
+**Please read this first.** The installer has been tested on an Intel MacBook (macOS 15). Until the notes here say otherwise,
 treat everything that touches a radio, a sound card, a GPS or an SDR on a Mac as unproven. Never rely on it as your only means of emergency communication.
 
 ## What you need

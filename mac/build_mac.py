@@ -39,7 +39,7 @@ TEXT = [
     ("Is Bluetooth on?  bluetoothctl power on", "Is Bluetooth on, and may kitty use it? System Settings > Privacy & Security > Bluetooth", 1),
     ('"WI-FI  n/a (no nmcli)"', '"WI-FI  n/a"', 1),
     ("open Go Bag Command again from the desktop icon", "open Go Bag Command again", 1),
-    ("Go Bag Command runs on any Debian or Ubuntu based Linux laptop.", "This is the Mac edition (beta) of Go Bag Command. On a MacBook, hold fn for the F keys.", 1),
+    ("Go Bag Command runs on any Debian or Ubuntu based Linux laptop.", "This is the Mac edition of Go Bag Command. On a MacBook, hold fn for the F keys.", 1),
     ("NETWORK then Hotspot Name & Password makes your Wi-Fi hotspot.", "A Mac's hotspot is Internet Sharing, in System Settings.", 1),
     ("Starts or stops your hotspot (set its name and password with Hotspot Name & Password, just below). While it is on, this laptop is not on your other Wi-Fi.",
      "Opens the Mac's Internet Sharing page, where the hotspot is switched on. macOS doesn't let programs switch it.", 1),

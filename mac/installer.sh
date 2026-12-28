@@ -1,5 +1,5 @@
 #!/bin/bash
-# Go Bag Command @VERSION@ for Mac - installer (beta)
+# Go Bag Command @VERSION@ for Mac - installer
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -96,7 +96,7 @@ fi
 # ---------------------------------------------------------------- what this will do (and why it asks for your password)
 cat <<'INTRO'
 
-GO BAG COMMAND FOR MAC - installer (beta)
+GO BAG COMMAND FOR MAC - installer
 -----------------------------------------
 This installs Go Bag Command and the radio programs it works with. It needs the internet, and the first
 time it can take 30 minutes or more.
