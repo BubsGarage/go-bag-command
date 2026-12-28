@@ -744,7 +744,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.77.1"
+VERSION = "5.77.2"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -971,6 +971,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.77.2", [
+        "FIXED: FT4 reception. WSJT-X's decoder puts a + in front of every FT4 message, and it was kept as part of the message, so FT4 CQs and replies to you were not recognized. FT8 was not affected.",
+    ]),
     ("5.77.1", [
         "CHANGED: Sentry Scanner now opens grouped by category, like the phone app. Each category has its own heading with a count, your own devices (M) come first, then the safety categories (trackers, emergency vehicles, cameras, drones, fleet, hacking tools), then the rest A to Z, then Unknown. Press S to switch to strongest first, newest or by name.",
         "Every Wi-Fi network now lands in a category (Networks when nothing more specific matches). Only a Bluetooth device nothing recognizes is left under Unknown.",
@@ -16117,7 +16120,7 @@ def ft8_parse(msg, me):
     return d
 
 
-DEC_RE = re.compile(r"^\s*(\d{4,6})\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+(\d+)\s+(?:[~@:]\s+)?(.+?)\s*$")
+DEC_RE = re.compile(r"^\s*(\d{4,6})\s+([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s+(\d+)\s+(?:[~@:+]\s+)?(.+?)\s*$")        # WSJT-X puts ~ before FT8 messages and + before FT4
 
 
 def ft8_parse_lines(text):

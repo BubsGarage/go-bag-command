@@ -8,6 +8,11 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.77.2
+
+- **Fixed: FT4 reception.** WSJT-X's decoder puts a `+` in front of every FT4 message, and Go Bag Command kept it as part of the message, so FT4 CQs and replies to you were not recognized. FT8 was not affected.
+- **New: a Mac edition (beta)** for macOS 13 or newer. See [mac/README-MAC.md](mac/README-MAC.md).
+
 ## New in 5.77.1
 
 - **Sentry Scanner is now grouped by category**, like the phone app. Each category has its own heading with a count. Your own devices (M) come first, then the safety categories (trackers, emergency vehicles, cameras, drones, fleet, hacking tools), then the rest A to Z, then Unknown. Press S to switch to strongest first, newest or by name.
