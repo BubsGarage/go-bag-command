@@ -25,6 +25,7 @@ time of writing: **check each project's own license**, which is the one that cou
 | tmux | Tabs | ISC |
 | Kitty | Terminal that draws the smooth logos | GPL-3.0 |
 | readsb (optional) | Aircraft tracking | GPL-3.0 |
+| RS by rs1729 (github.com/rs1729/RS), optional | Weather balloon (radiosonde) detector and decoders | GPL-3.0 |
 | ZBM2 CW Tool by Deric Knight (KO6EJV) | CW decoder and rig engine | MIT |
 | bleak | Bluetooth LE for radio programming and BLE TNCs | MIT |
 | benlink, HTCommander (protocol work) | Benshi radio protocol used by radio_ble.py; the radio audio codec and framing used by radio_audio.py (ported from PocketHF's port of HTCommander's radio_audio_codec.cpp, Copyright 2026 Ylian Saint-Hilaire) | Apache-2.0 |
@@ -41,6 +42,7 @@ time of writing: **check each project's own license**, which is the one that cou
 | RepeaterBook.com | Files you export yourself and import | Their data and terms apply to your files. |
 | CelesTrak | Satellite orbit data | Requests are rate-limited to follow their rules. |
 | NOAA / National Weather Service, SWPC | Alerts, forecasts, band conditions | U.S. government public data. |
+| SondeHub (sondehub.org) | Weather balloon positions and landing predictions, from its volunteer receivers | Creative Commons BY-SA 2.0: credit SondeHub and share changes to the data under the same licence. |
 | Natural Earth | Coastlines, borders, cities, airports for the maps | Public domain. |
 | U.S. Census Bureau | County names for weather-alert codes | Public service. |
 | U.S. Census Bureau gazetteer | City, town and county middle points for repeater lists with no coordinates | Public domain. |

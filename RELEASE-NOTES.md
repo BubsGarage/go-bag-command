@@ -8,6 +8,15 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. On a Mac use `gobag-mac-setup.sh` (see [mac/README-MAC.md](mac/README-MAC.md)); on Windows download and open `GoBagCommand-Setup-<version>.exe` (see [win/README-WINDOWS.md](win/README-WINDOWS.md)). The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.79.1
+
+- **New: Weather Balloons**, in AIR & MAPS. Shows weather balloons within 250 miles with distance, direction, height, speed and an estimated landing spot, as a list and on a map (press **M**).
+- **From the internet:** live data from [SondeHub](https://sondehub.org) and its volunteer receivers (CC BY-SA 2.0).
+- **Off grid:** press **S** and an RTL-SDR finds and decodes balloons directly, with no internet. It reads Vaisala RS41 and Graw DFM (the two kinds US weather stations launch), Meteomodem M10/M20, InterMet iMet-4 and iMet-54, LMS6 (400 MHz), Meisei iMS-100, MRZ, MTS01 and CF-06/GTH-3. It can't read RS92, iMet-1, C34/C50, Weathex, military or encrypted balloons, or anything on 1680 MHz.
+- Receiving works on Linux, Mac and Windows. It needs the weather balloon decoder ([RS by rs1729](https://github.com/rs1729/RS), GPL-3.0), which the installer now offers.
+- **Landing spots are estimates** and can be miles off.
+- Tested with recorded and simulated balloon signals, not yet with a live balloon.
+
 ## New in 5.78.1
 
 - **Fixed: on some computers a Bluetooth radio could never connect**, with an error ending in "attached to a different loop". It happened with some versions of the Bluetooth library (bleak 0.15 to 0.18).

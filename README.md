@@ -5,7 +5,7 @@ By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and op
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
 aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
-satellite passes and weather-satellite recording, NOAA weather alerts, a scanner for the Wi-Fi and Bluetooth devices around you (Sentry Scanner), a logbook with Field Day support,
+satellite passes and weather-satellite recording, weather balloon tracking (from the internet or off the air), NOAA weather alerts, a scanner for the Wi-Fi and Bluetooth devices around you (Sentry Scanner), a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
 
@@ -35,7 +35,7 @@ Pick one from SYSTEM > Change Colors (Y then 1): classic green, blue, purple, gr
 | You have | You get |
 |---|---|
 | A Linux laptop (Ubuntu, Linux Mint, Linux Lite, Pop!_OS...), a Raspberry Pi 4/5, a Mac or a Windows PC | Logbook, Can I Transmit Here?, repeater lists, trip planner, power calculators, digital modes info, Q codes, Field Day info, backups |
-| An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
+| An RTL-SDR receiver | SDR receiver, aircraft tracking, weather balloons off the air, weather alerts, SDR packet monitor, satellite recordings |
 | A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
 | A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
 | A radio with a Bluetooth TNC, such as the BTECH UV-Pro | APRS, packet, Winlink and radio programming with no cable: see **Bluetooth radios** below (BLUETOOTH > Bluetooth Radio Setup) |
@@ -69,7 +69,7 @@ the GPS service and Pat on and off. It says so before it starts. The download is
 Options: `--minimal` (core only), `--yes` (no questions), `boot` (also start at login), `--uninstall`, `--purge`.
 
 It installs: Python, tmux, Kitty, rtl-sdr, multimon-ng, gpsd, Direwolf, Fldigi, WSJT-X, Kiwix tools, CHIRP, Pat, the CW engine, and US map data (Natural Earth, about 30 MB)
-and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
+and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), the weather balloon decoder (RS), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
 
 ### Mac
 

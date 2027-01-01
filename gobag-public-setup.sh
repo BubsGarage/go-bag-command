@@ -356,9 +356,31 @@ run_remote_script() {   # run_remote_script "Label" url  - downloads it, shows i
   say "You can read it first:  less $T/inst.sh"
   ask_yn "Run it now? It runs as administrator and comes from $url" n && { sudo env DEBIAN_FRONTEND=noninteractive bash "$T/inst.sh" </dev/null && ok "$label" || fail "$label: its installer reported an error"; } || skip "$label (you chose not to run it)"
 }
+# Weather balloon decoder: RS by rs1729 (GPL-3.0), built here from github.com/rs1729/RS
+SONDE_COMMIT="a22dac05483e2375eb7713650472a7de0f7d0ab2"
+sonde_install() {
+  local LOGF="$HOME/.cache/sonde-build.log"
+  if [ "$DRY" = 1 ]; then would "ask whether to build the weather balloon decoder (RS, from github.com/rs1729/RS) - default yes"; return 0; fi
+  if [ "$(cat "$DIR/bin/sonde/version" 2>/dev/null)" = "$SONDE_COMMIT" ]; then say "[ok] Weather balloon decoder: already installed"; ok "Weather balloon decoder"; return 0; fi
+  [ "$EXTRAS" = 1 ] || ask_yn "Install the weather balloon decoder, to hear weather balloons off the air with an RTL-SDR (no internet needed)?" y || { skip "weather balloon decoder - install it later by running this installer again"; return 0; }
+  say "Building the weather balloon decoder (about a minute)..."
+  sonde_build >"$LOGF" 2>&1 && ok "Weather balloon decoder" || { say "The weather balloon decoder didn't build. Balloons from the internet still work."; fail "Weather balloon decoder: build failed (see $LOGF)"; }
+}
+sonde_build() {
+  local T P CF="-O3 -w"; T="$(mktemp -d)"; rm -rf "$DIR/bin/sonde.new"; mkdir -p "$DIR/bin/sonde.new"
+  # fetched by its exact commit, which git itself checks; then compiled here
+  if git -C "$T" init -q && git -C "$T" fetch -q --depth 1 https://github.com/rs1729/RS "$SONDE_COMMIT" && git -C "$T" checkout -q FETCH_HEAD && [ "$(git -C "$T" rev-parse HEAD)" = "$SONDE_COMMIT" ] && (
+      for P in rs41mod dfm09mod m10m20mod lms6Xmod imet54mod meisei100mod mp3h1mod mts01mod cf06ht03mod; do
+        cc $CF -I "$T/demod/mod" -o "$DIR/bin/sonde.new/$P" "$T/demod/mod/$P.c" "$T/demod/mod/demod_mod.c" "$T/demod/mod/bch_ecc_mod.c" -lm || exit 1; done
+      cc $CF -o "$DIR/bin/sonde.new/dft_detect" "$T/scan/dft_detect.c" -lm && cc $CF -o "$DIR/bin/sonde.new/imet4iq" "$T/imet/imet4iq.c" -lm \
+      && cp "$T/LICENSE" "$DIR/bin/sonde.new/" && echo "$SONDE_COMMIT" > "$DIR/bin/sonde.new/version" ) ; then
+    rm -rf "$DIR/bin/sonde"; mv "$DIR/bin/sonde.new" "$DIR/bin/sonde"; rm -rf "$T"
+  else rm -rf "$T" "$DIR/bin/sonde.new"; return 1; fi
+}
 if [ "$MINIMAL" = 0 ] && [ "$DRY" = 1 ]; then
   say "== 9. Optional: aircraft tracker and satellite software"
   would "ask whether to install the aircraft tracker (readsb, from github.com/wiedehopf/adsb-scripts) - default yes"
+  sonde_install
   would "ask whether to install SatDump (Ubuntu's own package if there is one, else github.com/SatDump/SatDump) - default yes"
   would "ask whether to install Meshy (Flatpak from flathub.org) - default yes"
   would "ask whether to install Mesh Client (an AppImage of about 160 MB from github.com/Colorado-Mesh/mesh-client, checked against its published checksum) or update it - default yes"
@@ -369,6 +391,7 @@ elif [ "$MINIMAL" = 0 ]; then
   elif [ "$EXTRAS" = 1 ] || ask_yn "Install the aircraft tracker (readsb) for the Aircraft Radar screen? Needs an RTL-SDR and a 1090 MHz antenna." y; then
     run_remote_script "readsb (wiedehopf)" https://raw.githubusercontent.com/wiedehopf/adsb-scripts/master/readsb-install.sh
   else skip "aircraft tracker (readsb) - install it later by running this installer with --with-extras"; fi
+  sonde_install
   if command -v satdump >/dev/null 2>&1; then say "[ok] SatDump: already installed"; ok "SatDump"
   elif [ "$EXTRAS" = 1 ] || ask_yn "Install SatDump (weather-satellite decoding) from github.com/SatDump/SatDump?" y; then
     SDREL="$(. /etc/os-release 2>/dev/null; echo "${VERSION_ID:-}")"
@@ -1222,7 +1245,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.78.1"
+VERSION = "5.79.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1338,6 +1361,7 @@ MENU = [
         dict(n="Offline Map", k="sh", p=HOME + "/offline-maps/launch.sh"),
         dict(n="GPS Status", k="screen", a="gps", tab="GPS", run=r"gobag\.py --screen gps"),
         dict(n="Sentry Scanner", k="screen", a="sentry", tab="SENTRY", run=r"gobag\.py --screen sentry"),
+        dict(n="Weather Balloons", k="screen", a="sonde", tab="BALLOONS", run=r"gobag\.py --screen sonde"),
     ]),
     ("RADIO", [
         dict(n="APRS Mode (Direwolf)", k="tab", tab="APRS", prog="aprs", run=r"direwolf.*aprs|gobag\.py --(bt|ser)-tnc aprs", m=r"aprs mode|aprs-mode", digi=True),
@@ -1449,6 +1473,11 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.79.1", [
+        "NEW: Weather Balloons, in AIR & MAPS. Shows the weather balloons within 250 miles, with distance, direction, height, speed and an estimated landing spot, as a list and on a map (press M).",
+        "From the internet it uses SondeHub's live feed. Off grid, press S: an RTL-SDR finds and decodes balloons directly, with no internet. It reads both kinds US weather stations launch (Vaisala RS41 and Graw DFM) and several others. Press H there for the full list.",
+        "Off the air needs the weather balloon decoder, which the installer now offers. Landing spots are estimates and can be miles off.",
+    ]),
     ("5.78.1", [
         "FIXED: on some computers a Bluetooth radio could never connect, with an error ending in 'attached to a different loop'. It happened with some versions of the Bluetooth library (bleak 0.15 to 0.18): after the first try, every scan and every other try failed.",
     ]),
@@ -4641,10 +4670,10 @@ class Screens:
     # ---------- radar (APRS map + aircraft) ----------
     def radar_screen(self, kind):
         scr = self.scr
-        aprs = kind == "aprs"
-        unit, kmper = ("mi", 1.609344) if aprs else ("nm", 1.852)
-        ranges = [5, 10, 25, 50, 100, 200, 300] if aprs else [10, 25, 50, 100, 150, 250]
-        ri = ranges.index(50)
+        aprs, sonde = kind == "aprs", kind == "sonde"            # anything else is aircraft
+        unit, kmper = ("mi", 1.609344) if aprs or sonde else ("nm", 1.852)
+        ranges = [5, 10, 25, 50, 100, 200, 300] if aprs or sonde else [10, 25, 50, 100, 150, 250]
+        ri = ranges.index(100 if sonde else 50)
         labels, trails_on, detail = True, True, 1
         st0 = settings()
         show_cov = st0.get("show_cov", True)
@@ -4653,7 +4682,7 @@ class Screens:
         style = style if style in styles else "big"
         trailmap, seen, wcache, tattr = {}, {}, {}, {}
         cov, cov_t = [0.0] * 36, 0
-        if not aprs:
+        if not aprs and not sonde:
             try:
                 saved = json.load(open(COVFILE))
                 if isinstance(saved, list) and len(saved) == 36:
@@ -4710,6 +4739,30 @@ class Screens:
                 mode = self.aprs.mode
                 status = "SOURCE: %s   stations: %d   %s" % ("INTERNET (APRS-IS)" if mode == "internet" else "RADIO (Direwolf)", len(sts), self.aprs.status)
                 listhead = "%-9s %-7s %6s %4s %4s %s" % ("STATION", "TYPE", "DIST", "BRG", "AGE", "VIA")
+            elif sonde:
+                if clat is None:
+                    clat, clon = settings()["home"][0], settings()["home"][1]
+                bal, net, rad = self.sonde_parts()
+                bal.guess()
+                bs = bal.near(clat, clon, SONDE_RANGE_KM)
+                trailmap, tattr, lands = {}, {}, []
+                for b in bs:
+                    v, old = sonde_rate(b), now - b["t"] > 900
+                    at = self.cp(26) if old else self.cp(17) | curses.A_BOLD if v is not None and v < -1 else self.cp(25) | curses.A_BOLD
+                    arrow = "" if old or v is None else "↑" if v > 1 else "↓" if v < -1 else ""
+                    pts.append(dict(lat=b["lat"], lon=b["lon"], glyph="●", label="%s %dk ft%s" % (b["serial"], round(b["alt"] * 3.28084 / 1000), arrow), attr=at))
+                    la = b.get("land")
+                    if la:
+                        lands.append(dict(lat=la["lat"], lon=la["lon"], glyph="X", label="landed" if la.get("landed") else "est. landing", attr=self.cp(9) | curses.A_BOLD))
+                        trailmap[b["serial"] + " land"] = [(b["lat"], b["lon"]), (la["lat"], la["lon"])]
+                        tattr[b["serial"] + " land"] = self.cp(10)
+                    trailmap[b["serial"]] = [(q[1], q[2]) for q in b["track"]]
+                    tattr[b["serial"]] = at & ~curses.A_BOLD
+                    rows.append(("%-12s %5.0f%s %3d° %6d %s %s" % (b["serial"][:12], b["d"] / kmper, unit, b["brg"], b["alt"] * 3.28084, arrow or " ", ago(now - b["t"]).replace(" ago", "").replace("just now", "now")), at))
+                pts += lands
+                title = " WEATHER BALLOONS "
+                status = "balloons: %d   internet: %s   SDR: %s" % (len(bs), net.status, rad.status)
+                listhead = "%-12s %7s %4s %6s   %s" % ("BALLOON", "DIST", "BRG", "FEET", "HEARD")
             else:
                 rec = read_json(ADSB_DIR + "/receiver.json") or {}
                 if rec.get("lat") is not None:
@@ -4979,15 +5032,15 @@ class Screens:
             self.put(y0 + rh, 1, "╰" + "─" * rw + "╯", fa)
             for (r, c), (ch, at) in buf.items():
                 self.put(r, c, ch, at)
-            if not aprs and not self.watch.adsb:
+            if not aprs and not sonde and not self.watch.adsb:
                 m = " Tracker is OFF - press O to turn it on "
                 self.put(cy + 2, cx - len(m) // 2, m, self.cp(17) | curses.A_BOLD)
             elif not pts:
-                m = " waiting for %s... " % ("stations" if aprs else "aircraft")
+                m = " waiting for %s... " % ("stations" if aprs else "balloons" if sonde else "aircraft")
                 self.put(cy + 2, cx - len(m) // 2, m, self.cp(10) | curses.A_BOLD)
             if lw:
                 lx = w - lw - 1
-                self.box_top(lw, "STATIONS" if aprs else "AIRCRAFT", fa, 3, lx)
+                self.box_top(lw, "STATIONS" if aprs else "BALLOONS" if sonde else "AIRCRAFT", fa, 3, lx)
                 for i in range(rh):
                     self.put(4 + i, lx, "│", fa)
                     self.put(4 + i, lx + lw - 1, "│", fa)
@@ -5013,6 +5066,9 @@ class Screens:
                 for t_, a_ in segs:
                     self.put(h - 3, xx, t_[: max(0, w - 2 - xx)], a_)
                     xx += len(t_)
+            elif sonde:
+                self.screen_footer("[+/-] zoom   [M] map detail (%s)   [L] labels   [R] trails" % dname_)
+                note = "● balloon   X landing spot (an ESTIMATE, can be miles off)   " + ("··· path" if trails_on else "") + "   Data: SondeHub, CC BY-SA 2.0"
             else:
                 self.screen_footer("[O] tracker on/off  [+/-] zoom  [M] detail (%s)  [L] labels  [R] trails  [C] coverage %s  [I] icons (%s)"
                                    % (dname_, "ON" if show_cov else "OFF", style))
@@ -5055,14 +5111,14 @@ class Screens:
                 self.aprs.start(nm, la if la is not None else HOME_DEFAULT[0], lo if lo is not None else HOME_DEFAULT[1])
             elif aprs and ch in (ord("c"), ord("C")):
                 self.aprs.clear()
-            elif not aprs and ch in (ord("o"), ord("O")):
+            elif not aprs and not sonde and ch in (ord("o"), ord("O")):
                 self.toggle_adsb()
             elif not aprs and ch in (ord("r"), ord("R")):
                 trails_on = not trails_on
-            elif not aprs and ch in (ord("c"), ord("C")):
+            elif not aprs and not sonde and ch in (ord("c"), ord("C")):
                 show_cov = not show_cov
                 save_settings(show_cov=show_cov)
-            elif not aprs and ch in (ord("i"), ord("I")):
+            elif not aprs and not sonde and ch in (ord("i"), ord("I")):
                 style = styles[(styles.index(style) + 1) % len(styles)]
                 save_settings(plane_style=style)
         if aprs:
@@ -6130,7 +6186,7 @@ HOWTO = [
               "the rest work on any laptop."),
         ("table", ["HARDWARE", "WHAT IT UNLOCKS"],
          [["Nothing extra", "Logbook, Can I Transmit Here?, repeater lists, trip planner, power calculator, digital modes info, Q codes, instructions, Field Day info, backups"],
-          ["RTL-SDR receiver", "SDR Receiver, aircraft tracker and radar, weather alerts, SDR packet monitor, satellite recordings, SatDump" + ("" if PUBLIC else ", Gqrx")],
+          ["RTL-SDR receiver", "SDR Receiver, aircraft tracker and radar, weather balloons off the air, weather alerts, SDR packet monitor, satellite recordings, SatDump" + ("" if PUBLIC else ", Gqrx")],
           ["GPS receiver (USB)", "Your live position on the maps, the clock, satellite pass times, grid square. Without one you type your home location."],
           ["Radio + interface (Digirig or similar)", "APRS, packet, Winlink over radio, FT8, CW, Fldigi. One program at a time can use the interface."],
           ["Programming cable", "Loading repeaters into your radio with CHIRP"],
@@ -6172,6 +6228,7 @@ HOWTO = [
          [["Aircraft Tracker", "Switches the aircraft tracker (readsb) on or off. Needs an RTL-SDR, a 1090 MHz antenna and readsb (the installer offers it)."],
           ["Aircraft Radar", "A radar-style map of the aircraft the tracker hears. `O` tracker on/off, `+` `-` zoom, `M` map detail, `L` labels, `R` trails, `C` coverage, `I` icons."],
           ["APRS Map", "Stations heard on APRS. `S` switches between the internet (APRS-IS) and your own radio (start APRS Mode first). `+` `-` zoom, `M` detail, `L` labels, `C` clear."],
+          ["Weather Balloons", "Weather balloons near you, with distance, direction, height, speed and an estimated landing spot. `I` internet (SondeHub), `S` hear them off the air with an RTL-SDR, `M` map, `F` one frequency. Landing spots are estimates."],
           ["Contact Map", "Your logged contacts on a map. `V` changes the view, `L` this log or all logs, `P` shows repeaters (then `<` `>` to flip through them)."],
           ["GPS Status", "Position, satellites and fix quality from your GPS. `R` restarts the GPS service. Needs a GPS receiver."]]),
         ("sub", "RADIO"),
@@ -13730,6 +13787,8 @@ class PowerRemoteScreens:
         if (w.net or {}).get("ap"):
             jobs.append(("Hotspot", self.hotspot_off))
         tabs = tab_list() if self.tabs else {}
+        if "BALLOONS" in tabs:
+            jobs.append(("Weather Balloons", lambda: tmux("kill-window", "-t", ":" + tab_list().get("BALLOONS", "0"))))
         if "SCANNER" in tabs:
             jobs.append(("Band Scanner", lambda: tmux("kill-window", "-t", ":" + tab_list().get("SCANNER", "0"))))
         return jobs
@@ -20999,6 +21058,7 @@ MENU_NOTES = {   # the one-line note along the bottom of the menu for each item
     'Sentry Scanner': 'Lists the Wi-Fi and Bluetooth devices around you by type, with tracker and drone alerts. Receive only.',
     'Aircraft Tracker': 'Turns the aircraft tracker on or off. Needs an RTL-SDR and a 1090 MHz antenna.',
     'Aircraft Radar': 'A radar-style map of the aircraft your tracker hears.',
+    'Weather Balloons': 'Weather balloons near you and where they may land: from the internet, or off grid with an RTL-SDR.',
     'APRS Map': 'Stations heard on APRS, on a map. S switches between the internet and your own radio.',
     'Contact Map': 'Your logged contacts on a map.',
     'GPS Status': 'Position, satellites and fix quality from your GPS.',
@@ -23610,7 +23670,1010 @@ class SentryScreens:
             sc.stop()
 
 
-class App(SentryScreens, RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
+# ---------- weather balloons (radiosondes): SondeHub over the internet, or straight off the air with the RTL-SDR ----------
+SONDEHUB = os.environ.get("GOBAG_SONDEHUB", "https://api.v2.sondehub.org")
+SONDE_CREDIT = "Internet data: SondeHub (sondehub.org) and its volunteer receivers, CC BY-SA 2.0"
+SONDE_SEEN = CFG + "/balloons.json"                      # the balloons your own radio heard, so the last position survives a restart
+SONDE_CSV = HOME + "/.cache/gobag-balloons.csv"
+SONDE_TMP = HOME + "/.cache/gobag-balloon"
+SONDE_BAND = (400.05, 406.0)                             # MHz, where weather balloons transmit nearly everywhere
+SONDE_RANGE_KM = 402.336                                  # 250 miles
+# what the detector calls each type: (our name, decoder program, its options)
+_SIQ = ["--IQ", "0.0", "--lpIQ", "--dc"]
+SONDE_TYPES = {
+    "RS41": ("Vaisala RS41", "rs41mod", _SIQ + ["--ptu2", "--ecc2", "--crc"]),
+    "DFM9": ("Graw DFM", "dfm09mod", _SIQ + ["--ptu", "--ecc", "--dist"]),
+    "M10": ("Meteomodem M10/M20", "m10m20mod", _SIQ + ["--ptu"]),
+    "M20": ("Meteomodem M10/M20", "m10m20mod", _SIQ + ["--ptu"]),
+    "LMS6": ("Lockheed LMS6", "lms6Xmod", _SIQ + ["--vit", "--ecc"]),
+    "IMET5": ("InterMet iMet-54", "imet54mod", _SIQ + ["--ptu", "--ecc"]),
+    "IMET4": ("InterMet iMet-4", "imet4iq", ["--iq", "0.0", "--lpIQ", "--dc"]),
+    "IMET1RS": ("InterMet iMet-4", "imet4iq", ["--iq", "0.0", "--lpIQ", "--dc"]),
+    "MEISEI": ("Meisei iMS-100", "meisei100mod", _SIQ + ["--ptu", "--ecc"]),
+    "MRZ": ("Meteo-Radiy MRZ", "mp3h1mod", _SIQ + ["--ptu"]),
+    "MTS01": ("Meteosis MTS01", "mts01mod", _SIQ),
+    "CF6GTH": ("CF-06 / GTH-3", "cf06ht03mod", ["--IQ", "0.0", "--lpbw", "12", "--dc"]),
+}
+SONDE_CANT = {"RS92": "Vaisala RS92 (needs satellite orbit files from the internet)", "C34C50": "Meteolabor C34/C50", "WXR301": "Weathex WxR-301D",
+              "WXRPN9": "Weathex WxR-301D", "MK2LMS": "LMS6 on 1680 MHz", "IMET1AB": "InterMet iMet-1", "IMETafsk": "InterMet iMet-1", "RD94RD41": "a dropsonde"}
+
+
+def sonde_text(t):
+    """Names from outside, safe to put on the screen."""
+    return re.sub(r"[^\x20-\x7e]", "", t).strip()
+
+
+def sonde_tool(name):
+    return shutil.which(os.path.join(GB, "bin", "sonde", name)) or shutil.which(name)
+
+
+def sonde_time(s):
+    """'2027-01-01T12:00:00.000Z' -> seconds, or None."""
+    m = re.match(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)", str(s or ""))
+    try:
+        return calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)) if m else None
+    except ValueError:
+        return None
+
+
+def sonde_num(v):
+    try:
+        v = float(v)
+        return v if math.isfinite(v) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def sonde_fall(alt, sea=5.0):
+    """How fast a balloon's payload falls under its parachute at this height (m/s). Thin air up high makes it much faster there."""
+    return sea * math.exp(max(0.0, alt) / 2.0 / 7400.0)
+
+
+def sonde_guess(track, now_alt, rising, ground=0.0, burst=31000.0):
+    """Landing estimate with no internet: carry the balloon down through the winds it measured itself on the way.
+    track = [(time, lat, lon, alt), ...]. -> (lat, lon, seconds from the last point) or None when there is too little to go on."""
+    if len(track) < 5 or track[-1][0] - track[0][0] < 60 or (rising and track[-1][3] < 15000):
+        return None                                           # still low: the strongest winds are above it, so a guess now could be 60 miles off
+    layers = {}                                               # 500 m layer -> [metres north, metres east, seconds]
+    prev = track[0]
+    for p in track[1:]:
+        dt = p[0] - prev[0]
+        if dt < 5:
+            continue
+        if dt <= 180:
+            k = int((p[3] + prev[3]) / 2.0 // 500)
+            l = layers.setdefault(k, [0.0, 0.0, 0.0])
+            l[0] += (p[1] - prev[1]) * 110570.0
+            l[1] += (p[2] - prev[2]) * 111320.0 * math.cos(math.radians(p[1]))
+            l[2] += dt
+        prev = p
+    if not layers:
+        return None
+    wind = {k: (n / t, e / t) for k, (n, e, t) in layers.items()}
+    ks = sorted(wind)
+
+    def at(alt):
+        k = int(alt // 500)
+        if k in wind:
+            return wind[k]
+        near = min(ks, key=lambda q: abs(q - k))
+        f = 1.0 if near < k else max(0.2, (alt + 500.0) / (near * 500.0 + 500.0))      # never measured below here: winds usually ease toward the ground
+        return wind[near][0] * f, wind[near][1] * f
+    _, lat, lon, alt = track[-1]
+    alt = now_alt if now_alt is not None else alt
+    sea = 5.0
+    down = [(b[3] - a[3]) / (b[0] - a[0]) for a, b in zip(track[-7:], track[-6:]) if 0 < b[0] - a[0] <= 180]
+    if not rising and down and sum(down) / len(down) < -1:
+        sea = min(20.0, max(2.0, -sum(down) / len(down) / sonde_fall(alt, 1.0)))       # falling already: use its own speed
+    t, step = 0.0, 20.0
+
+    def drift(h, secs):
+        nonlocal lat, lon
+        n, e = at(h)
+        lat += n * secs / 110570.0
+        lon += e * secs / (111320.0 * max(0.05, math.cos(math.radians(lat))))
+    if rising:
+        span = [p for p in track if track[-1][0] - p[0] <= 600]
+        up = (span[-1][3] - span[0][3]) / max(1.0, span[-1][0] - span[0][0])
+        up = up if 1 <= up <= 12 else 5.0
+        while alt < max(burst, now_alt or 0) and t < 4 * 3600:
+            drift(alt, step)
+            alt += up * step
+            t += step
+    while alt > ground and t < 8 * 3600:
+        v = sonde_fall(alt, sea)
+        drift(alt, step)
+        alt -= v * step
+        t += step
+    return lat, lon, t
+
+
+class Balloons:
+    """Every balloon we know about, whichever way we heard it."""
+
+    def __init__(self):
+        self.lock, self.b = threading.Lock(), {}
+        self.load()
+
+    def load(self):
+        d = read_json(SONDE_SEEN)
+        for s, v in (d.items() if isinstance(d, dict) else []):
+            if isinstance(v, dict) and time.time() - (sonde_num(v.get("t")) or 0) < 48 * 3600 and None not in [sonde_num(v.get(k)) for k in ("lat", "lon", "alt")]:
+                v["track"] = [tuple(p) for p in v.get("track") or [] if isinstance(p, list) and len(p) == 4]
+                v["serial"] = s
+                self.b[s] = v
+
+    def save(self):
+        with self.lock:
+            d = {s: dict(v, track=v["track"][-400:]) for s, v in self.b.items() if v.get("src") == "SDR"}
+        if not d:
+            return
+        try:
+            os.makedirs(CFG, exist_ok=True)
+            with open(SONDE_SEEN + ".new", "w") as f:
+                json.dump(d, f)
+            os.replace(SONDE_SEEN + ".new", SONDE_SEEN)
+        except OSError:
+            pass
+
+    def add(self, j, src):
+        """One report (the SondeHub and decoder field names are nearly the same). -> serial, or None when it makes no sense."""
+        if not isinstance(j, dict):
+            return None
+        serial = sonde_text(str(j.get("serial") or j.get("id") or ""))[:24]
+        lat, lon, alt = sonde_num(j.get("lat")), sonde_num(j.get("lon")), sonde_num(j.get("alt"))
+        if not serial or None in (lat, lon, alt) or not (-90 <= lat <= 90 and -180 <= lon <= 180) or (abs(lat) < 0.01 and abs(lon) < 0.01) or not -500 <= alt <= 60000:
+            return None
+        now = time.time()
+        t = now if src == "SDR" else min(sonde_time(j.get("datetime")) or now, now)
+        with self.lock:
+            b = self.b.setdefault(serial, dict(serial=serial, track=[], t=0, src=src))
+            if b["src"] == "SDR" and src != "SDR" and now - b["t"] < 60:
+                return serial                                 # your own radio is fresher than the internet
+            if t < b["t"]:
+                return serial
+            if src == "SDR" and b["track"] and t - b["t"] < 600 and hav(b["lat"], b["lon"], lat, lon) > 5 + (t - b["t"]) * 0.2:
+                b["odd"] = b.get("odd", 0) + 1                # a garbled frame: nothing moves that fast. Believe it only if it keeps saying so
+                if b["odd"] < 5:
+                    return serial
+                b["track"] = []
+            b["odd"] = 0
+            b.update(lat=lat, lon=lon, alt=alt, t=t, src=src)
+            b["type"] = sonde_text(str(j.get("subtype") if src != "SDR" and j.get("subtype") else j.get("type") or b.get("type") or "?")).split(":")[-1][:12]
+            for k, names in (("vh", ("vel_h",)), ("vv", ("vel_v",)), ("hdg", ("heading",)), ("temp", ("temp",)), ("hum", ("humidity",)), ("batt", ("batt",)), ("freq", ("frequency", "freq_mhz"))):
+                v = next((sonde_num(j.get(n)) for n in names if sonde_num(j.get(n)) is not None), None)
+                if v is not None:
+                    b[k] = v
+            if "by" in j or "uploader_callsign" in j:
+                b["by"] = sonde_text(str(j.get("uploader_callsign") or ""))[:16]
+            tr = b["track"]
+            if not tr or t - tr[-1][0] >= 10:
+                tr.append((t, lat, lon, alt))
+                del tr[:-900]
+            if b.get("vv") is None and len(tr) > 2 and tr[-1][0] > tr[-3][0]:
+                b["vv2"] = (tr[-1][3] - tr[-3][3]) / (tr[-1][0] - tr[-3][0])
+        return serial
+
+    def predict(self, serial, lat, lon, t, landed=False):
+        lat, lon = sonde_num(lat), sonde_num(lon)
+        if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return
+        with self.lock:
+            if serial in self.b:
+                self.b[serial]["land"] = dict(lat=lat, lon=lon, t=t, by="SondeHub", at=time.time(), landed=landed)
+
+    def guess(self):
+        """Work out our own landing estimates for balloons SondeHub hasn't given one for."""
+        now = time.time()
+        with self.lock:
+            todo = [(s, list(b["track"]), b["alt"], sonde_rate(b)) for s, b in self.b.items()
+                    if not (b.get("land") and b["land"]["by"] == "SondeHub" and now - b["land"]["at"] < 1800) and now - b["t"] < 600 and now - b.get("gt", 0) > 15]
+        for s, tr, alt, vv in todo:
+            g = sonde_guess(tr, alt, vv is None or vv > -1)
+            with self.lock:
+                b = self.b.get(s)
+                if b:
+                    b["gt"] = now
+                    if g:
+                        b["land"] = dict(lat=g[0], lon=g[1], t=tr[-1][0] + g[2], by="our own sum", at=now, rough=vv is None or vv > -1)
+
+    def near(self, lat, lon, km, hours=3):
+        """Copies of the balloons within km that were heard lately, nearest first, with d (km) and brg (degrees)."""
+        now, out = time.time(), []
+        with self.lock:
+            for b in self.b.values():
+                d = hav(lat, lon, b["lat"], b["lon"])
+                if (b["src"] == "SDR" and now - b["t"] < 48 * 3600) or (d <= km and now - b["t"] < hours * 3600):
+                    out.append(dict(b, d=d, brg=bearing(lat, lon, b["lat"], b["lon"]), track=list(b["track"])))
+        out.sort(key=lambda b: (now - b["t"] > 1800, b["d"]))
+        return out
+
+
+def sonde_rate(b):
+    return b.get("vv") if b.get("vv") is not None else b.get("vv2")
+
+
+def sonde_state(b):
+    """What the balloon is doing, in a word or two."""
+    if (b.get("land") or {}).get("landed"):
+        return "landed"
+    v, age = sonde_rate(b), time.time() - b["t"]
+    if age > 900:
+        return "signal lost" if b["alt"] > 2500 else "probably down"
+    return "going up" if v is not None and v > 1 else "falling" if v is not None and v < -1 else "floating" if v is not None else "?"
+
+
+class MiniMqtt:
+    """Just enough MQTT 3.1.1 over a secure WebSocket to listen to SondeHub's live feed (receive only)."""
+
+    def __init__(self, url, timeout=20):
+        import base64
+        import ssl
+        import zlib
+        u = urllib.parse.urlsplit(url.strip())
+        if u.scheme not in ("wss", "ws") or not u.hostname:
+            raise OSError("SondeHub gave an address we can't use")
+        port = u.port or (443 if u.scheme == "wss" else 80)
+        s = socket.create_connection((u.hostname, port), timeout=timeout)
+        if u.scheme == "wss":
+            s = ssl.create_default_context().wrap_socket(s, server_hostname=u.hostname)
+        self.s, self.buf, self.pkt, self.msg, self.msgz, self.pid = s, b"", b"", b"", False, 0
+        try:
+            key = base64.b64encode(os.urandom(16)).decode()
+            s.sendall(("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n"
+                       "Sec-WebSocket-Protocol: mqtt\r\nSec-WebSocket-Extensions: permessage-deflate; client_no_context_takeover\r\nUser-Agent: GoBagCommand/%s (%s)\r\n\r\n"
+                       % ((u.path or "/") + ("?" + u.query if u.query else ""), u.netloc.rpartition("@")[2], key, VERSION, CONTACT_EMAIL)).encode())
+            while b"\r\n\r\n" not in self.buf:
+                d = s.recv(4096)
+                if not d or len(self.buf) > 65536:
+                    raise OSError("the live feed hung up")
+                self.buf += d
+            head, self.buf = self.buf.split(b"\r\n\r\n", 1)
+            head = head.decode("latin-1")
+            if " 101" not in head.split("\r\n")[0]:
+                raise OSError("the live feed said: " + head.split("\r\n")[0][:60])
+            if base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode() not in head:
+                raise OSError("the live feed answered oddly")
+            self.fresh = "server_no_context_takeover" in head.lower()
+            self.newz = lambda: zlib.decompressobj(-15)
+            self.z = self.newz() if "permessage-deflate" in head.lower() else None
+            cid = ("GoBagCommand-" + os.urandom(8).hex()).encode()
+            self.send(b"\x10", b"\x00\x04MQTT\x04\x02\x00\x3c" + len(cid).to_bytes(2, "big") + cid)          # clean session, 60 s keep-alive
+            end = time.time() + timeout
+            while True:
+                p = self.read(1.0)
+                if p and p[0] >> 4 == 2:
+                    if p[2][1:2] != b"\x00":
+                        raise OSError("the live feed refused us")
+                    break
+                if time.time() > end:
+                    raise OSError("the live feed didn't answer")
+        except Exception:
+            self.close()
+            raise
+        self.ping_t = time.time()
+
+    def frame(self, op, data):
+        mask = os.urandom(4)
+        n = len(data)
+        ln = bytes([0x80 | n]) if n < 126 else b"\xfe" + n.to_bytes(2, "big") if n < 65536 else b"\xff" + n.to_bytes(8, "big")
+        self.s.settimeout(20)
+        self.s.sendall(bytes([0x80 | op]) + ln + mask + bytes(c ^ mask[i & 3] for i, c in enumerate(data)))
+
+    def send(self, kind, body):
+        n, ln = len(body), b""
+        while True:
+            n, r = divmod(n, 128)
+            ln += bytes([r | (0x80 if n else 0)])
+            if not n:
+                break
+        self.frame(2, kind + ln + body)
+
+    def _topics(self, topics, tail):
+        self.pid = self.pid % 65535 + 1
+        return self.pid.to_bytes(2, "big") + b"".join(len(t.encode()).to_bytes(2, "big") + t.encode() + tail for t in topics)
+
+    def subscribe(self, topics):
+        if topics:
+            self.send(b"\x82", self._topics(topics, b"\x00"))
+
+    def unsubscribe(self, topics):
+        if topics:
+            self.send(b"\xa2", self._topics(topics, b""))
+
+    def _ws(self):
+        """Take one WebSocket frame out of the buffer. -> False when there isn't a whole one yet."""
+        b = self.buf
+        if len(b) < 2:
+            return False
+        n, i = b[1] & 127, 2
+        if n == 126:
+            n, i = int.from_bytes(b[2:4], "big"), 4
+        elif n == 127:
+            n, i = int.from_bytes(b[2:10], "big"), 10
+        if n > 16 << 20:
+            raise OSError("the live feed sent something far too big")
+        if len(b) < i + n:
+            return False
+        data, self.buf, op = b[i:i + n], b[i + n:], b[0] & 15
+        if op == 8:
+            raise OSError("the live feed closed the connection")
+        if op == 9:
+            self.frame(10, data[:125])
+        elif op in (0, 1, 2):
+            if op:
+                self.msg, self.msgz = b"", bool(b[0] & 0x40)
+            self.msg += data
+            if b[0] & 0x80:
+                m = self.msg
+                if self.msgz and self.z:
+                    m = self.z.decompress(m + b"\x00\x00\xff\xff", 16 << 20)
+                    if self.fresh:
+                        self.z = self.newz()
+                self.pkt, self.msg = self.pkt + m, b""
+        return True
+
+    def read(self, timeout=1.0):
+        """-> (first byte, topic, payload) of the next MQTT packet, or None when nothing came."""
+        end = time.time() + timeout
+        while True:
+            n = i = sh = 0
+            whole = False
+            for i in range(1, min(len(self.pkt), 5)):
+                n |= (self.pkt[i] & 127) << sh
+                sh += 7
+                if not self.pkt[i] & 128:
+                    whole = True
+                    break
+            if whole and len(self.pkt) >= i + 1 + n:
+                first, body = self.pkt[0], self.pkt[i + 1:i + 1 + n]
+                self.pkt = self.pkt[i + 1 + n:]
+                if first >> 4 == 3 and len(body) >= 2:
+                    tl = int.from_bytes(body[:2], "big")
+                    skip = 2 + tl + (2 if first & 6 else 0)
+                    return first, body[2:2 + tl].decode("utf-8", "replace"), body[skip:]
+                return first, "", body
+            if self._ws():
+                continue
+            left = end - time.time()
+            if left <= 0:
+                return None
+            self.s.settimeout(left)
+            try:
+                d = self.s.recv(65536)
+            except (socket.timeout, TimeoutError):
+                return None
+            if not d:
+                raise OSError("the live feed hung up")
+            self.buf += d
+
+    def keep(self):
+        if time.time() - self.ping_t > 40:
+            self.ping_t = time.time()
+            self.send(b"\xc0", b"")
+
+    def close(self):
+        try:
+            self.s.close()
+        except OSError:
+            pass
+
+
+class SondeNet:
+    """SondeHub, the way its makers ask for it: look up what is flying once, then listen to the live feed instead of asking again and again."""
+    AGAIN = 600                                               # never ask for the whole list more often than this (seconds)
+
+    def __init__(self, bal):
+        self.bal, self.status, self._stop, self.on = bal, "off", threading.Event(), False
+        self.pos, self.asked, self.url, self.url_t, self.want, self.ok, self.got = (None, None), 0, "", 0, False, False, False
+
+    def start(self, lat, lon):
+        self.stop()
+        self.pos, self._stop, self.on, self.status = (lat, lon), threading.Event(), True, "asking SondeHub what is flying..."
+        threading.Thread(target=self._run, args=(self._stop,), daemon=True).start()
+
+    def stop(self):
+        self._stop.set()
+        self.on = self.ok = False
+        self.status = "off"
+
+    def moved(self, lat, lon):
+        if self.pos[0] is not None and hav(lat, lon, *self.pos) > 100:
+            self.pos, self.want = (lat, lon), True
+
+    def refresh(self):
+        left = self.AGAIN - (time.time() - self.asked)
+        if left > 0:
+            return "The live feed is already up to date. SondeHub asks programs not to fetch the whole list again so soon (%d min to go)." % (left // 60 + 1)
+        self.want = True
+        return "Asking SondeHub again..."
+
+    def get(self, path, raw=False):
+        req = urllib.request.Request(SONDEHUB + path, headers={"User-Agent": "GoBagCommand/%s (%s)" % (VERSION, CONTACT_EMAIL), "Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(req, timeout=25) as r:
+            d = r.read(32 << 20)
+            if r.headers.get("Content-Encoding") == "gzip" or d[:2] == b"\x1f\x8b":
+                import gzip
+                d = gzip.decompress(d)
+        return d.decode("utf-8", "replace") if raw else json.loads(d.decode("utf-8", "replace"))
+
+    def landing(self, p):
+        """One SondeHub prediction -> our landing spot."""
+        if not isinstance(p, dict):
+            return
+        path = p.get("data")
+        try:
+            path = json.loads(path) if isinstance(path, str) else path
+        except ValueError:
+            return
+        if isinstance(path, list) and path and isinstance(path[-1], dict):
+            e = path[-1]
+            t = sonde_num(e.get("time")) or sonde_time(e.get("time")) or time.time()
+            self.bal.predict(sonde_text(str(p.get("vehicle") or p.get("serial") or "")), e.get("lat"), e.get("lon"), t, str(p.get("landed")) == "1")
+
+    def snapshot(self, stop):
+        self.asked, self.want = time.time(), False
+        la, lo = round(self.pos[0], 1), round(self.pos[1], 1)        # about 10 km: near enough, without telling them where you are
+        d = self.get("/sondes?lat=%.1f&lon=%.1f&distance=%d&last=10800" % (la, lo, SONDE_RANGE_KM * 1000))
+        self.got = True
+        if stop.is_set():
+            return
+        for s in (d.values() if isinstance(d, dict) else d if isinstance(d, list) else []):
+            self.bal.add(s, "NET")
+        try:
+            for p in self.get("/predictions?lat=%.1f&lon=%.1f&distance=100000" % (la, lo)) or []:
+                self.landing(p)
+        except Exception as ex:
+            rp_log("sondehub predictions: %s" % str(ex)[:80])           # the live feed brings them anyway
+
+    def _run(self, stop):
+        fails = 0
+        while not stop.is_set():
+            mq = None
+            try:
+                if not self.asked or self.want or time.time() - self.asked > self.AGAIN * min(6, fails + 1):       # the first time, or after a long time without the feed
+                    self.status = "asking SondeHub what is flying..."
+                    self.snapshot(stop)
+                if not self.url or (fails >= 3 and time.time() - self.url_t > 900):             # the address hardly ever changes
+                    self.url, self.url_t = self.get("/sondes/websocket", raw=True).strip().strip('"'), time.time()
+                mq = MiniMqtt(self.url)
+                mq.subscribe(["sondes-new/#"])                                                  # a slow feed: only the first report of each new balloon
+                subs, seen_t, new_t = set(), time.time(), 0
+                while not stop.is_set():
+                    self.ok, self.status = True, "live from SondeHub"
+                    if self.want:
+                        self.snapshot(stop)
+                    if time.time() - new_t > 5:
+                        new_t = time.time()
+                        near = {b["serial"] for b in self.bal.near(self.pos[0], self.pos[1], SONDE_RANGE_KM) if time.time() - b["t"] < 3600}
+                        near = set(sorted(near, key=lambda s: s not in subs)[:40])
+                        mq.subscribe([p + s for s in sorted(near - subs) for p in ("sondes/", "prediction/")])
+                        mq.unsubscribe([p + s for s in sorted(subs - near) for p in ("sondes/", "prediction/")])
+                        subs = near
+                    p = mq.read(1.0)
+                    if p:
+                        seen_t = time.time()
+                        if p[0] >> 4 == 3:
+                            self.message(p[1], p[2])
+                    elif time.time() - seen_t > 120:
+                        raise OSError("the live feed went quiet")
+                    mq.keep()
+                    if time.time() - seen_t < 60:
+                        fails = 0
+            except Exception as ex:
+                fails += 1
+                code = getattr(ex, "code", None)
+                if not self.got and not code:
+                    self.asked = 0                              # never reached them (no internet yet), so that didn't count as asking
+                why = "SondeHub says it is getting too many requests" if code in (403, 429) else "SondeHub answered with error %s" % code if code else \
+                    str(getattr(ex, "reason", "") or getattr(ex, "strerror", "") or ex or ex.__class__.__name__)[:70]
+                rp_log("sondehub: %s" % why)
+                wait = min(600, 15 * 2 ** min(fails - 1, 6)) if code not in (403, 429) else 900
+                self.ok, self.status = False, "no live data (%s) - trying again in %s" % (why, "%d min" % (wait // 60) if wait >= 60 else "%d s" % wait)
+            finally:
+                if mq:
+                    mq.close()
+            if not stop.is_set() and not self.ok:
+                stop.wait(wait)
+
+    def message(self, topic, data):
+        try:
+            d = json.loads(data.decode("utf-8", "replace"))
+        except ValueError:
+            return
+        for j in d if isinstance(d, list) else [d]:
+            if not isinstance(j, dict):
+                continue
+            if topic.startswith("prediction/"):
+                self.landing(dict(j, vehicle=j.get("vehicle") or topic.split("/", 1)[1]))
+            elif topic.startswith("sondes"):
+                lat, lon = sonde_num(j.get("lat")), sonde_num(j.get("lon"))
+                if lat is not None and lon is not None and hav(self.pos[0], self.pos[1], lat, lon) <= SONDE_RANGE_KM:
+                    self.bal.add(j, "NET")
+
+
+def sonde_peaks(rows, want=8):
+    """Signals standing out of an rtl_power sweep. rows = CSV lines. -> [MHz, ...] strongest first."""
+    spec = {}
+    for l in rows:
+        c = l.split(",")
+        try:
+            lo, step, v = float(c[2]), float(c[4]), [float(x) for x in c[6:]]
+        except (IndexError, ValueError):
+            continue
+        for i, p in enumerate(v):
+            if math.isfinite(p):
+                spec.setdefault(int(round((lo + i * step) / 1000.0)), []).append(p)
+    if len(spec) < 20:
+        return []
+    f = sorted(spec)
+    raw = [max(spec[k]) for k in f]
+    sm = [sum(raw[max(0, i - 1):i + 2]) / len(raw[max(0, i - 1):i + 2]) for i in range(len(raw))]
+    out, hot = [], []
+    for i, k in enumerate(f):
+        part = sorted(sm[max(0, i - 60):i + 61])
+        hot.append(sm[i] - part[len(part) // 3])                 # compared with the quieter part of its own neighbourhood
+    for i in sorted(range(len(f)), key=lambda i: -hot[i]):
+        if hot[i] < 4 or len(out) >= want:
+            break
+        if all(abs(f[i] - o[0]) > 15 for o in out):
+            grp = [j for j in range(len(f)) if abs(f[j] - f[i]) <= 8 and hot[j] > hot[i] - 6]
+            wt = [10 ** (sm[j] / 10.0) for j in grp]
+            out.append((f[i], sum(f[j] * w for j, w in zip(grp, wt)) / sum(wt)))
+    return [round(c / 1000.0, 4) for _, c in out]
+
+
+class SondeRadio:
+    """Hears balloons directly with the RTL-SDR: sweep the band, ask the detector what each signal is, then decode the best one."""
+
+    def __init__(self, bal):
+        self.bal, self.on, self.status, self._stop = bal, False, "off", threading.Event()
+        self.procs, self.freq, self.kind, self.frames, self.last_t, self.fixed, self.err = [], None, "", 0, 0, None, ""
+        self.found, self.n_sweep, self.serial, self.th = [], 0, "", None
+
+    def missing(self):
+        if not (shutil.which("rtl_fm") and shutil.which("rtl_power")):
+            return "The RTL-SDR tools aren't installed. Run the Go Bag installer again."
+        if not (sonde_tool("dft_detect") and sonde_tool("rs41mod")):
+            return "The balloon decoder isn't installed. Run the Go Bag installer again and say Yes to the weather balloon decoder."
+        return ""
+
+    def start(self, gain, fixed=None):
+        self.stop()
+        self.fixed, self.gain, self._stop, self.on, self.err = fixed, gain, threading.Event(), True, ""
+        self.frames, self.last_t, self.freq, self.kind, self.serial, self.status = 0, 0, None, "", "", "starting the SDR..."
+        self.th = threading.Thread(target=self._run, args=(self._stop,), daemon=True)
+        self.th.start()
+
+    def stop(self):
+        self._stop.set()
+        self.on = False
+        self.kill()
+        if self.th and self.th is not threading.current_thread():
+            self.th.join(6)                                     # so the SDR really is free when this returns
+        self.status, self.freq, self.kind = "off", None, ""
+        self.bal.save()
+
+    def pids(self):
+        return {p.pid for p in list(self.procs) if p}
+
+    def kill(self):
+        for p in list(self.procs):
+            if p.poll() is None:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                    p.wait(timeout=2)
+                except Exception:
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                        p.wait(timeout=2)
+                    except Exception:
+                        pass
+            for f in (p.stdout, p.stdin):
+                try:
+                    if f:
+                        f.close()
+                except OSError:
+                    pass
+        self.procs = []
+
+    def spawn(self, cmd, **kw):
+        kw.setdefault("stdin", subprocess.DEVNULL)
+        kw.setdefault("stderr", subprocess.DEVNULL)
+        p = subprocess.Popen(cmd, start_new_session=True, preexec_fn=_die_with_parent, **kw)
+        self.procs.append(p)
+        return p
+
+    def sdr_fail(self, path):
+        """Why an SDR program stopped, in its own words, or "" when it gave no error."""
+        tail = [l.strip() for l in read_lines(path, 200) if l.strip()]
+        bad = [l for l in tail if re.search(r"no supported|failed|usb_claim|resource busy|not found", l, re.I)]
+        return "" if not bad else "no RTL-SDR found. Plug it in" if "no supported" in bad[-1].lower() else bad[-1][:80]
+
+    def receive(self, mhz, cmd):
+        """rtl_fm (raw samples, 48 kHz wide) -> a decoder. Returns the decoder."""
+        self.kill()
+        errp = SONDE_TMP + ".sonde.err"
+        os.makedirs(os.path.dirname(errp), exist_ok=True)
+        with open(errp, "w") as ef:
+            rtl = self.spawn(["rtl_fm", "-M", "raw", "-F", "9", "-f", "%d" % round(mhz * 1e6), "-s", "48000", "-g", "%g" % self.gain, "-"], stdout=subprocess.PIPE, stderr=ef)
+        dec = self.spawn(cmd + ["-", "48000", "16"], stdin=rtl.stdout, stdout=subprocess.PIPE)
+        rtl.stdout.close()                                     # the decoder holds it now
+        rtl.stdout = None
+        return dec
+
+    def sweep(self, stop):
+        out = SONDE_TMP + ".sonde.csv"
+        errp = out + ".err"
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        try:
+            os.remove(out)
+        except OSError:
+            pass
+        with open(errp, "w") as ef:
+            p = self.spawn(["rtl_power", "-f", "%dk:%dk:3k" % (SONDE_BAND[0] * 1000, SONDE_BAND[1] * 1000), "-i", "5", "-1", "-g", "%g" % self.gain, out], stdout=subprocess.DEVNULL, stderr=ef)
+        end = time.time() + 45
+        while p.poll() is None and time.time() < end and not stop.is_set():
+            stop.wait(0.2)
+        late = p.poll() is None
+        self.kill()
+        if stop.is_set():
+            return []
+        rows = read_lines(out, 4000)
+        if not rows:
+            raise OSError(self.sdr_fail(errp) or ("the SDR stopped answering. Unplug it and plug it back in" if late else "the SDR sent nothing"))
+        self.n_sweep += 1
+        return sonde_peaks(rows)
+
+    def detect(self, mhz, stop):
+        """What is on this frequency? -> (type or "", True if upside down, offset in Hz)"""
+        p = self.receive(mhz, [sonde_tool("dft_detect"), "-t", "8", "--iq", "--bw", "20", "--dc"])
+        got, done = [], threading.Event()
+
+        def rd():
+            for l in iter(p.stdout.readline, b""):
+                got.append(l.decode("ascii", "ignore"))
+            done.set()
+        threading.Thread(target=rd, daemon=True).start()
+        end = time.time() + 20
+        while not done.is_set() and time.time() < end and not stop.is_set():
+            done.wait(0.2)
+        why = self.sdr_fail(SONDE_TMP + ".sonde.err") if not got else ""
+        self.kill()
+        if why:
+            raise OSError(why)
+        hits = [m for m in (re.match(r"(\w+):\s*(-?[\d.]+)(?:\s*,\s*([-+]?[\d.]+)\s*Hz)?", l) for l in got) if m]
+        if not hits:
+            return "", False, 0.0
+        m = max(hits, key=lambda m: abs(float(m.group(2))))
+        return m.group(1), m.group(2).startswith("-"), float(m.group(3) or 0)
+
+    def decode(self, mhz, kind, flip, stop):
+        """Decode until the balloon goes quiet. -> how many good frames came."""
+        name, prog, opts = SONDE_TYPES[kind]
+        exe = sonde_tool(prog)
+        if not exe:
+            raise OSError("the %s decoder is missing. Run the Go Bag installer again" % name)
+        p = self.receive(mhz, [exe] + opts + ["--json"] + (["-i"] if flip and prog != "imet4iq" else []))
+        self.freq, self.kind, self.frames, self.last_t = mhz, name, 0, 0
+        t0, box, n = time.time(), collections.deque(), 0
+
+        def rd():
+            for l in iter(p.stdout.readline, b""):
+                box.append(l)
+        threading.Thread(target=rd, daemon=True).start()
+        sv = time.time()
+        while not stop.is_set():
+            while box:
+                l = box.popleft().decode("utf-8", "ignore").strip()
+                if not l.startswith("{"):
+                    continue
+                try:
+                    j = json.loads(l)
+                except ValueError:
+                    continue
+                if prog == "imet4iq" and str(j.get("id", "")).lower().startswith("imet"):
+                    j["id"] = "IMET-%d" % round(mhz * 1000)              # these don't send a serial number
+                j["freq_mhz"] = mhz
+                if "xxxx" in str(j.get("id")):
+                    j["id"] = "DFM-%d" % round(mhz * 1000)               # its serial number comes later
+                elif str(j.get("id")).startswith("DFM-"):
+                    j["id"] = j["id"][4:].strip()                        # SondeHub lists these by the number alone: the same balloon must not show twice
+                s = self.bal.add(j, "SDR")
+                if s:
+                    if self.serial == "DFM-%d" % round(mhz * 1000) != s:
+                        with self.bal.lock:                              # now we know its real name: same balloon, one line
+                            old = self.bal.b.pop(self.serial, None)
+                            if old and s in self.bal.b:
+                                self.bal.b[s]["track"] = old["track"] + self.bal.b[s]["track"]
+                    self.serial, self.last_t, n = s, time.time(), n + 1
+                    self.frames = n
+                    self.write(j)
+            quiet_for = time.time() - (self.last_t or t0)
+            self.status = ("decoding %s on %.3f MHz" % (name, mhz)) if n and quiet_for < 15 else "%s on %.3f MHz: %s" % (name, mhz, "signal lost, still listening" if n else "locking on...")
+            if p.poll() is not None or quiet_for > (180 if n else 45):
+                break
+            if time.time() - sv > 30:
+                sv = time.time()
+                self.bal.save()
+            stop.wait(0.3)
+        why = self.sdr_fail(SONDE_TMP + ".sonde.err") if p.poll() is not None and not stop.is_set() else ""
+        self.kill()
+        if why:
+            raise OSError(why)
+        return n
+
+    def write(self, j):
+        try:
+            new = not os.path.exists(SONDE_CSV)
+            if not new and os.path.getsize(SONDE_CSV) > 20 << 20:
+                os.replace(SONDE_CSV, SONDE_CSV + ".old")
+                new = True
+            with open(SONDE_CSV, "a") as f:
+                if new:
+                    f.write("heard_utc,serial,type,lat,lon,alt_m,climb_mps,speed_mps,heading,temp_c,humidity,mhz\n")
+                f.write(",".join([time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())] + [re.sub(r"[,\n]", " ", str(j.get(k, ""))) for k in
+                                 ("id", "type", "lat", "lon", "alt", "vel_v", "vel_h", "heading", "temp", "humidity", "freq_mhz")]) + "\n")
+        except OSError:
+            pass
+
+    def _run(self, stop):
+        fails, skip = 0, {}                                    # skip: signals that weren't balloons {kHz: when to look again}
+        while not stop.is_set():
+            try:
+                self.freq, self.kind, self.serial = None, "", ""
+                if self.fixed:
+                    todo = [self.fixed]
+                else:
+                    self.status = "sweeping %.0f to %.0f MHz for balloons..." % (SONDE_BAND[0], SONDE_BAND[1])
+                    todo = [f for f in self.sweep(stop) if not any(abs(f * 1000 - k) < 8 and t > time.time() for k, t in skip.items())]
+                fails, hit = 0, False
+                for i, f in enumerate(todo):
+                    if stop.is_set():
+                        break
+                    self.status = "checking %.3f MHz%s..." % (f, "" if self.fixed else " (signal %d of %d)" % (i + 1, len(todo)))
+                    kind, flip, off = self.detect(f, stop)
+                    if stop.is_set():
+                        break
+                    if kind in SONDE_TYPES:
+                        self.err, hit = "", True
+                        n = self.decode(f + (off / 1e6 if abs(off) > 500 else 0), kind, flip, stop)
+                        if not n:
+                            skip[int(f * 1000)] = time.time() + 120
+                        break
+                    if kind:
+                        self.err = "Heard %s on %.3f MHz. Go Bag Command can't read that type." % (SONDE_CANT.get(kind, kind), f)
+                    skip[int(f * 1000)] = time.time() + (600 if kind else 180)
+                if stop.is_set():
+                    break
+                if not hit:
+                    self.status = "no balloon on %.3f MHz yet, still listening" % self.fixed if self.fixed else "no balloons heard (sweep %d), looking again" % self.n_sweep
+                    stop.wait(2 if self.fixed else 10)
+            except Exception as ex:
+                self.kill()
+                fails += 1
+                self.status = "SDR problem: %s" % (str(ex)[:110] or ex.__class__.__name__)
+                if fails >= 4:
+                    self.on = False
+                    self.status += " (stopped - press S to try again)"
+                    return
+                stop.wait(4)
+        self.kill()
+
+
+SONDE_HELP = [
+    ('WHAT THIS IS', [("p", "Weather stations all over the world launch a balloon twice a day. It carries a small transmitter (a radiosonde) to about 100,000 feet, bursts, and comes down on a parachute. Anyone may listen, and many people go and find them.")]),
+    ('FROM THE INTERNET (I)', [("p", "INTERNET (press I): balloons within 250 miles that SondeHub's volunteer receivers hear right now. Go Bag Command asks for the list once, then follows SondeHub's live feed. R asks again, at most every 10 minutes, because SondeHub asks programs not to keep fetching it. Your position is sent rounded to about 6 miles.")]),
+    ('OFF THE AIR WITH AN RTL-SDR (S)', [("p", "SDR (press S): hears balloons straight from the sky with an RTL-SDR, with no internet. It sweeps 400 to 406 MHz, checks what each signal is, and decodes the strongest balloon. It follows one balloon at a time. When it goes quiet for 3 minutes it looks for another. Know the frequency already? Press F."),
+        ("p", "Use an antenna for 400 MHz (a 70 cm ham antenna works) with a clear view of the sky. High up, a balloon can be heard 200 miles away or more; near the ground, only a few miles.")]),
+    ('WHICH BALLOONS IT CAN READ', [("p", "IT CAN READ: Vaisala RS41 and Graw DFM (the two kinds US stations launch), Meteomodem M10 and M20, InterMet iMet-4 and iMet-54, Lockheed LMS6 (400 MHz), Meisei iMS-100, Meteo-Radiy MRZ, Meteosis MTS01, CF-06 and GTH-3."),
+        ("p", "IT CAN'T READ: Vaisala RS92 and InterMet iMet-1 (old types), Meteolabor C34 and C50, Weathex, military or encrypted balloons, and any balloon on 1680 MHz.")]),
+    ('LANDING SPOTS', [("p", "LANDING SPOTS ARE ESTIMATES. SondeHub works them out from a wind forecast. With no internet, Go Bag Command uses the winds the balloon measured on its way, and knows nothing about hills. Either can be miles off, and both are poor until the balloon bursts."),
+        ("p", "Going to look for one? Stay off private land, roads, railways, power lines and water. A payload often has a label saying what to do with it.")]),
+    ('SHARING THE SDR', [("p", "ONE THING AT A TIME: only one program can use the RTL-SDR. Turn off the aircraft tracker (O here), Weather Alerts, the SDR Receiver and SatDump first. Closing this tab (X) frees the SDR; Esc leaves it listening."),
+        ("p", "Everything your SDR hears is also saved in ~/.cache/gobag-balloons.csv, and the last position is kept for two days.")]),
+    ('CREDITS', [("p", "Internet data: SondeHub and its contributors, Creative Commons BY-SA 2.0. Decoders: RS by rs1729, GPL-3.0.")]),
+]
+
+
+class BalloonScreens:
+    def sonde_parts(self):
+        if not getattr(self, "bal", None):
+            self.bal = Balloons()
+            self.snet, self.srad = SondeNet(self.bal), SondeRadio(self.bal)
+        return self.bal, self.snet, self.srad
+
+    def sonde_here(self):
+        lat, lon, _ = self.watch.loc
+        return (lat, lon) if lat is not None else (settings()["home"][0], settings()["home"][1])
+
+    def sonde_screen(self):
+        scr = self.scr
+        bal, net, rad = self.sonde_parts()
+        lat, lon = self.sonde_here()
+        S = dict(sel="", msg="", busy=False, guess=0)
+        if settings().get("sonde_net", True):
+            net.start(lat, lon)
+
+        def sdr_busy():
+            return [] if rad.on else sdr_users(rad.pids())
+
+        def sdr_start():
+            why = rad.missing()
+            if why:
+                S["msg"] = why
+                return
+            b = sdr_busy()
+            if b:
+                names = {"readsb": "the aircraft tracker", "satdump": "SatDump", "satdump-ui": "SatDump", "gqrx": "Gqrx", "sdrpp": "SDR++", "rtl_fm": "another SDR screen or Weather Alerts",
+                         "rtl_power": "the SDR Receiver's scan"}
+                S["msg"] = "The SDR is busy (%s).%s" % (", ".join(names.get(p, p) for p in b), " Press O to turn the aircraft tracker off, then S." if b == ["readsb"] else " Turn that off first, then press S.")
+                return
+            rad.start(settings().get("scan_gain", 40.0), settings().get("sonde_freq"))
+            S["msg"] = "Listening with the SDR. A sweep takes about 20 seconds, then each signal is checked."
+
+        def job(fn):
+            if S["busy"]:
+                return
+            S["busy"] = True
+
+            def run():
+                try:
+                    fn()
+                except Exception as ex:
+                    S["msg"] = "That didn't work: %s" % str(ex)[:80]
+                S["busy"] = False
+            threading.Thread(target=run, daemon=True).start()
+        try:
+            while True:
+                self.begin_frame()
+                h, w = scr.getmaxyx()
+                self.frame(h, w, self.cp(12) | curses.A_BOLD)
+                if h < 20 or w < 70:
+                    self.put(2, 3, "Window too small - make it bigger", self.cp(17))
+                    scr.refresh()
+                    if self.screen_nav(scr.getch()):
+                        break
+                    continue
+                t = " WEATHER BALLOONS "
+                self.put(1, (w - len(t)) // 2, t, self.cp(13) | curses.A_BOLD)
+                lat, lon = self.sonde_here()
+                net.moved(lat, lon)
+                now = time.time()
+                if now - S["guess"] > 5:
+                    S["guess"] = now
+                    bal.guess()
+                bs = bal.near(lat, lon, SONDE_RANGE_KM)
+                i = next((k for k, b in enumerate(bs) if b["serial"] == S["sel"]), 0)
+                S["sel"] = bs[i]["serial"] if bs else ""
+                good, bad = self.cp(9) | curses.A_BOLD, self.cp(17) | curses.A_BOLD
+                self.put(2, 3, ("● " if net.ok else "○ ") + ("INTERNET  " + net.status)[: w - 8], good if net.ok else self.cp(10) if not net.on else self.cp(13))
+                sline = "SDR       " + rad.status + (("   %d report%s" % (rad.frames, "" if rad.frames == 1 else "s")) if rad.frames else "")
+                live = rad.on and now - rad.last_t < 15
+                self.put(3, 3, ("● " if live else "○ ") + sline[: w - 8], good if live else bad if "problem" in rad.status else self.cp(10) if not rad.on else self.cp(13))
+                if rad.err and rad.on:
+                    self.put(4, 5, rad.err[: w - 8], self.cp(17))
+                # ----- the selected balloon
+                det = []
+                if bs:
+                    b = bs[i]
+                    v, la = sonde_rate(b), b.get("land")
+                    det.append(("%s   %s   %s" % (b["serial"], b.get("type", "?"), sonde_state(b).upper()), 1))
+                    det.append(("Position   %.4f, %.4f   grid %s   %.1f mi at %d° (%s)" % (b["lat"], b["lon"], grid(b["lat"], b["lon"]), b["d"] / 1.609344, b["brg"], compass(b["brg"])), 0))
+                    det.append(("Height     %s ft%s%s" % (format(int(b["alt"] * 3.28084), ","), "" if v is None else "   %s %d ft/min" % ("up" if v >= 0 else "down", abs(v) * 196.85),
+                                                              "" if b.get("vh") is None else "   moving %d mph%s" % (b["vh"] * 2.23694, "" if b.get("hdg") is None else " toward %s" % compass(b["hdg"]))), 0))
+                    ex = [x for x in ("" if b.get("temp") is None else "%d°F outside" % round(b["temp"] * 1.8 + 32), "" if b.get("hum") is None else "humidity %d%%" % b["hum"],
+                                      "" if b.get("freq") is None else "%.3f MHz" % b["freq"], "heard by your SDR" if b["src"] == "SDR" else "heard by %s" % b.get("by", "SondeHub"), ago(now - b["t"])) if x]
+                    det.append(("Signal     " + "   ".join(ex), 0))
+                    if la:
+                        d, br = hav(lat, lon, la["lat"], la["lon"]), bearing(lat, lon, la["lat"], la["lon"])
+                        det.append(("Landing    %s%.4f, %.4f   %.1f mi at %d° (%s)%s" % ("" if la.get("landed") else "about ", la["lat"], la["lon"], d / 1.609344, br, compass(br),
+                                    "   around " + time.strftime("%H:%M", time.localtime(la["t"])) if la["t"] > now - 86400 and not la.get("landed") else ""), 2))
+                        det.append(("           ESTIMATE from %s. %s" % (la["by"] if la["by"] == "SondeHub" else "the winds this balloon measured", "It can be miles off, more so before the balloon bursts."
+                                    if not la.get("rough") else "Very rough until it bursts (burst height is a guess)."), 3))
+                    else:
+                        det.append(("Landing    no estimate yet" + (" (with no internet, it comes once the balloon is above 50,000 ft or falling)" if b["src"] == "SDR" and b["alt"] < 15000 else ""), 3))
+                det = wrap_box_lines(det, w - 4)
+                dh = len(det) + 2 if det else 0
+                # ----- the list
+                y0 = 5
+                view = max(2, h - y0 - dh - 8)
+                wide = w >= 96
+                head = "%-15s %-9s %8s %9s %9s %7s %7s  %-4s %s" % ("BALLOON", "TYPE", "DISTANCE", "DIRECTION", "HEIGHT FT", "FT/MIN", "SPEED", "FROM", "HEARD") if wide else \
+                    "%-13s %6s %8s %8s %6s %4s" % ("BALLOON", "MILES", "DIR", "FEET", "UP/DN", "AGE")
+                rows = [(head, 3)]
+                first = max(0, min(i - view // 2, len(bs) - view))
+                for k, b in enumerate(bs[first:first + view]):
+                    v = sonde_rate(b)
+                    mk = "►" if first + k == i else " "
+                    age = ago(now - b["t"]).replace(" ago", "").replace("just now", "now")
+                    dr = "%d° %s" % (b["brg"], compass(b["brg"]))
+                    if wide:
+                        l = "%s%-14s %-9s %5.1f mi %9s %9s %7s %7s  %-4s %s" % (mk, b["serial"][:14], b.get("type", "?")[:9], b["d"] / 1.609344, dr, format(int(b["alt"] * 3.28084), ","),
+                                                                               "-" if v is None else "%+d" % (v * 196.85), "-" if b.get("vh") is None else "%d mph" % (b["vh"] * 2.23694), b["src"], age)
+                    else:
+                        l = "%s%-12s %6.1f %8s %8d %6s %4s" % (mk, b["serial"][:12], b["d"] / 1.609344, dr, b["alt"] * 3.28084, "-" if v is None else "%+d" % (v * 196.85), age)
+                    rows.append((l, 1 if first + k == i else 3 if now - b["t"] > 900 else 2 if v is not None and v < -1 else 0))
+                if not bs:
+                    rows.append(("Nothing in the air within %d miles right now." % round(SONDE_RANGE_KM / 1.609344) if net.ok or rad.on else "Nothing yet.", 0))
+                    rows.append(("Most US stations launch around 11:00 and 23:00 UTC (%s and %s your time). A flight lasts about 2 hours." % tuple(
+                        time.strftime("%H:%M", time.localtime(calendar.timegm((2027, 1, 1, u, 0, 0, 0, 0, 0)) + (int(now) // 86400 - calendar.timegm((2027, 1, 1, 0, 0, 0, 0, 0, 0)) // 86400) * 86400)) for u in (11, 23)), 3))
+                rows = [(r[: w - 6], lv) for r, lv in rows]
+                y = y0 + self.box(y0, 2, w - 4, "WITHIN %d MILES: %d" % (round(SONDE_RANGE_KM / 1.609344), len(bs)) + ("   (%d-%d)" % (first + 1, min(len(bs), first + view)) if len(bs) > view else ""), rows)
+                if det:
+                    y += self.box(y, 2, w - 4, "SELECTED", det)
+                if S["msg"]:
+                    for k, l in enumerate(wrap_msg(S["msg"], w - 6)[: max(1, h - 4 - y)]):
+                        self.put(y + k, 3, l, self.cp(13) | curses.A_BOLD)
+                c = (SONDE_CREDIT if w > 116 else "Data: SondeHub, CC BY-SA 2.0") + ". Landing spots are estimates."
+                self.put(h - 3, max(1, (w - len(c)) // 2), c[: w - 2], self.cp(10))
+                self.screen_footer(("[I]nternet %s  [S]DR %s  [M]ap  [F]req%s  [G]ain %g  [R]efresh  [H]elp" if w > 100 else "[I]net %s [S]DR %s [M]ap [F]req%s [G]ain %g [H]elp") % (
+                    "on" if net.on else "off", "on" if rad.on else "off", " %.3f" % settings()["sonde_freq"] if settings().get("sonde_freq") else "", settings().get("scan_gain", 40.0)))
+                scr.timeout(500)
+                scr.refresh()
+                ch = scr.getch()
+                if ch == -1:
+                    continue
+                if self.screen_nav(ch):
+                    break
+                c = chr(ch).lower() if 0 < ch < 256 else ""
+                if ch == curses.KEY_UP and bs:
+                    S["sel"] = bs[(i - 1) % len(bs)]["serial"]
+                elif ch == curses.KEY_DOWN and bs:
+                    S["sel"] = bs[(i + 1) % len(bs)]["serial"]
+                elif c == "i":
+                    save_settings(sonde_net=not net.on)
+                    if net.on:
+                        net.stop()
+                    else:
+                        net.start(lat, lon)
+                    S["msg"] = ""
+                elif c == "s" and not S["busy"]:
+                    if rad.on:
+                        S["msg"] = "Stopping the SDR..."
+                        job(lambda: (rad.stop(), S.update(msg="The SDR is free for other programs.")))
+                    else:
+                        S["msg"] = "Checking the SDR..."
+                        job(sdr_start)
+                elif c == "o":
+                    if self.watch.adsb or "readsb" in self.watch.sdr:
+                        self.toggle_adsb()
+                        S["msg"] = "Turning the aircraft tracker off. Give it a few seconds, then press S."
+                elif c == "r":
+                    S["msg"] = net.refresh() if net.on else "The internet side is off. Press I to turn it on."
+                elif c == "f":
+                    v = self._prompt("BALLOON FREQUENCY IN MHz  (400 to 406, empty = find them by itself)", "%.3f" % settings()["sonde_freq"] if settings().get("sonde_freq") else "", 8, allowed="0123456789.")
+                    if v is not None:
+                        f = sonde_num(v) if v.strip() else None
+                        if v.strip() and not (f and 400 <= f <= 406):
+                            S["msg"] = "Balloons transmit between 400 and 406 MHz."
+                        else:
+                            save_settings(sonde_freq=f)
+                            S["msg"] = "Listening on %.3f MHz only." % f if f else "It will find balloons by itself."
+                            if rad.on:
+                                job(lambda: (rad.stop(), sdr_start()))
+                elif c == "g":
+                    v = sonde_num(self._prompt("RTL-SDR GAIN IN dB  (0 to 50)", "%g" % settings().get("scan_gain", 40.0), 4, allowed="0123456789."))
+                    if v is not None and 0 <= v <= 50:
+                        save_settings(scan_gain=v)
+                        if rad.on:
+                            job(lambda: (rad.stop(), sdr_start()))
+                elif c == "m":
+                    tab, self.tabscreen = self.tabscreen, False           # Esc on the map comes back here, not to the menu
+                    try:
+                        self.radar_screen("sonde")
+                    finally:
+                        self.tabscreen = tab
+                    self.repaint = True
+                elif c == "h":
+                    self.doc_view("WEATHER BALLOONS HELP", lambda wd: [(t_, cheat_section(b_, wd)) for t_, b_ in SONDE_HELP])
+                    self.repaint = True
+        finally:
+            net.stop()
+            rad.stop()
+
+
+class App(BalloonScreens, SentryScreens, RadioProgScreens, RadioSetupScreens, BackupScreens, SetupScreens, Screens, LogScreens, DocScreens, AprsMsgScreens, WinlinkScreens, ToolScreens, ScanScreens, MapScreens, PacketScreens, RepeaterScreens, TripScreens, PowerRemoteScreens, Ft8Screens, KbScreens, WsprScreens, PacketTermScreens, CwScreens, SatScreens, BluetoothScreens):
     def __init__(self, scr):
         self.scr, self.msg, self.msg_t, self.confirm = scr, "", 0, None
         st = settings()
@@ -24777,7 +25840,7 @@ class App(SentryScreens, RadioProgScreens, RadioSetupScreens, BackupScreens, Set
               "log": self.log_screen, "cheat": self.cheat_screen, "map": self.contact_map, "winlink": self.winlink_screen,
               "scan": self.scan_screen, "family": self.family_screen, "power": self.power_screen, "bands": self.privileges_screen,
               "about": self.about_screen, "packets": self.packet_screen, "rptr": self.repeater_screen, "radiosetup": self.radiosetup_screen, "backupcfg": self.backupcfg_screen, "trip": self.trip_screen, "radioprog": self.radioprog_screen,
-              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "btaudio": self.btaudio_screen, "sentry": self.sentry_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen}[e["a"]]
+              "battery": self.battery_screen, "remote": self.remote_screen, "ft8": self.ft8_screen, "kb": self.kb_screen, "wspr": self.wspr_screen, "pterm": self.pterm_screen, "cw": self.cw_screen, "btradio": self.btradio_screen, "btsetup": self.btsetup_screen, "btaudio": self.btaudio_screen, "sentry": self.sentry_screen, "howto": self.howto_screen, "lingo": self.lingo_screen, "satstn": self.satstn_screen, "sonde": self.sonde_screen}[e["a"]]
         if self.tabs:
             cmd = "%s %s --screen %s" % (shlex.quote(sys.executable), shlex.quote(os.path.abspath(__file__)), e["a"])
             r = open_tab(e["tab"], cmd, own=True)
@@ -25462,6 +26525,7 @@ class HdrWin:
 
 APP_INFO = {   # what each screen is, in one line (shown under its name)
     "radar_screen": ("Live aircraft from your ADS-B receiver, plotted around you", None),
+    "sonde_screen": ("Weather balloons near you, from the internet or your own SDR", None),
     "gps_screen": ("Your GPS fix, satellites and grid square", None),
     "log_screen": ("Your contact logbook: log QSOs, look them up, export", None),
     "satstn_screen": ("Satellite passes, a sky view of each, and what to hear", lambda s: (
@@ -25513,8 +26577,8 @@ def _title_screens():
               "repeater_screen": "Repeaters Near Me", "backupcfg_screen": "Backup Setup", "radiosetup_screen": "Radio Setup", "trip_screen": "Repeater Trip Planner", "radioprog_screen": "Bluetooth Radio Programmer",
               "battery_screen": "Battery Monitor", "remote_screen": "Remote Access", "ft8_screen": "FT8 / FT4 Station", "kb_screen": "PSK31 / RTTY Station", "wspr_screen": "WSPR Receiver",
               "aprsmsg_screen": "APRS Messages", "fieldday_screen": "Field Day Info", "sats_screen": "Satellite Passes",
-              "emergency": "Emergency Mode",
-              "radar_screen": lambda args: "APRS Map" if (args and args[0] == "aprs") else "Aircraft Radar"}
+              "emergency": "Emergency Mode", "sonde_screen": "Weather Balloons",
+              "radar_screen": lambda args: "APRS Map" if (args and args[0] == "aprs") else "Weather Balloon Map" if (args and args[0] == "sonde") else "Aircraft Radar"}
     for name, t in titles.items():
         fn = getattr(App, name, None)
         if fn is None:
@@ -25529,7 +26593,9 @@ def _title_screens():
                 info = APP_INFO.get(fn.__name__)
                 if fn.__name__ == "radar_screen" and a and a[0] == "aprs":
                     info = ("Stations heard on APRS, plotted on a map around you", None)
-                if fn.__name__ == "radar_screen" and not (a and a[0] == "aprs"):
+                if fn.__name__ == "radar_screen" and a and a[0] == "sonde":
+                    info = ("Weather balloons and their estimated landing spots", None)
+                elif fn.__name__ == "radar_screen" and not (a and a[0] == "aprs"):
                     info = APP_INFO["radar_screen"]
                 root = self.scr
                 use = bool(info) and not getattr(self, "hdr", None) and GFX.on()
@@ -25571,7 +26637,7 @@ def main(scr):
          "gps": app.gps_screen, "log": app.log_screen, "cheat": app.cheat_screen, "map": app.contact_map,
          "winlink": app.winlink_screen, "scan": app.scan_screen, "family": app.family_screen, "power": app.power_screen,
          "bands": app.privileges_screen, "about": app.about_screen, "packets": app.packet_screen, "rptr": app.repeater_screen, "radiosetup": app.radiosetup_screen, "backupcfg": app.backupcfg_screen, "trip": app.trip_screen, "radioprog": app.radioprog_screen,
-         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "btaudio": app.btaudio_screen, "sentry": app.sentry_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen}.get(mode, lambda: None)()
+         "battery": app.battery_screen, "remote": app.remote_screen, "ft8": app.ft8_screen, "kb": app.kb_screen, "wspr": app.wspr_screen, "pterm": app.pterm_screen, "cw": app.cw_screen, "btradio": app.btradio_screen, "btsetup": app.btsetup_screen, "btaudio": app.btaudio_screen, "sentry": app.sentry_screen, "howto": app.howto_screen, "lingo": app.lingo_screen, "satstn": app.satstn_screen, "sonde": app.sonde_screen}.get(mode, lambda: None)()
         return
     if PUBLIC and not settings().get("setup_done"):
         app.setup_wizard(True)
@@ -29825,7 +30891,7 @@ By [Hamer Radio Labs](https://github.com/BubsGarage) / Bub's Garage. Free and op
 
 Go Bag Command puts the tools you want in the field on one screen with tabs along the bottom:
 aircraft and APRS maps, APRS and packet through Direwolf (or a Bluetooth radio such as the BTECH UV-Pro), Winlink, FT8, FT4, PSK31, PSK63, RTTY, WSPR (receive) and CW stations, an SDR receiver,
-satellite passes and weather-satellite recording, NOAA weather alerts, a scanner for the Wi-Fi and Bluetooth devices around you (Sentry Scanner), a logbook with Field Day support,
+satellite passes and weather-satellite recording, weather balloon tracking (from the internet or off the air), NOAA weather alerts, a scanner for the Wi-Fi and Bluetooth devices around you (Sentry Scanner), a logbook with Field Day support,
 "Can I Transmit Here?" (US license privileges), a repeater finder and trip planner that writes CHIRP files,
 battery and solar calculators, backups and more. Every screen is driven from the keyboard.
 
@@ -29834,7 +30900,7 @@ battery and solar calculators, backups and more. Every screen is driven from the
 | You have | You get |
 |---|---|
 | Any Debian/Ubuntu-based Linux laptop (Ubuntu, Linux Mint, Linux Lite, Pop!_OS...) | Logbook, Can I Transmit Here?, repeater lists, trip planner, power calculators, digital modes info, Q codes, Field Day info, backups |
-| An RTL-SDR receiver | SDR receiver, aircraft tracking, weather alerts, SDR packet monitor, satellite recordings |
+| An RTL-SDR receiver | SDR receiver, aircraft tracking, weather balloons off the air, weather alerts, SDR packet monitor, satellite recordings |
 | A USB GPS receiver | Live position, clock, satellite pass times (otherwise you type your home location) |
 | A radio and a sound/PTT interface such as a Digirig | APRS, packet, Winlink over radio, FT8, FT4, PSK31, RTTY, CW, Fldigi |
 | A radio with a Bluetooth TNC, such as the BTECH UV-Pro | APRS, packet, Winlink and radio programming with no cable: see **Bluetooth radios** below (BLUETOOTH > Bluetooth Radio Setup) |
@@ -29855,7 +30921,7 @@ the GPS service and Pat on and off. It says so before it starts. The download is
 Options: `--minimal` (core only), `--yes` (no questions), `boot` (also start at login), `--uninstall`, `--purge`.
 
 It installs: Python, tmux, Kitty, rtl-sdr, multimon-ng, gpsd, Direwolf, Fldigi, WSJT-X, Kiwix tools, CHIRP, Pat, the CW engine, and US map data (Natural Earth, about 30 MB)
-and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
+and the FT8 encoder. It offers (default yes: press Enter to accept, or type n to skip): the aircraft tracker (readsb), the weather balloon decoder (RS), SatDump, and the extra digital-mode programs JS8Call, FreeDV and QSSTV.
 
 ## First run
 
@@ -29988,6 +31054,7 @@ time of writing: **check each project's own license**, which is the one that cou
 | tmux | Tabs | ISC |
 | Kitty | Terminal that draws the smooth logos | GPL-3.0 |
 | readsb (optional) | Aircraft tracking | GPL-3.0 |
+| RS by rs1729 (github.com/rs1729/RS), optional | Weather balloon (radiosonde) detector and decoders | GPL-3.0 |
 | ZBM2 CW Tool by Deric Knight (KO6EJV) | CW decoder and rig engine | MIT |
 | bleak | Bluetooth LE for radio programming and BLE TNCs | MIT |
 | benlink, HTCommander (protocol work) | Benshi radio protocol used by radio_ble.py; the radio audio codec and framing used by radio_audio.py (ported from PocketHF's port of HTCommander's radio_audio_codec.cpp, Copyright 2026 Ylian Saint-Hilaire) | Apache-2.0 |
@@ -30004,6 +31071,7 @@ time of writing: **check each project's own license**, which is the one that cou
 | RepeaterBook.com | Files you export yourself and import | Their data and terms apply to your files. |
 | CelesTrak | Satellite orbit data | Requests are rate-limited to follow their rules. |
 | NOAA / National Weather Service, SWPC | Alerts, forecasts, band conditions | U.S. government public data. |
+| SondeHub (sondehub.org) | Weather balloon positions and landing predictions, from its volunteer receivers | Creative Commons BY-SA 2.0: credit SondeHub and share changes to the data under the same licence. |
 | Natural Earth | Coastlines, borders, cities, airports for the maps | Public domain. |
 | U.S. Census Bureau | County names for weather-alert codes | Public service. |
 | U.S. Census Bureau gazetteer | City, town and county middle points for repeater lists with no coordinates | Public domain. |
@@ -30033,6 +31101,7 @@ This page is a plain-language summary, not legal advice. Each service's own term
 | **CelesTrak** (celestrak.org) | Satellite orbits | Not asked for the same group more than once an hour; stops and waits on any error. Uses CelesTrak's newer JSON format (the old TLE text format is being retired), and falls back to the old one only if the new one can't be read. |
 | **National Weather Service** (api.weather.gov) | Alerts, forecasts, observations | Free, no key; every request carries a User-Agent with a contact address. |
 | **NOAA Space Weather Prediction Center** | Band conditions | US government public data. |
+| **SondeHub** (api.v2.sondehub.org) | Weather Balloons: positions and landing predictions | Used only while the Weather Balloons tab is open with the internet side on. Asks for the list of balloons once (at most every 10 minutes if you press R), then follows the live feed, as SondeHub asks, and only for balloons near you. Each connection has its own ID and uses compression. Your position is rounded to 0.1 degree (about 6 miles). Waits longer after every error. Data: SondeHub and its contributors, [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/); shown with credit. Go Bag Command sends nothing to SondeHub from your SDR. |
 | **OpenStreetMap Nominatim** | Turning a town or address into a position (setup wizard, trip planner) | At most one request per second, identified requests, only when you type a place. Map data © OpenStreetMap contributors, ODbL. |
 | **OSRM** (router.project-osrm.org) | Driving routes for the Trip Planner | One request per trip you plan. Routes use OpenStreetMap data (© OpenStreetMap contributors, ODbL); routing by OSRM. This public server is shared, best-effort and can change its rules. |
 | **US Census Bureau geocoder** | Street addresses | Public service, used only when you type an address. |

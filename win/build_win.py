@@ -142,7 +142,9 @@ def main():
         "\n\n## Also used by the Windows edition\n\nPython (PSF licence, python-build-standalone builds), Windows Terminal with the Cascadia font (MIT / SIL OFL), windows-curses (PSF) with "
         "PDCurses (public domain), PortAudio (MIT) through python-sounddevice (MIT), pySerial (BSD), Bleak (MIT) with PyWinRT (MIT), NumPy (BSD), Pillow (MIT-CMU), psutil (BSD), "
         "ONNX Runtime (MIT), rtl-sdr (GPL-2.0-or-later, RTL-SDR Blog builds), CHIRP (GPL-3.0) with wxPython (wxWindows Library Licence). The installer downloads them "
-        "from their own projects. gen_ft8.exe is ft8_lib (MIT) by Karlis Goba, compiled with win/make-gen_ft8.sh; it is included in the installer.\n")
+        "from their own projects. gen_ft8.exe is ft8_lib (MIT) by Karlis Goba, compiled with win/make-gen_ft8.sh; it is included in the installer. "
+        "The weather balloon decoders in bin\\sonde are RS by rs1729 (GPL-3.0, commit a22dac0), unchanged, compiled with win/make-sonde.sh. Their complete source is "
+        "win/bin/sonde-src.zip in Go Bag Command's own repository (github.com/BubsGarage/go-bag-command).\n")
     files = {"gobag.py": win, "gobag_win.py": read(HERE, "gobag_win.py"), "gobag_winradio.py": read(HERE, "gobag_winradio.py"), "winaudio.py": read(HERE, "winaudio.py"), "gobag_winpics.py": read(HERE, "gobag_winpics.py"),
              "macaudio.py": read(a.src, "mac", "macaudio.py"), "run-chirp.py": read(HERE, "run-chirp.py"), "terminal-settings.json": read(HERE, "terminal-settings.json"),
              "radio_ble.py": read(a.src, "radio_ble.py"), "radio_audio.py": read(a.src, "radio_audio.py"),
@@ -150,6 +152,9 @@ def main():
              "docs/README.md": read(HERE, "README-WINDOWS.md"), "docs/LICENSE": read(a.src, "LICENSE"),
              "docs/THIRD-PARTY-NOTICES.md": credits, "docs/DATA-SOURCES.md": read(a.src, "DATA-SOURCES.md"),
              "gen_ft8.exe": open(os.path.join(HERE, "bin", "gen_ft8.exe"), "rb").read(), "gobag.ico": ico()}
+    for n in sorted(os.listdir(os.path.join(HERE, "bin", "sonde"))):
+        files["sonde/" + n] = open(os.path.join(HERE, "bin", "sonde", n), "rb").read()
+    files["sonde/LICENSE"] = zipfile.ZipFile(os.path.join(HERE, "bin", "sonde-src.zip")).read("RS/LICENSE")
     files.update(starter_files(linux))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:

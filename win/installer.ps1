@@ -211,6 +211,7 @@ $PyUrl = 'https://github.com/astral-sh/python-build-standalone/releases/download
 $PySha = '8eeb270d51cc9cd544cb6c314719f170b251859b61016ec7915494d016ef5932'
 if (-not $DryRun) { StopOurs }
 $mark = Join-Path $PyDir '.gobag-version'
+$SondeYes = $false
 if ($DryRun) { Would "download Python $PyVer into $PyDir (a private copy)"; Would 'add bleak, sounddevice, pyserial, numpy, pillow, psutil, windows-curses, tzdata and onnxruntime to it' }
 else {
     if (-not ((Test-Path $mark) -and (Get-Content $mark -First 1) -eq $PyVer)) {
@@ -282,6 +283,11 @@ if (-not $Minimal) {
             else { Skip "$($q.Name) (not installed: permission was not given)" }
         }
     }
+
+    if (Test-Path "$GB\bin\sonde\rs41mod.exe") { $SondeYes = $true }
+    elseif ($DryRun) { Would 'ask whether to add the weather balloon decoder (RS by rs1729, included in this installer; default yes)' }
+    elseif (Ask 'Install the weather balloon decoder, to hear weather balloons off the air with an RTL-SDR (no internet needed)?' $true) { $SondeYes = $true }
+    else { Skip 'Weather balloon decoder - run this installer again to add it' }
 
     Part '5. Mesh radio programs'
     if (-not $Test -and (StartMenuHas 'mesh-?client')) { Ok 'Mesh Client (already installed)' }
@@ -372,6 +378,7 @@ $S = "$Tmp\files"
 foreach ($n in 'gobag.py', 'gobag_win.py', 'gobag_winradio.py', 'gobag_winpics.py', 'winaudio.py', 'macaudio.py', 'radio_ble.py', 'radio_audio.py', 'sentry_scanner.py', 'sentry_rules.json', 'gobag.ico') { Copy-Item "$S\$n" "$GB\$n" -Force }
 Copy-Item "$S\docs\*" "$GB\docs" -Force
 Copy-Item "$S\gen_ft8.exe" "$GB\bin\gen_ft8.exe" -Force
+if ($SondeYes) { New-Item -ItemType Directory -Force "$GB\bin\sonde" | Out-Null; Copy-Item "$S\sonde\*" "$GB\bin\sonde" -Force; Ok 'Weather balloon decoder' }
 if (Test-Path "$GB\apps\chirp\lib") { Copy-Item "$S\run-chirp.py" "$GB\apps\chirp\run-chirp.py" -Force }
 if (Test-Path "$GB\terminal\.portable") {      # your own changes to the terminal's settings are kept
     New-Item -ItemType Directory -Force "$GB\terminal\settings" | Out-Null

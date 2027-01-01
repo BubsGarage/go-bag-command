@@ -256,7 +256,7 @@ def processes():
     return out
 
 
-OURS = re.compile(r"^(pythonw?|direwolf|pat|rtl_\w+|jt9|wsprd|gen_ft8|satdump|powershell|cmd)$", re.I)
+OURS = re.compile(r"^(pythonw?|direwolf|pat|rtl_\w+|jt9|wsprd|gen_ft8|dft_detect|\w+mod|imet4iq|satdump|powershell|cmd)$", re.I)
 
 
 def detached_pids():

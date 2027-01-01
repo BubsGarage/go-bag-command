@@ -50,6 +50,7 @@ Browse my computer > Let me pick > **USB Serial Device**.
 | Feature | On Windows |
 |---|---|
 | Tabs | Shift+Left/Right, Alt+1 to 9, or click. Don't drag tabs into another order, or the menu can open the wrong one |
+| Weather balloons off the air | The decoders are included; the installer asks (default yes). Not yet tested on Windows with a real RTL-SDR |
 | Aircraft tracker | Built in (uses rtl_adsb). It hears somewhat fewer aircraft than readsb on Linux |
 | Weather Alerts | Built-in decoder for the alert tones |
 | Hotspot, Remote Access | Open Windows' own Mobile hotspot and Remote Desktop pages |

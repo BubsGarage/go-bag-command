@@ -442,5 +442,38 @@ class BluetoothSetup(unittest.TestCase):
         self.assertTrue(G["BT_CAN_FORGET"])
         self.assertEqual(G["bt_ready"](), "")
 
+
+class WeatherBalloons(unittest.TestCase):
+    def test_reports(self):
+        b = G["Balloons"]()
+        b.b.clear()
+        now = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
+        self.assertEqual(b.add(dict(serial="X1", type="RS41", lat=33.0, lon=-117.0, alt=9000, vel_v=-9, datetime=now), "NET"), "X1")
+        for bad in (None, {}, dict(serial="X2"), dict(serial="X2", lat="nan", lon=1, alt=1), dict(serial="X2", lat=0, lon=0, alt=5), dict(serial="X2", lat=95, lon=0, alt=5)):
+            self.assertIsNone(b.add(bad, "NET"))
+        self.assertEqual(b.add(dict(id="S1", type="DFM", lat=33.1, lon=-117.0, alt=9000), "SDR"), "S1")
+        b.add(dict(id="S1", type="DFM", lat=53.1, lon=-17.0, alt=9000), "SDR")          # one garbled frame must not move it
+        self.assertEqual(b.b["S1"]["lat"], 33.1)
+        self.assertEqual([x["serial"] for x in b.near(33.0, -117.0, 400)], ["X1", "S1"])
+
+    def test_finds_signals(self):
+        rows = ["d, t, 400050000, 406000000, 3000, 9, " + ", ".join("-25" if 400 <= i <= 402 else "-40" for i in range(1900))]
+        got = G["sonde_peaks"](rows)
+        self.assertEqual(len(got), 1)
+        self.assertAlmostEqual(got[0], 401.253, places=2)
+
+    def test_landing(self):
+        up = [(i * 10.0, 33.0, -117.0 + i * 0.001, 1000.0 + i * 50) for i in range(400)]
+        self.assertIsNone(G["sonde_guess"](up[:100], 6000, True))                          # too low to say
+        la, lo, t = G["sonde_guess"](up, up[-1][3], False)
+        self.assertTrue(abs(la - 33.0) < 0.01 and up[-1][2] < lo < up[-1][2] + 1 and 600 < t < 4000)
+
+    def test_decoders(self):
+        import zipfile
+        names = {n + ".exe" for _, n, _ in G["SONDE_TYPES"].values()} | {"dft_detect.exe"}
+        self.assertEqual(names, set(os.listdir(os.path.join(HERE, "bin", "sonde"))))
+        self.assertIsNone(zipfile.ZipFile(os.path.join(HERE, "bin", "sonde-src.zip")).testzip())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1, warnings="ignore")

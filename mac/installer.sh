@@ -423,6 +423,27 @@ readsb_install() {
   else say "The aircraft tracker didn't build."; show_log "$LOGF"; fail "Aircraft tracker: build failed (see $LOGF)"; fi
   rm -rf "$T"
 }
+# Weather balloon decoder: RS by rs1729 (GPL-3.0), built here from github.com/rs1729/RS
+SONDE_COMMIT="a22dac05483e2375eb7713650472a7de0f7d0ab2"
+sonde_install() {
+  local LOGF="$HOME/.cache/gobag/sonde-build.log"
+  if [ "$DRY" = 1 ]; then would "ask whether to build the weather balloon decoder (RS, from github.com/rs1729/RS) - default yes"; return 0; fi
+  if [ "$(cat "$DIR/bin/sonde/version" 2>/dev/null)" = "$SONDE_COMMIT" ]; then say "[ok] Weather balloon decoder: already installed"; ok "Weather balloon decoder"; return 0; fi
+  ask_yn "Install the weather balloon decoder, to hear weather balloons off the air with an RTL-SDR (no internet needed)?" y || { skip "weather balloon decoder - run this installer again to add it"; return 0; }
+  say "Building the weather balloon decoder (about a minute)..."
+  sonde_build >"$LOGF" 2>&1 && ok "Weather balloon decoder" || { say "The weather balloon decoder didn't build. Balloons from the internet still work."; show_log "$LOGF"; fail "Weather balloon decoder: build failed (see $LOGF)"; }
+}
+sonde_build() {
+  local T P CF="-O3 -w"; T="$(mktemp -d)"; rm -rf "$DIR/bin/sonde.new"; mkdir -p "$DIR/bin/sonde.new"
+  # fetched by its exact commit, which git itself checks; then compiled here
+  if git -C "$T" init -q && git -C "$T" fetch -q --depth 1 https://github.com/rs1729/RS "$SONDE_COMMIT" && git -C "$T" checkout -q FETCH_HEAD && [ "$(git -C "$T" rev-parse HEAD)" = "$SONDE_COMMIT" ] && (
+      for P in rs41mod dfm09mod m10m20mod lms6Xmod imet54mod meisei100mod mp3h1mod mts01mod cf06ht03mod; do
+        cc $CF -I "$T/demod/mod" -o "$DIR/bin/sonde.new/$P" "$T/demod/mod/$P.c" "$T/demod/mod/demod_mod.c" "$T/demod/mod/bch_ecc_mod.c" -lm || exit 1; done
+      cc $CF -o "$DIR/bin/sonde.new/dft_detect" "$T/scan/dft_detect.c" -lm && cc $CF -o "$DIR/bin/sonde.new/imet4iq" "$T/imet/imet4iq.c" -lm \
+      && cp "$T/LICENSE" "$DIR/bin/sonde.new/" && echo "$SONDE_COMMIT" > "$DIR/bin/sonde.new/version" ) ; then
+    rm -rf "$DIR/bin/sonde"; mv "$DIR/bin/sonde.new" "$DIR/bin/sonde"; rm -rf "$T"
+  else rm -rf "$T" "$DIR/bin/sonde.new"; return 1; fi
+}
 kiwix_install() {
   local T A; A="$([ "$ARCH" = arm64 ] && echo arm64 || echo x86_64)"
   if [ "$DRY" = 1 ]; then would "download kiwix-tools (the offline library server) from download.kiwix.org"; return 0; fi
@@ -434,7 +455,7 @@ kiwix_install() {
   else say "Offline library: couldn't get kiwix-tools for this Mac, so it was skipped."; skip "Offline library (no kiwix-tools download for this Mac)"; fi
   rm -rf "$T"
 }
-if [ "$MINIMAL" = 0 ]; then say "== 10. Aircraft tracker and offline library"; readsb_install; kiwix_install; fi
+if [ "$MINIMAL" = 0 ]; then say "== 10. Aircraft tracker, weather balloons and offline library"; readsb_install; sonde_install; kiwix_install; fi
 
 extra_app() {   # extra_app "Label" 'App*.app' owner/repo[@tag] 'regex' "Question?"
   if have_app "$2"; then say "[ok] $1: already installed"; ok "$1"
