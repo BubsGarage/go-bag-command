@@ -123,9 +123,11 @@ If something doesn't work, that is useful to know. Please send the install log (
 Go Bag Command makes ONE Bluetooth connection to your radio and everything shares it: the Bluetooth Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink (Pat) and the APRS Map. It offers the same local ports Direwolf does, so those programs need no changes, and they use whichever radio is connected (Bluetooth or a DigiRig / cable).
 
 1. On a BTECH UV-Pro: Menu > General Settings > KISS TNC > ON (firmware 0.7.11 or newer). While a computer holds the connection, BTECH's phone app can't connect.
-2. In Go Bag Command open BLUETOOTH > Bluetooth Radio Setup (start here). Press **S** to scan, **P** to pair, **Enter** to choose the radio, **C** to connect. The status box shows when radio commands and the KISS TNC are ready.
+2. In Go Bag Command open BLUETOOTH > Bluetooth Radio Setup (start here). Close the phone app, put the radio in Bluetooth pairing mode and press **C**. It finds the radio, pairs with it and connects. Next time just press **C**; pairing mode is only needed once. The status box shows when radio commands and the KISS TNC are ready.
 3. Use the Bluetooth Radio Programmer, APRS Mode, Packet Mode or Winlink from the menu as usual. Set the frequency on the radio itself.
 4. Press **D** in Bluetooth Radio Setup to let go of the radio (for the phone app or another computer).
+
+**Won't connect?** Put the radio in pairing mode and press **F** (Fix pairing; not on a Mac). The computer forgets the radio, pairs it fresh and connects. Pair from this screen, not from the computer's own Bluetooth settings: "Connected" there is a different link and doesn't mean Go Bag Command has the radio. If the screen says Direwolf or another program is using a port, only one radio link can run at a time; it offers to stop Direwolf for you.
 
 Built and tested on the BTECH UV-Pro. The Baofeng UV-5R / UV-5G Mini can be programmed but can't share its connection. Other Bluetooth KISS radios may work for APRS and packet; if you try one, please tell us what happened.
 

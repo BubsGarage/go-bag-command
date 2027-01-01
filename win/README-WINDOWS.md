@@ -35,7 +35,7 @@ Windows gives an RTL-SDR its TV driver. The SDR screens need WinUSB:
 | What | On Windows |
 |---|---|
 | Digirig | Needs the Silicon Labs CP210x driver, which Windows Update usually installs. Its serial port is called COM5 or similar |
-| BTECH UV-Pro and other Bluetooth radios | Put the radio in pairing mode, then BLUETOOTH > Bluetooth Radio Setup: scan, press **P** to pair, then **C** to connect. Close the phone app first |
+| BTECH UV-Pro and other Bluetooth radios | Close the phone app, put the radio in pairing mode, then BLUETOOTH > Bluetooth Radio Setup and press **C**. It finds, pairs and connects. **F** fixes a stale pairing |
 | Sound | Settings > Privacy > Microphone: "Allow desktop apps to access your microphone" must be on, or the radio's sound is silent |
 
 ## GPS

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Go Bag Command 5.77.2 for Mac - installer (beta)
+# Go Bag Command 5.78.0 for Mac - installer
 # By Hamer Radio Labs / Bub's Garage - contact@bubs-garage.com
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Free software under the GNU General Public License, version 3 or later, with NO WARRANTY. See the LICENSE file.
@@ -14,7 +14,7 @@
 #
 # For macOS 13 or newer, on Intel and Apple Silicon Macs. On Linux use gobag-public-setup.sh instead.
 # (This file is made by mac/build_mac.py from the same gobag.py the Linux edition uses.)
-VERSION="5.77.2"
+VERSION="5.78.0"
 DIR="$HOME/gobag"
 LOG="$HOME/gobag-install.log"
 MP="${GOBAG_MACPORTS:-/opt/local}"
@@ -96,7 +96,7 @@ fi
 # ---------------------------------------------------------------- what this will do (and why it asks for your password)
 cat <<'INTRO'
 
-GO BAG COMMAND FOR MAC - installer (beta)
+GO BAG COMMAND FOR MAC - installer
 -----------------------------------------
 This installs Go Bag Command and the radio programs it works with. It needs the internet, and the first
 time it can take 30 minutes or more.
@@ -1213,7 +1213,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.77.2"
+VERSION = "5.78.0"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1440,6 +1440,13 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.78.0", [
+        "EASIER: Bluetooth radio setup is now one key. In BLUETOOTH > Bluetooth Radio Setup put the radio in pairing mode and press C. It turns Bluetooth on if it is off, finds the radio, pairs with it if it needs to, and connects. You only have to pick from the list when it finds more than one radio.",
+        "NEW: press F there (Fix pairing, not on a Mac) when a radio that used to connect won't. It makes this computer forget the radio, finds it again, pairs fresh and connects. No more digging through the computer's own Bluetooth settings.",
+        "FIXED: 'the radio didn't answer' was shown for problems that had nothing to do with the radio, for example when Direwolf was already using the packet connection. The screen now says what is really wrong, and offers to stop Direwolf for you.",
+        "A connection that times out is now tried again by itself, after closing any link the computer made to the radio on its own. Before, only some kinds of failure got a second try.",
+        "The device list hides nearby gadgets that don't give a name. Press V to see them.",
+    ]),
     ("5.77.2", [
         "FIXED: FT4 reception. WSJT-X's decoder puts a + in front of every FT4 message, and it was kept as part of the message, so FT4 CQs and replies to you were not recognized. FT8 was not affected.",
     ]),
@@ -6106,7 +6113,7 @@ HOWTO = [
     ]),
     *([
     ("WHAT YOU NEED", [
-        ("p", "This is the Mac edition (beta) of Go Bag Command. On a MacBook, hold fn for the F keys. Many screens only work when the matching hardware is plugged in; "
+        ("p", "This is the Mac edition of Go Bag Command. On a MacBook, hold fn for the F keys. Many screens only work when the matching hardware is plugged in; "
               "the rest work on any laptop."),
         ("table", ["HARDWARE", "WHAT IT UNLOCKS"],
          [["Nothing extra", "Logbook, Can I Transmit Here?, repeater lists, trip planner, power calculator, digital modes info, Q codes, instructions, Field Day info, backups"],
@@ -15157,11 +15164,13 @@ class HubRadio:
         except HubUnsupported:
             raise
         except Exception as first:
-            if not (rp_not_found(first) or rp_dbus(first)):
+            if not rp_again(first):
                 raise BtLinkError(rp_why(first))
             self.log("hub: first connect failed: %s" % rp_why(first))
             if rp_dbus(first):
                 rp_bt_recover(self.addr, quiet_say)
+            else:
+                rp_release_classic(self.addr, quiet_say)
             try:
                 rb.scan(6.0)
             except Exception as ex:
@@ -15289,6 +15298,7 @@ def hub_main():
         br.start()
     except OSError as ex:
         log("hub: can't start, port in use: %s" % ex)
+        print(hub_port_text(hub_port_user()) or "a network port it needs is already in use (%s)" % ex, flush=True)
         return 1
     try:
         os.makedirs(os.path.dirname(HUB_SOCK), exist_ok=True)
@@ -15300,6 +15310,7 @@ def hub_main():
         srv.settimeout(1)
     except OSError as ex:
         log("hub: control socket failed: %s" % ex)
+        print("couldn't make its control file %s (%s)" % (HUB_SOCK, ex), flush=True)
         br.stop()
         return 1
     quit_ev = threading.Event()
@@ -15552,36 +15563,117 @@ def cw_bt_hint():
     return bool(re.fullmatch(r"([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", a)) and not audio_running() and not cable_detected()
 
 
+def hub_port_user():
+    """Who is using the KISS or AGW port the Bluetooth connection needs: (port, program name, process id, can we offer to stop it), or None when both are free."""
+    if hub_status():
+        return None                                             # that is the hub itself
+    for port in bt_ports():
+        s = socket.socket()
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", port))
+            continue
+        except OSError:
+            pass
+        finally:
+            s.close()
+        r = quiet(["ss", "-Htlnp"], timeout=4)
+        for l in (r.stdout if r else "").splitlines():
+            c = l.split()
+            m = re.search(r'\(\("([^"]+)",pid=(\d+)', l)
+            if len(c) > 3 and c[3].endswith(":%d" % port) and m:
+                name, pid = m.group(1), int(m.group(2))
+                try:
+                    args = open("/proc/%d/cmdline" % pid).read().split("\0")
+                except OSError:
+                    args = []
+                if "--bt-hub" in args or "--bt-tnc" in args:
+                    return port, "an earlier Go Bag Command radio connection", pid, True
+                return port, "Direwolf" if name == "direwolf" else name, pid, name == "direwolf"
+        return port, "", 0, False
+    return None
+
+
+def hub_port_text(u):
+    if not u:
+        return ""
+    return "%s is already using port %d, which the Bluetooth connection needs" % (u[1] or "another program", u[0])
+
+
+def hub_free_port(u):
+    """Stops the program hub_port_user() found (only Direwolf or our own leftover). -> True when the port is free."""
+    try:
+        os.kill(u[2], 15)
+    except OSError:
+        pass
+    for _ in range(20):
+        threading.Event().wait(0.25)
+        left = hub_port_user()
+        if not left or left[2] != u[2]:
+            return not left
+    return False
+
+
+def bt_plain(why):
+    """The reason a connection failed, in words that say what to do."""
+    w = str(why or "")
+    lw = w.lower()
+    if "was not found" in lw or "notfound" in lw:
+        return "the radio isn't showing up. Check that it is on and close by, and that no phone is connected to it"
+    if "authentication" in lw or "not permitted" in lw or "insufficient" in lw or "encryption" in lw:
+        return "the radio and this computer no longer agree on their pairing"
+    if "notready" in lw or "not powered" in lw:
+        return "this computer's Bluetooth is off"
+    if w.startswith(("TimeoutError", "CancelledError")):
+        return "the radio was found but the connection never finished. A phone may be holding it, or the saved pairing is stale"
+    if "org.bluez" in lw or w.startswith("Bleak"):
+        return "Bluetooth on this computer refused the connection (%s)" % rp_reason(re.sub(r"^\w+: ", "", w))
+    return w
+
+
 def hub_start(progress=lambda m: None, wait=75):
     """Makes sure the hub is running and has the radio. -> (ok, why). why is 'unsupported' when the radio can't be shared."""
     if audio_running():
         progress("Closing the radio audio first (the radio can only do one thing at a time)...")
         audio_stop()
     d = hub_status()
+    proc = None
     if not d:
+        busy = hub_port_user()
+        if busy:
+            return False, hub_port_text(busy)
         progress("Starting the Bluetooth radio connection...")
         try:
             os.makedirs(os.path.dirname(HUB_LOG), exist_ok=True)
             out = open(HUB_LOG, "a")
-            subprocess.Popen([sys.executable, os.path.abspath(__file__), "--bt-hub"], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+            proc = subprocess.Popen([sys.executable, os.path.abspath(__file__), "--bt-hub"], stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
         except OSError as ex:
             return False, "couldn't start it (%s)" % ex
     end = time.time() + wait
-    last = ""
+    fails, state = 0, ""                                        # each failure the hub reports is already two tries
+    last, reason = "", ""                                       # reason: the last real cause seen. The hub clears its own when it tries again
     while time.time() < end:
         d = hub_status()
         if d.get("state") == "connected":
             return True, ""
         if d.get("state") == "unsupported":
             return False, "unsupported"
+        reason = d.get("detail") or reason
+        if d.get("state") == "offline" != state:
+            fails += 1
+            if fails >= 2:
+                break
+        state = d.get("state") or state
+        if not d and proc is not None and proc.poll() is not None:
+            tail = [l.strip() for l in read_lines(HUB_LOG, 100000)[-6:] if l.strip()]
+            return False, "Go Bag Command's radio connection stopped by itself: %s" % (tail[-1] if tail else "no reason given")[:140]
         if d:
-            m = "Connecting to the radio..." + ((" (" + d["detail"] + ")") if d.get("detail") else "")
+            m = "Connecting to the radio..." + (" (trying again: %s)" % bt_plain(reason) if reason else "")
             if m != last:
                 progress(m)
                 last = m
         threading.Event().wait(0.5)
-    d = hub_status()
-    return False, (d.get("detail") if d else "") or "the radio didn't answer"
+    return False, bt_plain(reason) or "the radio didn't answer"
 
 
 def hub_stop(wait=6):
@@ -15818,8 +15910,9 @@ BT_HELP = [
     ]),
     ("BTECH UV-PRO SETUP", [
         ("ol", ["On the radio: Menu > General Settings > KISS TNC > ON (needs firmware 0.7.11 or newer) so APRS and Packet work. Leave Digital Mode off. The programmer works with or without it.",
-                "Put the radio in Bluetooth pairing mode. Here: press S to scan, pick the radio, press P to pair (once).",
-                "Press Enter to choose the radio, then C to connect. The STATUS box shows when Radio commands and the KISS TNC are ready.",
+                "Close BTECH's phone app (or turn the phone's Bluetooth off), and put the radio in Bluetooth pairing mode.",
+                "Here: press C. It finds the radio, pairs with it and connects. If it finds more than one radio, pick yours with Enter and press C again. The STATUS box shows when Radio commands and the KISS TNC are ready.",
+                "Next time just press C. The radio doesn't need to be in pairing mode again.",
                 "Now use the Bluetooth Radio Programmer, APRS Mode or Packet Mode from the menu. They find the connection by themselves."]),
     ]),
     ("OTHER RADIOS", [
@@ -15835,7 +15928,10 @@ BT_HELP = [
                 "Press D to disconnect when you want to use the phone app or another computer.",
                 "The radio does its own transmit timing. Set the APRS frequency (144.390 in North America) on the radio itself.",
                 "Nothing transmits by itself. APRS beacons stay off until you send one.",
-                "If it won't connect: turn the radio off and on, then press C again. Press B to save a Bluetooth report (~/gobag-bluetooth-report.txt) and send it along.",
+                "If it won't connect: turn the radio off and on, then press C again. Still stuck? In System Settings > Bluetooth, forget the radio, put it in pairing mode, and press C again.",
+                "Pair from this screen, not from the computer's own Bluetooth settings. The computer's own link to the radio (it shows as Connected there) is a different one and can get in the way.",
+                "If it says a program is using the port: Direwolf, or a cable APRS or Packet tab, is running. Only one radio link can run at a time.",
+                "To send a report, press B. It saves a Bluetooth report (~/gobag-bluetooth-report.txt) and send it along.",
                 "The log is ~/.cache/gobag/hub.log and ~/.cache/gobag.log."]),
     ]),
 ]
@@ -15885,6 +15981,116 @@ def bt_known():
             info = bt_run(["bluetoothctl", "info", m.group(1)], 4)
             out.append((m.group(1).upper(), m.group(2).strip(), "Paired: yes" in info))
     return out
+
+
+def bt_ready(progress=lambda m: None):
+    """Is this computer's Bluetooth usable? Switches it on when it is off. -> "" or what is wrong."""
+    if not shutil.which("bluetoothctl"):
+        return "the Bluetooth tools are missing. Run the Go Bag installer again"
+    show = lambda: bt_run(["bluetoothctl", "show"], 6)
+    o = show()
+    if "Powered: yes" in o:
+        return ""
+    if not o.strip() or "Waiting to connect" in o:
+        return "this computer's Bluetooth service isn't running. In a terminal:  sudo systemctl enable --now bluetooth"
+    if "Powered:" not in o:
+        return "this computer has no working Bluetooth adapter"
+    progress("Bluetooth is off. Turning it on...")
+    if shutil.which("rfkill"):
+        bt_run(["rfkill", "unblock", "bluetooth"], 6)
+    bt_run(["bluetoothctl", "power", "on"], 10)
+    for _ in range(6):
+        if "Powered: yes" in show():
+            return ""
+        threading.Event().wait(0.5)
+    return "this computer's Bluetooth is off and wouldn't turn on. Check airplane mode or the laptop's wireless switch"
+
+
+def bt_pair(mac, timeout=45):
+    """Pairs with a device and answers Linux's questions itself, so no pop-up can hide behind this window. -> bluetoothctl's last word."""
+    try:
+        p = subprocess.Popen(["bluetoothctl"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as ex:
+        return str(ex)
+
+    def tell(t):
+        try:
+            p.stdin.write((t + "\n").encode())
+            p.stdin.flush()
+        except OSError:
+            pass
+    text, asked, sent, end, why = "", 0, False, time.time() + timeout, "it took too long"
+    try:
+        tell("agent off")                                       # the one it starts with can only show questions, not settle them
+        tell("agent NoInputNoOutput")
+        tell("default-agent")
+        t0 = time.time()
+        while time.time() < end:
+            r, _, _ = select.select([p.stdout], [], [], 0.3)
+            if r:
+                d = os.read(p.stdout.fileno(), 4096)
+                if not d:
+                    why = "bluetoothctl stopped"
+                    break
+                text += re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|[\x01\x02\r]", "", d.decode("utf-8", "replace"))
+            if not sent and ("Default agent request successful" in text or time.time() - t0 > 3):
+                tell("pair " + mac)
+                sent = True
+            if len(re.findall(r"\(yes/no\)", text)) > asked:
+                asked += 1
+                tell("yes")
+            if "Pairing successful" in text or "AlreadyExists" in text:
+                why = ""
+                break
+            m = re.search(r"Failed to pair: *([^\n]*)", text) or re.search(r"(Device \S+ not available)", text)
+            if m:
+                why = m.group(1).strip()
+                break
+    finally:
+        tell("quit")
+        try:
+            p.wait(3)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+        p.stdin.close()
+        p.stdout.close()
+    rp_log("pair %s -> %s" % (mac, why or "ok"))
+    return why
+
+
+def bt_pair_radio(mac):
+    """Pairs, trusts, and makes sure the pairing holds. -> (ok, why)"""
+    why = bt_pair(mac)
+    held = bt_paired(mac) is True
+    for _ in range(5):                                          # some radios accept the pairing and drop it a moment later: watch before claiming success
+        if not held:
+            break
+        threading.Event().wait(1)
+        held = bt_paired(mac) is True
+    if not held:
+        return False, why or "the radio dropped the pairing right away"
+    _BT_TRUSTED.discard(mac.upper())
+    bt_trust(mac)
+    return True, ""
+
+
+def bt_forget(mac):
+    """Makes this computer forget the radio, so it can be paired from scratch. -> "" or what went wrong."""
+    if bt_paired(mac) is None:
+        return ""                                               # it doesn't know this radio
+    o = bt_run(["bluetoothctl", "remove", mac], 12)
+    rp_log("bluetoothctl remove %s -> %s" % (mac, o.strip().replace("\n", " | ")[:160]))
+    _BT_TRUSTED.discard(mac.upper())
+    return "" if bt_paired(mac) is not True else (o.strip().splitlines() or ["no reason given"])[-1][:90]
+
+
+def bt_wants_pairing(name):
+    """The Baofeng Minis are used without pairing. Everything else pairs first."""
+    return not re.search(r"MINI|UV-?5R|5G|BAOFENG|WALKIE", name or "", re.I)
+
+
+BT_CAN_FORGET = True
 
 
 class BluetoothScreens:
@@ -16215,7 +16421,7 @@ class BluetoothScreens:
         """BLUETOOTH > Bluetooth Radio Setup: choose the radio and connect the one shared Bluetooth connection."""
         scr = self.scr
         scr.timeout(500)
-        S = {"devs": [], "sel": 0, "msg": "", "busy": "", "st": {}, "last": 0}
+        S = {"devs": [], "sel": 0, "msg": "", "busy": "", "st": {}, "last": 0, "all": False, "fix": False}
 
         def job(label, fn):
             if S["busy"]:
@@ -16230,44 +16436,142 @@ class BluetoothScreens:
                 S["busy"] = ""
             threading.Thread(target=run, daemon=True).start()
 
-        def scan():
+        say = lambda m: S.__setitem__("busy", str(m))
+
+        def look(secs=8.0):
+            """Scans and fills the list. -> "" or what went wrong."""
             rb, why = rp_module()
             if rb is None:
                 return why
             try:
-                res = rb.scan(8.0)
+                res = rb.scan(secs)
             except ImportError:
                 return "Bluetooth needs the bleak package:  run the Go Bag installer again"
             known = {m: p for m, _n, p in bt_known()} if shutil.which("bluetoothctl") else {}
             S["devs"] = [(a.upper(), n, known.get(a.upper(), False), bool(r)) for n, a, r in res]
             S["sel"] = 0
-            return "Found %d Bluetooth device%s. Radios are listed first. Put the radio in pairing mode if yours isn't there." % (len(res), "" if len(res) == 1 else "s")
+            return ""
+
+        def scan():
+            why = bt_ready(say)
+            why = ("Can't scan: %s." % why) if why else look()
+            if why:
+                return why
+            n = len(shown())
+            hid = len(S["devs"]) - n
+            return "Found %d Bluetooth device%s%s. Radios are listed first. Put the radio in pairing mode if yours isn't there." % (
+                n, "" if n == 1 else "s", (" (and %d without a name, press V to see them)" % hid) if hid else "")
+
+        def shown():
+            return [d for d in S["devs"] if S["all"] or d[3] or d[1].replace("-", ":").upper() != d[0]]
+
+        def choose(mac, name):
+            if hub_status() and (settings().get("bt_addr") or "").upper() != mac:
+                hub_stop()
+            save_settings(bt_addr=mac, bt_name=name, bt_kind="ble", prog_addr=mac, prog_name=name)
+            bt_trust(mac)
 
         def pair(mac):
-            return "A Mac has no separate pairing step. Press [Enter] to choose the radio, then [C]. Say yes if macOS asks to pair."
-            o = bt_run(["bluetoothctl", "pair", mac], 40)
-            held = bt_paired(mac) is True
-            for i in range(6):                  # some radios accept the pairing and drop it a moment later: watch before claiming success
-                if not held:
-                    break
-                time.sleep(1)
-                held = bt_paired(mac) is True
-            if held:
-                bt_run(["bluetoothctl", "trust", mac], 8)
-                S["devs"] = [(m, n, True if m == mac else p, r) for m, n, p, r in S["devs"]]
-                return "Paired with %s. Next: [Enter] to choose it, then [C] to connect." % mac
-            return "Pairing didn't finish. Put the radio in pairing mode again, close the phone app, and try [P] again. (%s)" % (o.strip().splitlines() or [""])[-1][:50]
-
-        def connect():
-            ok, why = hub_start(lambda m: S.__setitem__("busy", str(m)))
+            why = bt_ready(say)
+            if why:
+                return "Can't pair: %s." % why
+            ok, why = bt_pair_radio(mac)
+            S["devs"] = [(m, n, bt_paired(m) is True if m == mac else p, r) for m, n, p, r in S["devs"]]
             if ok:
+                return "Paired with %s. Next: [Enter] to choose it, then [C] to connect." % mac
+            return "Pairing didn't finish (%s). Put the radio in pairing mode, close the phone app, and try [P] again." % why[:60]
+
+        def find(mac="", name="", secs=40):
+            """Keeps looking until the radio shows up. -> (mac, name) or a message."""
+            end = time.time() + secs
+            while True:
+                say("Looking for the radio. Put it in Bluetooth pairing mode now (%d seconds left)..." % max(0, end - time.time()))
+                why = look(6.0)
+                if why:
+                    return why
+                same = [d for d in S["devs"] if d[0] == mac]
+                radios = same or [d for d in S["devs"] if d[3] and (not name or d[1] == name)]
+                if len(radios) == 1:
+                    return radios[0][0], radios[0][1]
+                if radios:
+                    return "Found %d radios. Pick yours with the arrow keys, press [Enter], then [C]." % len(radios)
+                if time.time() >= end:
+                    return ("No radio showed up. Put it in Bluetooth pairing mode, close the phone app (or turn the phone's Bluetooth off), and press [C] again. "
+                            "If yours is listed below under another name, pick it with [Enter].")
+
+        def link(name):
+            """The last step: the shared connection."""
+            mine = (settings().get("bt_addr") or "").upper()
+            S["devs"] = [(m, n, bt_paired(m) is True if m == mine else p, r) for m, n, p, r in S["devs"]]
+            say("Connecting...")
+            ok, why = hub_start(say)
+            if ok:
+                S["fix"] = False
                 d = hub_status()
                 if d.get("tnc"):
                     return "Connected. Radio commands and the KISS TNC are both ready. Use the programmer, APRS Mode or Packet Mode from the menu."
                 return "Connected. Radio commands are ready, but the KISS TNC isn't: on a UV-PRO turn on Menu > General Settings > KISS TNC > ON, then press [D] and [C]."
             if why == "unsupported":
                 return "This radio can't share its connection (it talks a different way). The Bluetooth Radio Programmer connects to it directly; APRS and Packet need a UV-Pro style radio."
-            return "Couldn't connect: %s. Turn the radio off and on, close the phone app, and press [C] again." % why
+            hub_stop()                                          # don't keep grabbing at the radio while it is being sorted out
+            if "stopped by itself" in why or "already using port" in why:
+                return "Couldn't connect: %s." % why.rstrip(". ")
+            S["fix"] = BT_CAN_FORGET
+            return "Couldn't connect: %s. Turn the radio off and on, close the phone app, and press [C] again.%s" % (
+                why.rstrip(". "), " Still stuck? Press [F] to fix the pairing." if BT_CAN_FORGET else "")
+
+        def connect():
+            """One key: Bluetooth on, find the radio, pair if needed, connect."""
+            if hub_connected():
+                return "Already connected."
+            why = bt_ready(say)
+            if why:
+                return "Can't connect: %s." % why
+            st = settings()
+            mac, name = (st.get("bt_addr") or "").upper(), st.get("bt_name") or ""
+            if not re.fullmatch(r"[0-9A-F:-]{17,}", mac):
+                got = find()
+                if isinstance(got, str):
+                    return got
+                mac, name = got
+                choose(mac, name)
+            if bt_wants_pairing(name) and not hub_status() and bt_paired(mac) is not True and BT_CAN_FORGET:
+                got = find(mac, name)
+                if isinstance(got, str):
+                    return got
+                mac, name = got
+                choose(mac, name)
+                if bt_paired(mac) is not True:
+                    say("Pairing with %s (accept on the radio if it asks)..." % (name or mac))
+                    ok, why = bt_pair_radio(mac)
+                    if not ok:
+                        rp_log("pairing before connecting failed (%s); trying the connection anyway" % why)
+            return link(name)
+
+        def fix():
+            """Forget the radio on this computer, find it again, pair fresh, connect."""
+            why = bt_ready(say)
+            if why:
+                return "Can't fix the pairing: %s." % why
+            st = settings()
+            mac, name = (st.get("bt_addr") or "").upper(), st.get("bt_name") or ""
+            say("Closing every connection to the radio...")
+            audio_stop()
+            hub_stop()
+            say("Making this computer forget the radio...")
+            why = bt_forget(mac)
+            if why:
+                return "This computer wouldn't forget the radio (%s)." % why
+            got = find(mac, name, 60)
+            if isinstance(got, str):
+                return got
+            mac, name = got
+            say("Pairing with %s (accept on the radio if it asks)..." % (name or mac))
+            ok, why = bt_pair_radio(mac)
+            choose(mac, name)
+            if not ok:
+                return "Pairing didn't finish (%s). Turn the radio off and on, put it in pairing mode, and press [F] again." % why[:70]
+            return link(name)
 
         def disconnect():
             return "Disconnected. The radio is free for BTECH's phone app." if hub_stop() else "The radio wasn't connected."
@@ -16277,7 +16581,7 @@ class BluetoothScreens:
             addr = settings().get("bt_addr") or ""
             cmds = [("bluetoothctl version", ["bluetoothctl", "--version"]), ("adapter", ["bluetoothctl", "show"]),
                     ("the radio", ["bluetoothctl", "info", addr] if addr else None), ("known devices", ["bluetoothctl", "devices"]),
-                    ("rfkill", ["rfkill", "list"]), ("bluetooth service log", ["journalctl", "-u", "bluetooth", "--no-pager", "-n", "80"]),
+                    ("rfkill", ["rfkill", "list"]), ("programs using network ports", ["ss", "-tlnp"]), ("bluetooth service log", ["journalctl", "-u", "bluetooth", "--no-pager", "-n", "80"]),
                     ("sound devices", ["sh", "-c", "pactl list short sinks 2>&1; pactl list short sources 2>&1"]),
                     ("radio audio log", ["sh", "-c", "tail -40 %s 2>/dev/null" % shlex.quote(BT_AUDIO_LOG)]),
                     ("hub log", ["sh", "-c", "tail -60 %s 2>/dev/null; echo; tail -60 %s 2>/dev/null" % (shlex.quote(HUB_LOG), shlex.quote(LOG))]),
@@ -16306,8 +16610,10 @@ class BluetoothScreens:
                 addr, nm = "", ""
             hs = S["st"]
             lines = [("START HERE for all Bluetooth radio modes. One connection is made here; the Radio Programmer, APRS Mode, Packet Mode, Packet Terminal, Winlink and the APRS Map all share it.", 9),
-                     ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - press [S] to scan, then [Enter] on your radio"), 0 if addr else 2),
+                     ("Radio          %s" % ((nm + "  " + addr) if addr else "none chosen yet - put the radio in pairing mode and press [C]"), 0 if addr else 2),
                      ("Echo filter    %s" % ("on (hides the copy of your own packets the radio sends back)" if st.get("bt_echo", True) else "off"), 3)]
+            if h < 30:
+                lines = lines[1:2]                              # a small window: keep the room for the list and the messages
             y += self.box(y, x, lw, "SETTINGS", wrap_box_lines(lines, lw))
             if hs:
                 stt = hs.get("state", "?")
@@ -16316,24 +16622,29 @@ class BluetoothScreens:
                       ("KISS TNC      %s     (APRS Mode, Packet Mode, Winlink)" % ("READY" if hs.get("tnc") else "not ready - on a UV-PRO: Menu > General Settings > KISS TNC > ON"), 1 if hs.get("tnc") else 2),
                       ("Heard %d packets, sent %d.  Programs using it: %d.  Last heard: %s" % (hs.get("rx", 0), hs.get("tx", 0), hs.get("clients", 0) + hs.get("programs", 0), hs.get("last") or "nothing yet"), 3)]
             else:
-                bl = [("Connection     NOT CONNECTED" + ("  - press [C] to connect" if addr else "  - choose a radio first"), 2)]
+                bl = [("Connection     NOT CONNECTED" + ("  - press [C] to connect"), 2)]
+                if S["fix"]:
+                    bl.append(("Won't connect? [F] makes this computer forget the radio and pairs it again from scratch.", 1))
             y += self.box(y, x, lw, "STATUS", wrap_box_lines(bl, lw))
             rows = []
-            for i, (mac, name, paired, isr) in enumerate(S["devs"]):
+            devs = shown()
+            S["sel"] = max(0, min(S["sel"], len(devs) - 1))
+            for i, (mac, name, paired, isr) in enumerate(devs):
                 mark = "►" if i == S["sel"] else " "
                 cur = "●" if mac == addr.upper() else " "
                 rows.append(("%s%s %-24s %s  %s%s" % (mark, cur, name[:24], mac, "paired" if paired else "not paired", "  (radio)" if isr else ""), 1 if i == S["sel"] else 0))
             if not rows:
-                rows = [("No radios listed yet. Press [S] to scan (turn the radio's Bluetooth on first).", 3)]
-            room = max(2, h - y - 8)
+                rows = [("Nothing listed yet. [C] finds your radio by itself. [S] lists everything nearby.", 3)]
+            msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
+            ml = wrap_msg(msg, lw - 2)[:4] if msg else []
+            room = max(2, h - y - 6 - max(2, len(ml)))
             top = max(0, min(S["sel"] - room + 2, len(rows) - room)) if len(rows) > room else 0
             y += self.box(y, x, lw, "BLUETOOTH DEVICES", rows[top:top + room])
-            msg = ("... " + S["busy"]) if S["busy"] else S["msg"]
-            if msg:
-                for k_, l_ in enumerate(wrap_msg(msg, lw - 2)[:2]):
-                    self.put(y + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
-            self.put(h - 3, max(1, (w - 72) // 2), "[S]can  [P]air  [Enter] choose  [C]onnect  [D]isconnect  (D frees the radio for the phone app)", self.cp(10))
-            self.screen_footer("[A] type address  [E] echo filter  [B] report  [H] help")
+            for k_, l_ in enumerate(ml):
+                self.put(y + k_, x + 1, l_, self.cp(13) | curses.A_BOLD)
+            keys = "[C]onnect (finds and pairs too)" + ("  [F]ix pairing" if BT_CAN_FORGET else "") + "  [D]isconnect" + (" (frees it for the phone)" if w > 90 else "")
+            self.put(h - 3, max(1, (w - len(keys)) // 2), keys, self.cp(10) | curses.A_BOLD)
+            self.screen_footer("[S]can [Enter] choose [P]air [V]iew all [A]ddress [E]cho [B] report [H]elp" if w > 96 else "[S]can [Enter] choose [P]air [V]iew all [B] report [H]elp")
             scr.refresh()
             ch = scr.getch()
             if ch == -1:
@@ -16341,27 +16652,48 @@ class BluetoothScreens:
             if self.screen_nav(ch):
                 break
             c = chr(ch).lower() if 0 < ch < 256 else ""
-            if ch == curses.KEY_UP and S["devs"]:
-                S["sel"] = (S["sel"] - 1) % len(S["devs"])
-            elif ch == curses.KEY_DOWN and S["devs"]:
-                S["sel"] = (S["sel"] + 1) % len(S["devs"])
-            elif ch in (10, 13, curses.KEY_ENTER) and S["devs"]:
-                mac, name = S["devs"][min(S["sel"], len(S["devs"]) - 1)][:2]
-                if hub_status() and (st.get("bt_addr") or "").upper() != mac:
-                    hub_stop()
-                save_settings(bt_addr=mac, bt_name=name, bt_kind="ble", prog_addr=mac, prog_name=name)
-                bt_trust(mac)
+            if ch == curses.KEY_UP and devs:
+                S["sel"] = (S["sel"] - 1) % len(devs)
+            elif ch == curses.KEY_DOWN and devs:
+                S["sel"] = (S["sel"] + 1) % len(devs)
+            elif ch in (10, 13, curses.KEY_ENTER) and devs and not S["busy"]:
+                mac, name = devs[S["sel"]][:2]
+                choose(mac, name)
                 S["msg"] = "Chosen: %s. Press [C] to connect." % name
             elif c == "s":
                 job("Scanning for 8 seconds...", scan)
-            elif c == "p" and S["devs"]:
-                mac = S["devs"][min(S["sel"], len(S["devs"]) - 1)][0]
+            elif c == "v":
+                S["all"] = not S["all"]
+            elif c == "p" and devs:
+                mac = devs[S["sel"]][0]
                 job("Pairing with %s (accept on the radio if it asks)..." % mac, lambda: pair(mac))
-            elif c == "c":
-                if not addr:
-                    S["msg"] = "Choose a radio first (press [S], then [Enter] on it)."
-                else:
+            elif c in ("c", "f") and not S["busy"]:
+                if c == "f" and not BT_CAN_FORGET:
+                    continue
+                u = hub_port_user()
+                if u and u[3]:
+                    k = self._menu("THE PACKET CONNECTION IS BUSY", ["Stop it and connect the Bluetooth radio", "Leave it running"], 0, (u[1][:1].upper() + u[1][1:]) + " is using it. Only one radio link can run at a time.")
+                    scr.timeout(500)
+                    if k != 0:
+                        S["msg"] = "Not connected: %s." % hub_port_text(u)
+                        continue
+                    if not hub_free_port(u):
+                        S["msg"] = "It didn't stop. Close the APRS or Packet tab, then try again."
+                        continue
+                elif u:
+                    S["msg"] = "Can't connect: %s. Close that program, then press [C] again." % hub_port_text(u)
+                    continue
+                if c == "c":
                     job("Connecting...", connect)
+                    continue
+                if not addr:
+                    S["msg"] = "No radio chosen yet. Put the radio in pairing mode and press [C]."
+                    continue
+                k = self._menu("FIX THE PAIRING", ["The radio is in pairing mode - go", "Cancel"], 0,
+                               "Close the phone app first, and put the radio in Bluetooth pairing mode.")
+                scr.timeout(500)
+                if k == 0:
+                    job("Fixing the pairing...", fix)
             elif c == "d":
                 job("Disconnecting...", disconnect)
             elif c == "e":
@@ -21213,6 +21545,11 @@ def rp_not_found(ex):
     return ex.__class__.__name__ == "BleakDeviceNotFoundError" or "was not found" in str(ex)
 
 
+def rp_again(ex):
+    """A failed connection that is worth a second try: not seen lately, refused by Linux's Bluetooth, timed out or dropped."""
+    return rp_not_found(ex) or rp_dbus(ex) or isinstance(ex, (TimeoutError, EOFError, ConnectionError)) or ex.__class__.__name__ in ("TimeoutError", "CancelledError", "BleakError")
+
+
 _BT_TRUSTED = set()
 
 
@@ -21570,11 +21907,13 @@ def _rp_connect(rb, addr, name, progress):
     except Exception as ex:
         _rp_hangup(link)
         first = ex
-        if not (rp_not_found(ex) or rp_dbus(ex)):
+        if not rp_again(ex):
             raise
     rp_log("first connect failed: %s" % rp_why(first))
     if rp_dbus(first):
         rp_bt_recover(addr, progress)
+    else:
+        rp_release_classic(addr, progress)
     # Linux forgets a radio a few minutes after it was last seen: look for it again, then connect
     progress("Looking for the radio again (about 6 seconds)...")
     try:
@@ -26092,6 +26431,10 @@ def install(g):
     g["bt_known"] = lambda: []                                 # macOS keeps pairing to itself and asks when it's needed
     g["bt_paired"] = lambda addr: None
     g["bt_trust"] = lambda addr: None
+    g["bt_ready"] = lambda progress=None: ""                   # the scan itself says when Bluetooth is off or not allowed
+    g["bt_pair_radio"] = lambda mac: (False, "a Mac pairs by itself when you connect: just press C, and say yes if macOS asks")
+    g["bt_forget"] = lambda mac: ""
+    g["BT_CAN_FORGET"] = False                                 # only System Settings can make a Mac forget a device
     g["cw_bt_hint"] = lambda: False
     g["rp_release_classic"] = lambda addr, progress: False
     g["rp_bt_recover"] = lambda addr, progress: False
@@ -29663,11 +30006,11 @@ mkdir -p "$HOME/.cache/gobag" && touch "$HOME/.cache/gobag/gfx-cleared"
 exit 0
 GBCMAC_8_EOF
 cat > "$DIR/docs/README.md" <<'GBCMAC_9_EOF'
-# Go Bag Command for Mac (beta)
+# Go Bag Command for Mac
 
 The same Go Bag Command, on a MacBook. It is built from the same `gobag.py` as the Linux edition, with a Mac layer underneath.
 
-**Beta: please read this first.** The installer has been run on one Intel MacBook (macOS 15). Until the notes here say otherwise,
+**Please read this first.** The installer has been tested on an Intel MacBook (macOS 15). Until the notes here say otherwise,
 treat everything that touches a radio, a sound card, a GPS or an SDR on a Mac as unproven. Never rely on it as your only means of emergency communication.
 
 ## What you need

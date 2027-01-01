@@ -888,14 +888,14 @@ def bluetoothctl(a):
     what = a[0] if a else ""
     if what == "--version":
         return fake("Windows Bluetooth\n")
-    if what in ("devices", "info", "pair"):
+    if what in ("devices", "info", "pair", "remove"):
         t = run(python(GB + "/gobag_win.py", "bt-" + what, *a[1:]), 45 if what == "pair" else 12)
         return fake(t, 0 if t else 1)
     return fake(rc=0 if what == "trust" else 1, err="not needed on Windows")
 
 
 def bt_command(what, addr=""):
-    """Runs as its own program: devices | info ADDRESS | pair ADDRESS"""
+    """Runs as its own program: devices | info ADDRESS | pair ADDRESS | remove ADDRESS"""
     import asyncio
     from winrt.windows.devices.bluetooth import BluetoothDevice, BluetoothLEDevice
     from winrt.windows.devices.enumeration import DeviceInformation, DevicePairingKinds, DevicePairingResultStatus
@@ -933,8 +933,18 @@ def bt_command(what, addr=""):
         custom.add_pairing_requested(lambda _s, args: args.accept())
         r = await custom.pair_async(DevicePairingKinds.CONFIRM_ONLY)
         print("Paired" if r.status == DevicePairingResultStatus.PAIRED else "Windows said: " + str(r.status).split(".")[-1].lower().replace("_", " "))
+
+    async def remove():
+        for cls in (BluetoothLEDevice, BluetoothDevice):
+            d = await cls.from_bluetooth_address_async(int(addr.replace(":", ""), 16))
+            if d is not None:
+                di = await DeviceInformation.create_from_id_async(d.device_information.id)
+                if di.pairing.is_paired:
+                    r = await di.pairing.unpair_async()
+                    print("Windows said: " + str(r.status).split(".")[-1].lower().replace("_", " "))
+                d.close()
     try:
-        asyncio.run({"devices": devices, "info": info, "pair": pair}[what]())
+        asyncio.run({"devices": devices, "info": info, "pair": pair, "remove": remove}[what]())
     except Exception as ex:
         print("Bluetooth: %s" % (str(ex) or ex.__class__.__name__))
     return 0
@@ -1961,6 +1971,8 @@ def install(g):
     g["x11_launchers"] = lambda: []
     g["tnc_serial_ports"] = lambda: (serial_ports(), [])
     g["bt_trust"] = lambda addr: None
+    g["bt_ready"] = lambda progress=None: ""                # the scan itself says when Bluetooth is off
+    g["bt_pair"] = lambda mac, timeout=45: (g["bt_run"](["bluetoothctl", "pair", mac], timeout).strip().splitlines() or ["Windows gave no reason"])[-1]
     g["cw_bt_hint"] = lambda: False
     g["rp_release_classic"] = lambda addr, progress: False
     g["rp_bt_recover"] = lambda addr, progress: False
@@ -2102,7 +2114,7 @@ def main():
         return open_main()
     if what == "say":
         return say(a[-1])
-    if what in ("bt-devices", "bt-info", "bt-pair"):
+    if what in ("bt-devices", "bt-info", "bt-pair", "bt-remove"):
         return bt_command(what[3:], *a[1:2])
     if what == "wifi-radio":
         return wifi_radio(a[1:2] == ["on"])

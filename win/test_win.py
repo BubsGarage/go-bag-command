@@ -415,5 +415,32 @@ class Windows(unittest.TestCase):
         self.assertEqual(W.short_path("C:/no-space"), "C:/no-space")
 
 
+class BluetoothSetup(unittest.TestCase):
+    def test_reasons(self):
+        self.assertIn("isn't showing up", G["bt_plain"]("BleakDeviceNotFoundError: Device x was not found."))
+        self.assertIn("never finished", G["bt_plain"]("TimeoutError"))
+        self.assertIn("refused", G["bt_plain"]("BleakDBusError: [org.bluez.Error.Failed] le-connection-abort-by-local"))
+        self.assertEqual(G["bt_plain"](""), "")
+
+    def test_port_in_use_is_named(self):
+        import socket as so
+        s = so.socket()
+        s.bind(("127.0.0.1", G["bt_ports"]()[0]))
+        s.listen(1)
+        try:
+            ok, why = G["hub_start"](wait=3)
+        finally:
+            s.close()
+        self.assertFalse(ok)
+        self.assertIn("already using port", why)
+
+    def test_who_pairs(self):
+        self.assertTrue(G["bt_wants_pairing"]("UV-PRO") and G["bt_wants_pairing"]("UV-50PRO"))
+        self.assertFalse(G["bt_wants_pairing"]("UV-5G MINI") or G["bt_wants_pairing"]("walkie-talkie"))
+
+    def test_windows_layer(self):
+        self.assertTrue(G["BT_CAN_FORGET"])
+        self.assertEqual(G["bt_ready"](), "")
+
 if __name__ == "__main__":
     unittest.main(verbosity=1, warnings="ignore")

@@ -8,6 +8,15 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. On a Mac use `gobag-mac-setup.sh` (see [mac/README-MAC.md](mac/README-MAC.md)); on Windows download and open `GoBagCommand-Setup-<version>.exe` (see [win/README-WINDOWS.md](win/README-WINDOWS.md)). The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.78.0
+
+- **Easier: Bluetooth radio setup is one key.** In BLUETOOTH > Bluetooth Radio Setup, put the radio in pairing mode and press **C**. It turns Bluetooth on if needed, finds the radio, pairs with it and connects.
+- **New: F fixes the pairing.** For a radio that used to connect and now won't. This computer forgets the radio, finds it again, pairs it fresh and connects. (Linux and Windows; a Mac handles pairing itself.)
+- **Fixed: "the radio didn't answer" when the radio wasn't the problem**, for example when Direwolf was already using the packet connection. The screen now names the real cause and offers to stop Direwolf for you.
+- A connection that times out is tried again by itself.
+- Nearby gadgets without a name are hidden from the list. Press V to see them.
+- The new steps were tested against a simulated radio before release.
+
 ## New in 5.77.2
 
 - **Fixed: FT4 reception.** WSJT-X's decoder puts a `+` in front of every FT4 message, and Go Bag Command kept it as part of the message, so FT4 CQs and replies to you were not recognized. FT8 was not affected.

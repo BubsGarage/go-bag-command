@@ -796,6 +796,10 @@ def install(g):
     g["bt_known"] = lambda: []                                 # macOS keeps pairing to itself and asks when it's needed
     g["bt_paired"] = lambda addr: None
     g["bt_trust"] = lambda addr: None
+    g["bt_ready"] = lambda progress=None: ""                   # the scan itself says when Bluetooth is off or not allowed
+    g["bt_pair_radio"] = lambda mac: (False, "a Mac pairs by itself when you connect: just press C, and say yes if macOS asks")
+    g["bt_forget"] = lambda mac: ""
+    g["BT_CAN_FORGET"] = False                                 # only System Settings can make a Mac forget a device
     g["cw_bt_hint"] = lambda: False
     g["rp_release_classic"] = lambda addr, progress: False
     g["rp_bt_recover"] = lambda addr, progress: False

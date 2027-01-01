@@ -5,7 +5,7 @@
 3. **Setup Wizard** (first run): call sign, license, home location, weather channel, username and password.
 4. **Plug in** your SDR, GPS and radio interface.
 5. **RADIO > Radio Connection > Sound card cable**: pick your sound card and PTT line. This writes the APRS and Packet Direwolf files. (Bluetooth radios and serial TNCs are on the same screen.)
-   *Radio with Bluetooth (BTECH UV-Pro etc.)?* Use **BLUETOOTH > Bluetooth Radio Setup** instead (see the README).
+   *Radio with Bluetooth (BTECH UV-Pro etc.)?* Use **BLUETOOTH > Bluetooth Radio Setup** instead: put the radio in pairing mode and press **C**. If it won't connect, press **F**.
    *Want CW over Bluetooth?* **BLUETOOTH > Bluetooth Radio Audio**, press **C**, set the radio's squelch to 0, then open CW Station.
 6. **Try something:**
    - `PLANNING` then *Repeaters Near Me* - downloads the repeater list and shows the closest ones.
