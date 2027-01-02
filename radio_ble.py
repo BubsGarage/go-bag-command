@@ -1211,14 +1211,33 @@ SERIAL_PAIRS = [   # (notify, write): the serial-over-BLE services ble-serial kn
 ]
 
 
+_LOOP = [None]
+_LOOP_LOCK = threading.Lock()
+
+
+def ble_run(coro, timeout: Optional[float] = None):
+    """Runs one piece of Bluetooth work and waits for it. Everything shares ONE asyncio loop that never stops: bleak needs that.
+    With a loop per scan or per try, bleak 0.15 to 0.18 fails every time after the first ("attached to a different loop")."""
+    import asyncio
+    with _LOOP_LOCK:
+        if _LOOP[0] is None:
+            _LOOP[0] = asyncio.new_event_loop()
+            threading.Thread(target=_LOOP[0].run_forever, daemon=True).start()
+    job = asyncio.run_coroutine_threadsafe(coro, _LOOP[0])
+    try:
+        return job.result(timeout)
+    except BaseException:
+        job.cancel()                                       # don't leave a stuck connection attempt running behind the next one
+        raise
+
+
 def scan(seconds: float = 6.0) -> List[tuple]:
     """[(name, address, looks_like_a_radio)], named devices only, radios first."""
-    import asyncio
     from bleak import BleakScanner
 
     async def go():
         return await BleakScanner.discover(timeout=seconds)
-    devs = asyncio.run(go())
+    devs = ble_run(go(), seconds + 30.0)
     out = [(d.name, d.address, bool(RADIO_NAME.search(d.name))) for d in devs if d.name]
     return sorted(out, key=lambda x: (not x[2], x[0]))
 
@@ -1231,12 +1250,7 @@ class BleLink(Transport, Port):
     """
 
     def __init__(self, log: Callable[[str], None] = print):
-        import asyncio
-        self._asyncio = asyncio
         self.log_fn = log
-        self.loop = asyncio.new_event_loop()
-        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
-        self.thread.start()
         self.client = None
         self.name = ""
         self.mini: Optional[MiniRadio] = None
@@ -1251,7 +1265,7 @@ class BleLink(Transport, Port):
         self.log_fn(s)
 
     def _run(self, coro, timeout=30.0):
-        return self._asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+        return ble_run(coro, timeout)
 
     # ---------------------------------------------------------------- connect
 

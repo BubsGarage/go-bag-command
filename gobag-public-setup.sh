@@ -1222,7 +1222,7 @@ THEME_NOTES = {"synthwave": "80s neon sunset", "miami vice": "80s teal & pink", 
                "mix": "green, blue & purple", "orange & green": "hunter orange & green", "amber": "old amber monitor", "dark orange": "burnt orange glow",
                "green": "classic green screen", "red": "night-vision red", "blue": "cool blue terminal",
                "purple": "deep purple", "hot pink": "hot pink, the PocketRepeater look"}
-VERSION = "5.78.0"
+VERSION = "5.78.1"
 # PUBLIC build switch. The personal build keeps this False; build_public.py flips it to True for the
 # distribution installer, which leaves out the joke alarm, the packet node weather posting and the family plan.
 PUBLIC = True
@@ -1449,6 +1449,9 @@ from people you trust, and read them first. Add-ons are not part of Go Bag Comma
 
 # Newest first. Add one entry per release (every release the user can see a change in). A paragraph starting with "§" is shown in the public edition only.
 WHATS_LOG = [
+    ("5.78.1", [
+        "FIXED: on some computers a Bluetooth radio could never connect, with an error ending in 'attached to a different loop'. It happened with some versions of the Bluetooth library (bleak 0.15 to 0.18): after the first try, every scan and every other try failed.",
+    ]),
     ("5.78.0", [
         "EASIER: Bluetooth radio setup is now one key. In BLUETOOTH > Bluetooth Radio Setup put the radio in pairing mode and press C. It turns Bluetooth on if it is off, finds the radio, pairs with it if it needs to, and connects. You only have to pick from the list when it finds more than one radio.",
         "NEW: press F there (Fix pairing, not on a Mac) when a radio that used to connect won't. It makes this computer forget the radio, finds it again, pairs fresh and connects. No more digging through the computer's own Bluetooth settings.",
@@ -14360,9 +14363,11 @@ class BleTransport:
             raise BtLinkError(self.err)
 
     def _thread(self):
-        import asyncio
         try:
-            asyncio.run(self._main())
+            rb, why = rp_module()
+            if rb is None:
+                raise BtLinkError(why)
+            rb.ble_run(self._main())
         except Exception as ex:
             self.err = self.err or str(ex)[:90] or ex.__class__.__name__
         self.ready.set()
@@ -15639,7 +15644,7 @@ def bt_plain(why):
         return "the radio was found but the connection never finished. A phone may be holding it, or the saved pairing is stale"
     if "org.bluez" in lw or w.startswith("Bleak"):
         return "Bluetooth on this computer refused the connection (%s)" % rp_reason(re.sub(r"^\w+: ", "", w))
-    return w
+    return w if len(w) <= 120 else w[:117] + "..."
 
 
 def hub_start(progress=lambda m: None, wait=75):
@@ -26854,14 +26859,33 @@ SERIAL_PAIRS = [   # (notify, write): the serial-over-BLE services ble-serial kn
 ]
 
 
+_LOOP = [None]
+_LOOP_LOCK = threading.Lock()
+
+
+def ble_run(coro, timeout: Optional[float] = None):
+    """Runs one piece of Bluetooth work and waits for it. Everything shares ONE asyncio loop that never stops: bleak needs that.
+    With a loop per scan or per try, bleak 0.15 to 0.18 fails every time after the first ("attached to a different loop")."""
+    import asyncio
+    with _LOOP_LOCK:
+        if _LOOP[0] is None:
+            _LOOP[0] = asyncio.new_event_loop()
+            threading.Thread(target=_LOOP[0].run_forever, daemon=True).start()
+    job = asyncio.run_coroutine_threadsafe(coro, _LOOP[0])
+    try:
+        return job.result(timeout)
+    except BaseException:
+        job.cancel()                                       # don't leave a stuck connection attempt running behind the next one
+        raise
+
+
 def scan(seconds: float = 6.0) -> List[tuple]:
     """[(name, address, looks_like_a_radio)], named devices only, radios first."""
-    import asyncio
     from bleak import BleakScanner
 
     async def go():
         return await BleakScanner.discover(timeout=seconds)
-    devs = asyncio.run(go())
+    devs = ble_run(go(), seconds + 30.0)
     out = [(d.name, d.address, bool(RADIO_NAME.search(d.name))) for d in devs if d.name]
     return sorted(out, key=lambda x: (not x[2], x[0]))
 
@@ -26874,12 +26898,7 @@ class BleLink(Transport, Port):
     """
 
     def __init__(self, log: Callable[[str], None] = print):
-        import asyncio
-        self._asyncio = asyncio
         self.log_fn = log
-        self.loop = asyncio.new_event_loop()
-        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
-        self.thread.start()
         self.client = None
         self.name = ""
         self.mini: Optional[MiniRadio] = None
@@ -26894,7 +26913,7 @@ class BleLink(Transport, Port):
         self.log_fn(s)
 
     def _run(self, coro, timeout=30.0):
-        return self._asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+        return ble_run(coro, timeout)
 
     # ---------------------------------------------------------------- connect
 

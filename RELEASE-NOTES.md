@@ -8,6 +8,10 @@ bash gobag-public-setup.sh
 ```
 Check the file first with `sha256sum -c gobag-public-setup.sh.sha256`. On a Mac use `gobag-mac-setup.sh` (see [mac/README-MAC.md](mac/README-MAC.md)); on Windows download and open `GoBagCommand-Setup-<version>.exe` (see [win/README-WINDOWS.md](win/README-WINDOWS.md)). The installer explains every step and what it needs your password for. Run it again any time to update; `--uninstall` removes it.
 
+## New in 5.78.1
+
+- **Fixed: on some computers a Bluetooth radio could never connect**, with an error ending in "attached to a different loop". It happened with some versions of the Bluetooth library (bleak 0.15 to 0.18).
+
 ## New in 5.78.0
 
 - **Easier: Bluetooth radio setup is one key.** In BLUETOOTH > Bluetooth Radio Setup, put the radio in pairing mode and press **C**. It turns Bluetooth on if needed, finds the radio, pairs with it and connects.
